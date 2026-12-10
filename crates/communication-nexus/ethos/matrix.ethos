@@ -1,0 +1,10 @@
+Matrix
+[ signal_communication_nexus:[ Target Subject EventId ]
+  meta_signal_communication_nexus:[ Configuration ]
+  emission:[ RoomId Batch ] ]
+[ Root.{ EventId Target Subject }            ; a thing communicated, by its thread's root
+  Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
+  StoredConfiguration.{ Configuration } ]
+[]
+[]
+[]

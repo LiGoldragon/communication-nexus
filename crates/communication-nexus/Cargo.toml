@@ -1,0 +1,30 @@
+[package]
+name = "communication-nexus"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LiGoldragon/communication-nexus"
+publish = false
+
+[features]
+default = []
+datom = ["dep:datom-codec", "dep:protos", "signal/datom", "signal-communication-nexus/datom", "meta-signal-communication-nexus/datom", "shared-translator/datom", "nexus-exchange/datom"]
+
+[dependencies]
+signal.workspace = true
+signal-communication-nexus.workspace = true
+meta-signal-communication-nexus.workspace = true
+nexus-exchange.workspace = true
+shared-translator.workspace = true
+matrix-engine.workspace = true
+rkyv.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+futures-channel.workspace = true
+mio.workspace = true
+datom-codec = { workspace = true, optional = true }
+protos = { workspace = true, optional = true }
+
+[lints]
+workspace = true

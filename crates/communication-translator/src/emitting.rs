@@ -1,0 +1,262 @@
+//! Each emission of the Communication Nexus, carried into the world by its
+//! translator process: the account read with the secret reader and signed
+//! in, the private chat opened, a thing communicated posted as a thread
+//! root, the room listened to, and his words delivered through the Flow
+//! program. The password and the access token are never written: not in a
+//! failure, not in a log.
+
+use std::process::Command;
+
+use communication_nexus::emission::{
+    AccessToken, Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Hearing_Data_Heard_Data,
+    Homeserver, Listen_Data, OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, RoomId, Session,
+    SignIn_Data, Signing_Data, UserId,
+};
+use serde_json::json;
+use signal_communication_nexus::{Diagnostic, EventId, Failure};
+
+use crate::matrix::{
+    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Syncing as _, Transaction,
+};
+use crate::running::{Run, Running as _, Seconds as _};
+use crate::texting::{FlowRequest as _, PostBody as _};
+use crate::translating::CommunicationTranslator;
+
+/// One field of the credential entry: the password on its first line, the
+/// Matrix user id in `login`, the homeserver's URL in `homeserver`.
+#[derive(Clone, Copy)]
+pub enum Field {
+    Password,
+    Login,
+    Homeserver,
+}
+
+impl Field {
+    fn name(self) -> &'static str {
+        match self {
+            Field::Password => "password",
+            Field::Login => "login",
+            Field::Homeserver => "homeserver",
+        }
+    }
+}
+
+/// The secret reader run on the credential entry.
+pub struct SecretReading<'reading> {
+    pub reader: &'reading str,
+    pub entry: &'reading str,
+    pub within: std::time::Duration,
+}
+
+pub trait Reading {
+    /// One field, read with `<reader> show -o <entry>` for the password and
+    /// `<reader> show <entry> <field>` for the others. A failure names the
+    /// field and the reader's exit alone; nothing it printed is kept.
+    fn read(&self, field: Field) -> Result<String, Failure>;
+}
+
+impl Reading for SecretReading<'_> {
+    fn read(&self, field: Field) -> Result<String, Failure> {
+        let mut command = Command::new(self.reader);
+        match field {
+            Field::Password => command.args(["show", "-o", self.entry]),
+            Field::Login | Field::Homeserver => command.args(["show", self.entry, field.name()]),
+        };
+        let unread = |what: String| {
+            Failure::Unread(Diagnostic(format!(
+                "the secret reader {what} reading the {}",
+                field.name()
+            )))
+        };
+        let output = match command.run_within(self.within) {
+            Run::Finished(output) => output,
+            Run::Overdue => return Err(unread("did not finish in time".into())),
+            Run::Unstarted(error) => return Err(unread(format!("could not be started ({error})"))),
+        };
+        if !output.status.success() {
+            return Err(unread(format!("ended with {}", output.status)));
+        }
+        let text = String::from_utf8(output.stdout)
+            .map_err(|_| unread("answered what is not UTF-8".into()))?;
+        let value = match field {
+            Field::Password => text.lines().next().unwrap_or_default().to_owned(),
+            Field::Login | Field::Homeserver => text.trim().to_owned(),
+        };
+        if value.is_empty() {
+            return Err(unread("answered nothing".into()));
+        }
+        Ok(value)
+    }
+}
+
+impl Emittable<CommunicationTranslator> for SignIn_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Signing_Data {
+        let within = self.call_timeout.0.seconds();
+        let reading = SecretReading {
+            reader: &self.secret_reader.0,
+            entry: &self.credential.0,
+            within,
+        };
+        let account = reading.read(Field::Password).and_then(|password| {
+            Ok((
+                password,
+                reading.read(Field::Login)?,
+                reading.read(Field::Homeserver)?,
+            ))
+        });
+        let (password, login, homeserver) = match account {
+            Ok(account) => account,
+            Err(failure) => return Signing_Data::Unsigned(failure),
+        };
+        let client = Client::new(&homeserver, None, within);
+        let answer = client.post(
+            "/_matrix/client/v3/login",
+            &json!({
+                "type": "m.login.password",
+                "identifier": { "type": "m.id.user", "user": login },
+                "password": password,
+                "device_id": self.device.0,
+                "initial_device_display_name": self.device.0,
+            }),
+        );
+        drop(password);
+        let signed_in = answer.and_then(|answer| {
+            Ok(Session {
+                homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
+                user_id: UserId(answer.field("user_id").unwrap_or(login)),
+                access_token: AccessToken(answer.field("access_token")?),
+                device: self.device.clone(),
+            })
+        });
+        match signed_in {
+            Ok(session) => Signing_Data::SignedIn(session),
+            Err(failure) => Signing_Data::Unsigned(failure),
+        }
+    }
+}
+
+/// A client of the session's homeserver, with its token.
+trait Sessioned {
+    fn client(&self, within: std::time::Duration) -> Client;
+}
+
+impl Sessioned for Session {
+    fn client(&self, within: std::time::Duration) -> Client {
+        Client::new(&self.homeserver.0, Some(&self.access_token.0), within)
+    }
+}
+
+impl Emittable<CommunicationTranslator> for OpenRoom_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Opening_Data {
+        let opened = self
+            .session
+            .client(self.call_timeout.0.seconds())
+            .post(
+                "/_matrix/client/v3/createRoom",
+                &json!({
+                    "preset": "trusted_private_chat",
+                    "is_direct": true,
+                    "invite": [self.living.0],
+                }),
+            )
+            .and_then(|answer| answer.field("room_id"));
+        match opened {
+            Ok(room_id) => Opening_Data::Opened(RoomId(room_id)),
+            Err(failure) => Opening_Data::Unopened(failure),
+        }
+    }
+}
+
+impl Emittable<CommunicationTranslator> for Post_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Posting_Data {
+        let posted = self
+            .session
+            .client(self.call_timeout.0.seconds())
+            .put(
+                &format!(
+                    "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
+                    self.room_id.0.escaped(),
+                    Transaction::fresh().escaped()
+                ),
+                &json!({
+                    "msgtype": "m.text",
+                    "body": self.body(),
+                    "m.mentions": { "user_ids": [self.living.0] },
+                }),
+            )
+            .and_then(|answer| answer.field("event_id"));
+        match posted {
+            Ok(event_id) => Posting_Data::Posted(EventId(event_id)),
+            Err(failure) => Posting_Data::Unposted(failure),
+        }
+    }
+}
+
+/// A listen waits on the homeserver for `Listening` seconds, and the call
+/// may take `CallTimeout` beyond them.
+impl Emittable<CommunicationTranslator> for Listen_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Hearing_Data {
+        let listening = self.listening.0.seconds();
+        let mut query = vec![
+            ("timeout", listening.as_millis().to_string()),
+            ("filter", self.room_id.filter().to_string()),
+        ];
+        if let Some(batch) = &self.batch_option {
+            query.push(("since", batch.0.clone()));
+        }
+        let heard = self
+            .session
+            .client(listening + self.call_timeout.0.seconds())
+            .get("/_matrix/client/v3/sync", &query)
+            .and_then(|answer| answer.heard(&self.room_id));
+        match heard {
+            Ok((words_vector, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
+                words_vector,
+                batch,
+            }),
+            Err(failure) => Hearing_Data::Unheard(failure),
+        }
+    }
+}
+
+/// His words reach the thread through the Flow program, run with the one
+/// request; Flow's admission, `SendAccepted` or `Sent`, is the delivery.
+impl Emittable<CommunicationTranslator> for Deliver_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Delivering_Data {
+        let within = self.call_timeout.0.seconds();
+        let output = match Command::new(&self.flow_program.0)
+            .arg(self.flow_request())
+            .run_within(within)
+        {
+            Run::Finished(output) => output,
+            Run::Overdue => {
+                return Delivering_Data::Undelivered(Diagnostic(format!(
+                    "the Flow program did not finish within {} seconds",
+                    within.as_secs()
+                )));
+            }
+            Run::Unstarted(error) => {
+                return Delivering_Data::Undelivered(Diagnostic(format!(
+                    "the Flow program could not be started: {error}"
+                )));
+            }
+        };
+        let answer = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if output.status.success()
+            && (answer.starts_with("SendAccepted") || answer.starts_with("Sent"))
+        {
+            return Delivering_Data::Delivered;
+        }
+        let complaint = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let told = [answer, complaint]
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        Delivering_Data::Undelivered(Diagnostic(if told.is_empty() {
+            format!("the Flow program ended with {}", output.status)
+        } else {
+            told
+        }))
+    }
+}

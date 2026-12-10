@@ -1,0 +1,35 @@
+Emission
+[ nexus_exchange:[ LaneFailure ]
+  signal_communication_nexus:[ Target Subject Text EventId Failure Diagnostic ]
+  meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout ] ]
+[ SignIn.{ SecretReader Credential Device CallTimeout }
+  OpenRoom.{ Session Living CallTimeout }
+  Post.{ Session RoomId Living Target Subject Text CallTimeout }
+  Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
+  Deliver.{ FlowProgram Target Subject Text CallTimeout } ]
+[ Signing.[ SignedIn.Session
+            Unsigned.Failure
+            LaneFailed.LaneFailure ]
+  Opening.[ Opened.RoomId
+            Unopened.Failure
+            LaneFailed.LaneFailure ]
+  Posting.[ Posted.EventId
+            Unposted.Failure
+            LaneFailed.LaneFailure ]
+  Hearing.[ Heard.{ ⟦ Words ⟧ Batch }
+            Unheard.Failure
+            LaneFailed.LaneFailure ]
+  Delivering.[ Delivered
+               Undelivered.Diagnostic        ; what Flow or its program answered
+               LaneFailed.LaneFailure ]
+  LaneFailed.LaneFailure ]
+[ Homeserver.String
+  UserId.String
+  AccessToken.String
+  RoomId.String
+  Batch.String                               ; how far the room is heard
+  Session.{ Homeserver UserId AccessToken Device }
+  Place.[ InThread.EventId                   ; in the thread whose root this is
+          Replying.EventId                   ; a reply to this post, in no thread
+          Unthreaded ]
+  Words.{ EventId UserId Place Text } ]      ; one message heard in the room

@@ -1,0 +1,55 @@
+[package]
+name = "communication-translator"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LiGoldragon/communication-nexus"
+publish = false
+
+# Reading and writing text is the translator's: `text` turns on the shared
+# serving's lanes, the pair launcher and the CLIs, which read their place
+# from their configuration and are built only with it.
+[features]
+default = []
+datom = ["dep:datom-codec", "dep:protos", "communication-nexus/datom", "signal-communication-nexus/datom"]
+text = ["datom", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
+
+[dependencies]
+communication-nexus = { path = "../communication-nexus" }
+signal-communication-nexus.workspace = true
+meta-signal-communication-nexus.workspace = true
+shared-translator.workspace = true
+signal.workspace = true
+translator-client.workspace = true
+translator-serving.workspace = true
+rkyv.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+nix = { workspace = true, features = ["signal"] }
+datom-codec = { workspace = true, optional = true }
+protos = { workspace = true, optional = true }
+
+[[bin]]
+name = "communication"
+path = "src/bin/communication.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "communication-meta"
+path = "src/bin/communication-meta.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "communication-translator"
+path = "src/bin/communication-translator.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "communication-pair"
+path = "src/bin/communication-pair.rs"
+required-features = ["text"]
+
+[lints]
+workspace = true

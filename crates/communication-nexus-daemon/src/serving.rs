@@ -1,0 +1,249 @@
+//! This Nexus's bodies for the shared serving: the bounds its public socket
+//! is served within, its meta answer and its public answer. Its name is the
+//! core's, which its translator names it by too; its Matrix is
+//! `communication.matrix` in its place's state directory. Neither socket
+//! carries a subscription.
+
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use communication_nexus::{CommunicationNexus, Hearing as _, Nexus, Opening as _, Store};
+use meta_signal_communication_nexus as meta;
+use nexus_exchange::{MemoryPlacing as _, Named as _, ValidAdmission};
+use nexus_serving::{
+    ConnectionServing, EmissionLane, Listeners, Listening, MetaAnswering, MetaConnection,
+    MetaServing, PeerAdmitting, PublicConnection, PublicServing, Reply, SubscriptionClosing,
+    TransportBounded,
+};
+use shared_translator::placement::Place;
+use shared_translator::{Caller, PeerIdentity};
+use signal::{Frame, FrameCapacity};
+use signal_communication_nexus::{Answerable as _, Input, Output};
+
+use crate::emitting::PairedTranslator;
+
+/// The bounds the public socket is served within: the admission the pair
+/// launcher handed the Nexus.
+pub struct Bounds {
+    pub admission: ValidAdmission,
+}
+
+impl TransportBounded for Bounds {
+    fn transport_timeout(&self) -> Duration {
+        self.admission.deadline
+    }
+
+    fn frame_capacity(&self) -> FrameCapacity {
+        FrameCapacity::from(self.admission.frame_capacity)
+    }
+}
+
+/// Everything one served Nexus holds: the Nexus itself, its emissions carried
+/// to its paired translator, its listeners and its bounds.
+pub struct Serving {
+    pub nexus: Nexus<PairedTranslator>,
+    pub listeners: Listeners<CommunicationNexus>,
+    pub bounds: Arc<Bounds>,
+}
+
+/// The served Nexus, shared by the accepting threads, the hearing and every
+/// connection's task.
+#[derive(Clone)]
+pub struct Daemon {
+    pub serving: Arc<Serving>,
+}
+
+/// How the daemon starts: bound, then served.
+pub trait DaemonStarting: Sized {
+    /// Binds the meta socket in `place` and opens the Matrix in its state
+    /// directory. Every emission goes to the translator's public socket in
+    /// the same place.
+    fn bind(
+        place: &Place,
+        admission: ValidAdmission,
+        translator: PeerIdentity,
+    ) -> Result<Self, Box<dyn std::error::Error>>;
+
+    /// Opens the public socket at once, so a Communicate before the
+    /// configuration is ready is answered `Unconfigured`; starts the
+    /// hearing; and serves until a listener fails, answering with that
+    /// failure: the meta accepting and the public accepting each on a
+    /// thread of its own, both sockets' connections on `runtime`.
+    fn serve(self, runtime: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>>;
+}
+
+/// The listener that could no longer accept, which ends the daemon.
+#[derive(Debug)]
+pub enum ListenerFailure {
+    /// The meta socket's listener.
+    Meta(std::io::Error),
+    /// The public socket's listener.
+    Public(std::io::Error),
+}
+
+impl std::fmt::Display for ListenerFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let title = CommunicationNexus::title().0;
+        match self {
+            Self::Meta(error) => write!(formatter, "{title} meta listener failed: {error}"),
+            Self::Public(error) => write!(formatter, "{title} public listener failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for ListenerFailure {}
+
+impl DaemonStarting for Daemon {
+    fn bind(
+        place: &Place,
+        admission: ValidAdmission,
+        translator: PeerIdentity,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let listeners = Listeners::<CommunicationNexus>::bind(place, admission, translator)?;
+        let lane = EmissionLane::from(listeners.paths().translator.clone());
+        // The shared layer names `<name>.memory`; this Nexus's store is a
+        // Matrix, which matrix-engine keeps as `<name>.matrix`.
+        let store = Store::open(
+            &place
+                .memory_path::<CommunicationNexus>()
+                .with_extension("matrix"),
+        )
+        .map_err(|diagnostic| diagnostic.0)?;
+        Ok(Self {
+            serving: Arc::new(Serving {
+                nexus: Nexus::new(store, PairedTranslator { lane, admission }),
+                listeners,
+                bounds: Arc::new(Bounds { admission }),
+            }),
+        })
+    }
+
+    fn serve(self, runtime: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>> {
+        let listener = self.serving.listeners.stage_public()?;
+        self.serving.listeners.publish_public(listener);
+        let hearing = Arc::clone(&self.serving);
+        std::thread::spawn(move || hearing.nexus.hear());
+        let (failed, failure) = mpsc::channel();
+        // The meta socket admits the paired translator alone; each of its
+        // connections is served on the runtime, side by side.
+        let meta = Arc::new(self.clone());
+        let meta_runtime = runtime.clone();
+        let meta_failed = failed.clone();
+        std::thread::spawn(move || {
+            let error = loop {
+                match meta.serving.listeners.accept_meta() {
+                    Ok(stream) => {
+                        meta_runtime.spawn(MetaConnection::<Daemon>::serve(
+                            stream,
+                            Arc::clone(&meta),
+                            meta.serving.bounds.admission,
+                        ));
+                    }
+                    Err(error) => break error,
+                }
+            };
+            let _ = meta_failed.send(ListenerFailure::Meta(error));
+        });
+        // The public socket admits the translator alone, whose authority is
+        // the unit this Nexus's PeerAdmitting names.
+        let public = self;
+        std::thread::spawn(move || {
+            let error = loop {
+                match public.serving.listeners.accept_public(&public) {
+                    Ok(accepted) => {
+                        runtime.spawn(PublicConnection::<Daemon>::serve(
+                            accepted.stream,
+                            (),
+                            public.clone(),
+                            Arc::clone(&public.serving.bounds),
+                        ));
+                    }
+                    Err(error) => break error,
+                }
+            };
+            let _ = failed.send(ListenerFailure::Public(error));
+        });
+        Err(Box::new(failure.recv()?))
+    }
+}
+
+/// The meta socket: Configure sets one value and Show reads the
+/// configuration out, each answered once. The text budget is the
+/// translator's, which answers it itself, so one sent here is refused.
+impl MetaAnswering for Daemon {
+    type Component = CommunicationNexus;
+    type Query = meta::Input;
+    type Response = meta::Output;
+    type State = Infallible;
+    type Change = Infallible;
+
+    fn answer(&self, input: meta::Input) -> Reply<meta::Output, Infallible, Infallible> {
+        Reply::Once(meta::Answerable::answer(&input, &self.serving.nexus))
+    }
+
+    fn subscribed(frame: Frame<Infallible, Infallible>) -> meta::Output {
+        match frame {
+            Frame::Opened(never) | Frame::Lagged(never) => match never {},
+            Frame::Changed(never) => match never {},
+        }
+    }
+}
+
+/// The public socket admits its paired translator alone: every caller of
+/// this Nexus speaks text through it.
+impl PeerAdmitting for Daemon {
+    type Authority = ();
+
+    fn translator() {}
+
+    fn peer(&self, _caller: &Caller) -> Option<()> {
+        None
+    }
+}
+
+impl PublicServing for Daemon {
+    type Component = CommunicationNexus;
+    type Query = Input;
+    type Response = Output;
+    type Output = Output;
+    type State = Infallible;
+    type Change = Infallible;
+    type Configuration = Bounds;
+    type Authority = ();
+    type Grant = ();
+    type Input = Input;
+
+    fn configuration(&self) -> Option<Arc<Bounds>> {
+        Some(Arc::clone(&self.serving.bounds))
+    }
+
+    fn admitted(&self, _authority: &(), _caller: &Caller, query: Input) -> Option<((), Input)> {
+        Some(((), query))
+    }
+
+    fn answer(
+        &self,
+        _grant: (),
+        input: Input,
+        _configuration: Arc<Bounds>,
+    ) -> Reply<Output, Infallible, Infallible> {
+        Reply::Once(input.answer(&self.serving.nexus))
+    }
+
+    fn carried(&self, _grant: &(), _closing: &Arc<SubscriptionClosing>) -> bool {
+        true
+    }
+
+    fn answered(output: Output) -> Output {
+        output
+    }
+
+    fn subscribed(frame: Frame<Infallible, Infallible>) -> Output {
+        match frame {
+            Frame::Opened(never) | Frame::Lagged(never) => match never {},
+            Frame::Changed(never) => match never {},
+        }
+    }
+}

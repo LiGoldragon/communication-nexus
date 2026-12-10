@@ -1,0 +1,114 @@
+# Communication Nexus
+
+The channel between the living and the flows, over Matrix, one thread per
+thing communicated (vision:communication-nexus:0). A thread hands the Nexus
+what it has for him; the Nexus posts it to him as the root of a Matrix thread
+of its own, so that he is pinged; his reply in that Matrix thread comes back
+to the thread that asked, through Flow, as his words: a `Living` request.
+
+A Nexus of architecture 1 (vision:nexus:1), on the nexus core's shared
+serving layer and the shared translator. Its contracts are
+[signal-communication-nexus](https://github.com/LiGoldragon/signal-communication-nexus)
+and [meta-signal-communication-nexus](https://github.com/LiGoldragon/meta-signal-communication-nexus).
+
+## How a thread reaches him
+
+```sh
+communication 'Communicate.{ Address.{ Mind communication Opus } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
+Communicated.«$Yb8cR…»
+```
+
+The target is the thread his words go back to, as Flow names it: an
+`Address.{ Aspect Topic Model }` or a `Faculty.{ Role Domain }`. The answer
+comes once the post is on the homeserver, carrying its event id. His reply
+reaches that thread as
+
+```datom
+Living.{ «The reset rule» «his words, whole» }
+```
+
+## The parts
+
+| crate | what it holds |
+|---|---|
+| `communication-nexus` | the Nexus: its Emission, its Matrix and its Library in Ethos, the store, the carrying and the hearing |
+| `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
+| `communication-translator` | the translator `communication-translator`, the CLIs `communication` and `communication-meta`, the pair launcher |
+
+The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
+translator makes, and everything the call needs is in it:
+
+| emission | the call | outcome |
+|---|---|---|
+| `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `SignedIn.Session` |
+| `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
+| `Post` | posts a thing communicated as a thread root that mentions him | `Posted.EventId` |
+| `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
+| `Deliver` | sends his words to the thread through the Flow program: `Send.{ <target> Living.{ <subject> <words> } }` | `Delivered` |
+
+## What the Nexus does
+
+A Communicate, one at a time:
+
+1. Refused `Unconfigured` until every setting but `Unthreaded` is set.
+2. Refused `Unchosen` unless the configured choosing lets the target through:
+   `Everyone`, or `Listed` with the target in the list.
+3. Signs in when it holds no session (`Unsigned` on failure). The session is
+   held in memory alone; a refusal of its token forgets it.
+4. Opens the room when the Matrix holds none (`Unopened` on failure), and
+   keeps it. The first thing communicated reaches him as the room's invite;
+   a homeserver counts no post made before he joined, so every root after
+   his joining pings him, and the first does not.
+5. Posts (`Unposted` on failure), keeps the root, its target and subject
+   (`Unrecorded` on failure), and answers `Communicated.<event id>`.
+
+The hearing, a thread of its own, waits until the configuration is ready and
+a room is kept, then listens, one listen after another. The first listen of a
+room only learns how far the room is: nothing said before it is delivered.
+Each message of his (the configured `Living`) is placed:
+
+- in a thread whose root the Matrix keeps: delivered to that root's target,
+  with its subject;
+- a reply to a post whose root the Matrix keeps: the same;
+- anywhere else: delivered to the configured `Unthreaded` target with an
+  empty subject, or reported and left where none is configured.
+
+How far the room is heard is kept after each listen. A delivery Flow refuses
+is reported and the hearing goes on; a lane that fails leaves the listen
+unkept, and it is tried again after the configured pause.
+
+## Configuration
+
+Set one value at a time on the meta socket, kept in the Matrix:
+
+```sh
+communication-meta 'Configure.Credential.«matrix.org/machine»'
+communication-meta 'Configure.SecretReader.«/run/current-system/sw/bin/gopass»'
+communication-meta 'Configure.Living.«@li:matrix.org»'
+communication-meta 'Configure.Device.CommunicationNexus'
+communication-meta 'Configure.FlowProgram.«/home/li/.local/bin/flow»'
+communication-meta 'Configure.Listening.30'
+communication-meta 'Configure.CallTimeout.30'
+communication-meta 'Configure.Pause.10'
+communication-meta 'Configure.Choosing.Everyone'
+communication-meta 'Configure.Unthreaded.None'
+communication-meta 'Show'
+```
+
+The credential entry holds the password on its first line, the Matrix user id
+in its field `login` and the homeserver's URL in its field `homeserver`. The
+translator reads it with `<reader> show -o <entry>` and `<reader> show <entry>
+<field>`, holds it only for the sign-in, and never writes it anywhere.
+
+## Departure from the vision
+
+Between two Nexuses there is Signal (vision:nexus:1). His words reach Flow as
+the text of the Flow program, through the translator: the shared serving
+layer this Nexus stands on and Flow's contract are built on two different
+revisions of Signal, and one daemon cannot speak both as one contract. The
+edge becomes Signal when they share one.
+
+## The room is not encrypted
+
+The Nexus speaks Matrix's client API without end-to-end encryption: the room
+it opens is a plain private chat, read by the homeserver.

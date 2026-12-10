@@ -1,0 +1,280 @@
+//! The hearing driven one turn at a time through a fake translator.
+
+mod fake;
+
+use communication_nexus::emission::{
+    Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, UserId,
+    Words,
+};
+use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering as _};
+use fake::{LIVING, MACHINE, ROOM, Scratch, address, configure, nexus, unthreaded};
+use meta_signal_communication_nexus::{Choosing, Pause};
+use nexus_exchange::{LaneFailure, LaneFault};
+use signal_communication_nexus::{Answering as _, Communication, EventId, Subject, Text};
+
+fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
+    Words {
+        event_id: EventId(event.into()),
+        user_id: UserId(sender.into()),
+        place,
+        text: Text(text.into()),
+    }
+}
+
+fn heard(words: Vec<Words>, batch: &str) -> Hearing_Data {
+    Hearing_Data::Heard(Hearing_Data_Heard_Data {
+        words_vector: words,
+        batch: Batch(batch.into()),
+    })
+}
+
+/// A ready Nexus that has communicated one thing, so its room and one root
+/// are kept: the root `$post0`, to `{ Mind communication Opus }`, about
+/// "The reset rule".
+fn communicated(scratch: &Scratch) -> communication_nexus::Nexus<fake::Fake> {
+    let nexus = nexus(scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .communicate(&Communication {
+            target: address("communication"),
+            subject: Subject("The reset rule".into()),
+            text: Text("One question for you.".into()),
+        })
+        .expect("posted");
+    nexus
+}
+
+fn batch_kept(nexus: &communication_nexus::Nexus<fake::Fake>) -> Option<Batch> {
+    nexus
+        .store
+        .chat()
+        .expect("readable")
+        .and_then(|chat| chat.batch_option)
+}
+
+#[test]
+fn the_hearing_waits_until_ready_and_a_room_is_kept() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    assert_eq!(nexus.hear_once(), Heard::Waiting);
+    configure(&nexus, Choosing::Everyone);
+    assert_eq!(nexus.hear_once(), Heard::Waiting);
+    assert!(nexus.translator.sent().is_empty());
+}
+
+#[test]
+fn the_first_listen_only_learns_how_far_the_room_is() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().push_back(heard(
+        vec![words(
+            "$old",
+            LIVING,
+            Place::InThread(EventId("$post0".into())),
+            "Said before the Nexus listened.",
+        )],
+        "b1",
+    ));
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert!(nexus.translator.delivered().is_empty());
+    assert_eq!(
+        nexus.store.chat().expect("readable"),
+        Some(Chat {
+            room_id: RoomId(ROOM.into()),
+            batch_option: Some(Batch("b1".into())),
+        })
+    );
+}
+
+#[test]
+fn his_thread_reply_reaches_the_roots_target_and_anothers_is_ignored() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![
+                words(
+                    "$reply",
+                    LIVING,
+                    Place::InThread(EventId("$post0".into())),
+                    "Yes, publish it.",
+                ),
+                words(
+                    "$someone",
+                    "@someone:example.org",
+                    Place::InThread(EventId("$post0".into())),
+                    "Not his words.",
+                ),
+                words("$own", MACHINE, Place::Unthreaded, "The Nexus's own post."),
+            ],
+            "b2",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].target, address("communication"));
+    assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
+    assert_eq!(delivered[0].text, Text("Yes, publish it.".into()));
+    let listened: Vec<Option<Batch>> = nexus
+        .translator
+        .sent()
+        .into_iter()
+        .filter_map(|emission| match emission {
+            Emission::Listen(listen) => Some(listen.batch_option),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(listened, [None, Some(Batch("b1".into()))]);
+    assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
+}
+
+#[test]
+fn his_reply_to_a_post_reaches_its_target() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![words(
+                "$reply",
+                LIVING,
+                Place::Replying(EventId("$post0".into())),
+                "Not yet.",
+            )],
+            "b2",
+        ),
+    ]);
+    nexus.hear_once();
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered[0].target, address("communication"));
+    assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
+}
+
+#[test]
+fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_target_once_set() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    let morning = || {
+        heard(
+            vec![
+                words("$plain", LIVING, Place::Unthreaded, "Good morning."),
+                words(
+                    "$unknown",
+                    LIVING,
+                    Place::InThread(EventId("$not-a-root".into())),
+                    "In a thread the Nexus keeps no root of.",
+                ),
+            ],
+            "b",
+        )
+    };
+    nexus
+        .translator
+        .listens
+        .lock()
+        .unwrap()
+        .extend([heard(vec![], "b0"), morning()]);
+    nexus.hear_once();
+    unthreaded(&nexus, None);
+    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert!(nexus.translator.delivered().is_empty());
+    unthreaded(&nexus, Some(address("inbox")));
+    nexus
+        .translator
+        .listens
+        .lock()
+        .unwrap()
+        .push_back(morning());
+    assert_eq!(nexus.hear_once(), Heard::Kept(2));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 2);
+    for delivery in &delivered {
+        assert_eq!(delivery.target, address("inbox"));
+        assert_eq!(delivery.subject, Subject(String::new()));
+    }
+    assert_eq!(delivered[0].text, Text("Good morning.".into()));
+}
+
+#[test]
+fn a_delivery_lane_failure_leaves_the_listen_unkept() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![words(
+                "$reply",
+                LIVING,
+                Place::InThread(EventId("$post0".into())),
+                "Yes.",
+            )],
+            "b2",
+        ),
+    ]);
+    let lane_failure = LaneFailure::Unanswered(LaneFault("the translator went away".into()));
+    nexus
+        .translator
+        .deliveries
+        .lock()
+        .unwrap()
+        .push_back(Delivering_Data::LaneFailed(lane_failure.clone()));
+    nexus.hear_once();
+    assert_eq!(
+        nexus.hear_once(),
+        Heard::Failed(HearingFailure::LaneFailed(lane_failure), Pause(10))
+    );
+    assert_eq!(batch_kept(&nexus), Some(Batch("b1".into())));
+}
+
+#[test]
+fn an_undelivered_word_is_reported_and_the_listen_kept() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![words(
+                "$reply",
+                LIVING,
+                Place::InThread(EventId("$post0".into())),
+                "Yes.",
+            )],
+            "b2",
+        ),
+    ]);
+    nexus
+        .translator
+        .deliveries
+        .lock()
+        .unwrap()
+        .push_back(Delivering_Data::Undelivered(
+            signal_communication_nexus::Diagnostic("SendRefused".into()),
+        ));
+    nexus.hear_once();
+    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
+}
+
+#[test]
+fn a_value_set_wakes_the_waiting_hearing() {
+    use communication_nexus::Waking as _;
+    use std::sync::Arc;
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let scratch = Scratch::new();
+    let nexus = Arc::new(nexus(&scratch));
+    let seen = nexus.changes.generation();
+    let (woken, wake) = mpsc::channel();
+    let waiting = Arc::clone(&nexus);
+    std::thread::spawn(move || {
+        waiting.changes.await_change(seen);
+        let _ = woken.send(());
+    });
+    assert!(wake.recv_timeout(Duration::from_millis(200)).is_err());
+    unthreaded(&nexus, None);
+    assert!(wake.recv_timeout(Duration::from_secs(5)).is_ok());
+}

@@ -1,0 +1,35 @@
+[workspace]
+members = ["crates/communication-nexus", "crates/communication-translator", "crates/communication-nexus-daemon"]
+resolver = "2"
+
+[workspace.dependencies]
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "8fce27c07eb76b4c1998a91d76c1fa62bef19ca3", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "6e9ca762ff42a84b66f5610959528dbc66e4dc96", default-features = false }
+signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "d020a62", default-features = false }
+nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
+nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
+shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "29601a3", default-features = false, features = ["unix"] }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "2739d586e1455a001661fc85a8a61b6219aa99df", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "2739d586e1455a001661fc85a8a61b6219aa99df", default-features = false }
+matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
+protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
+serde_json = "1"
+# Matrix's client API over HTTPS, blocking: rustls with ring, whose build
+# needs only a C compiler, and the webpki roots.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+nix = { version = "0.30", features = ["fs", "poll", "user"] }
+# The base builds these with the union of their consumers' features; the
+# edge to those features is carried here, as the base asks.
+tokio = { version = "1.53.1", default-features = false, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time", "tracing"] }
+futures-channel = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
+mio = { version = "1.2.3", features = ["log", "net", "os-ext", "os-poll"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await-macro", "channel", "io", "sink"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused = { level = "warn", priority = -1 }
+dead_code = "warn"

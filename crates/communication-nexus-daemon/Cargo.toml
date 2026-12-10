@@ -1,0 +1,28 @@
+[package]
+name = "communication-nexus-daemon"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LiGoldragon/communication-nexus"
+publish = false
+
+[dependencies]
+communication-nexus = { path = "../communication-nexus" }
+signal.workspace = true
+signal-communication-nexus.workspace = true
+meta-signal-communication-nexus.workspace = true
+nexus-exchange.workspace = true
+nexus-serving.workspace = true
+shared-translator.workspace = true
+tokio.workspace = true
+nix.workspace = true
+
+# The daemon: it reads its bootstrap from the pair launcher and serves the
+# Nexus.
+[[bin]]
+name = "communication-nexus"
+path = "src/main.rs"
+
+[lints]
+workspace = true
