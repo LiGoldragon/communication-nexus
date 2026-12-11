@@ -2,8 +2,10 @@
 //! translator process: the account read with the secret reader and signed
 //! in, with its password or with an access token of it, the private chat
 //! opened, a chart drawn by the renderer and put on the homeserver, a thing
-//! communicated posted as a thread root, a picture posted, the room
-//! listened to, and his words delivered through the Flow program. The
+//! communicated posted as a thread root, a picture posted, a file read, a
+//! picture it names put on the homeserver and its parts posted in its
+//! thread, the room listened to, and his words delivered through the Flow
+//! program. The
 //! password and the access token are never written: not in a failure, not
 //! in a log.
 
@@ -11,13 +13,15 @@ use std::process::Command;
 
 use communication_nexus::emission::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable,
-    Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver, Listen_Data, OpenRoom_Data,
-    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
+    Extend_Data, Extending_Data, Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver,
+    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
+    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
+    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
 use meta_signal_communication_nexus::{Credential, Device, Entry};
+use serde_json::Value;
 use serde_json::json;
-use signal_communication_nexus::{Diagnostic, EventId, Failure, UserId};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
 
 use crate::matrix::{
     Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Message, Resolving as _,
@@ -233,32 +237,120 @@ impl Emittable<CommunicationTranslator> for Survey_Data {
     }
 }
 
-impl Emittable<CommunicationTranslator> for Post_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Posting_Data {
-        let posted = self
-            .session
-            .client(self.call_timeout.0.seconds())
+/// What the session does with the homeserver for every post and picture:
+/// a room message sent, and a PNG put on the homeserver.
+trait Sending {
+    /// The event a room message was sent as.
+    fn sent(
+        &self,
+        room_id: &RoomId,
+        content: &Value,
+        within: std::time::Duration,
+    ) -> Result<EventId, Failure>;
+
+    /// The picture a PNG is on the homeserver.
+    fn uploaded(&self, png: Png, within: std::time::Duration) -> Result<Picture, Failure>;
+}
+
+impl Sending for Session {
+    fn sent(
+        &self,
+        room_id: &RoomId,
+        content: &Value,
+        within: std::time::Duration,
+    ) -> Result<EventId, Failure> {
+        self.client(within)
             .put(
                 &format!(
                     "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
-                    self.room_id.0.escaped(),
+                    room_id.0.escaped(),
                     Transaction::fresh().escaped()
                 ),
-                &self.content(),
+                content,
             )
-            .and_then(|answer| answer.field("event_id"));
-        match posted {
-            Ok(event_id) => Posting_Data::Posted(EventId(event_id)),
+            .and_then(|answer| answer.field("event_id"))
+            .map(EventId)
+    }
+
+    fn uploaded(&self, png: Png, within: std::time::Duration) -> Result<Picture, Failure> {
+        let content_uri = self
+            .client(within)
+            .upload("/_matrix/media/v3/upload", Png::MIME_TYPE, png.bytes())?
+            .field("content_uri")?;
+        Ok(Picture {
+            content_uri: ContentUri(content_uri),
+            width: Width(i64::from(png.width())),
+            height: Height(i64::from(png.height())),
+            size: Size(i64::try_from(png.bytes().len()).unwrap_or(i64::MAX)),
+        })
+    }
+}
+
+impl Emittable<CommunicationTranslator> for Post_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Posting_Data {
+        match self.session.sent(
+            &self.room_id,
+            &self.content(),
+            self.call_timeout.0.seconds(),
+        ) {
+            Ok(event_id) => Posting_Data::Posted(event_id),
             Err(failure) => Posting_Data::Unposted(failure),
         }
     }
 }
 
+/// A part of a file posted inside its thread, after the one before it.
+impl Emittable<CommunicationTranslator> for Extend_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Extending_Data {
+        match self.session.sent(
+            &self.room_id,
+            &self.content(),
+            self.call_timeout.0.seconds(),
+        ) {
+            Ok(event_id) => Extending_Data::Extended(event_id),
+            Err(failure) => Extending_Data::Unextended(failure),
+        }
+    }
+}
+
+/// A file's text, read as the translator's own user, which is the Nexus's.
+impl Emittable<CommunicationTranslator> for Load_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Loading_Data {
+        match std::fs::read_to_string(&self.file_path.0) {
+            Ok(text) => Loading_Data::Loaded(Text(text)),
+            Err(error) => Loading_Data::Unloaded(Diagnostic(format!(
+                "{} could not be read as text: {error}",
+                self.file_path.0
+            ))),
+        }
+    }
+}
+
+/// A picture a file names, read and put on the homeserver: a PNG alone.
+impl Emittable<CommunicationTranslator> for Upload_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Uploading_Data {
+        let unloaded = |what: String| {
+            Uploading_Data::Unloaded(Diagnostic(format!("{} {what}", self.file_path.0)))
+        };
+        let bytes = match std::fs::read(&self.file_path.0) {
+            Ok(bytes) => bytes,
+            Err(error) => return unloaded(format!("could not be read: {error}")),
+        };
+        let png = match Png::try_from(bytes) {
+            Ok(png) => png,
+            Err(refusal) => return unloaded(format!("is not a PNG: {refusal}")),
+        };
+        match self.session.uploaded(png, self.call_timeout.0.seconds()) {
+            Ok(picture) => Uploading_Data::Uploaded(picture),
+            Err(failure) => Uploading_Data::Unuploaded(failure),
+        }
+    }
+}
+
 /// A chart drawn by the renderer program, the chart on its standard input
-/// and a PNG on its standard output, then put on the homeserver.
+/// and a PNG on its standard output.
 trait Rendering {
     fn drawn(&self) -> Result<Png, Failure>;
-    fn uploaded(&self, png: Png) -> Result<Picture, Failure>;
 }
 
 impl Rendering for Draw_Data {
@@ -299,49 +391,30 @@ impl Rendering for Draw_Data {
         Png::try_from(output.stdout)
             .map_err(|refusal| unrendered(format!("the renderer's output is not a PNG: {refusal}")))
     }
-
-    fn uploaded(&self, png: Png) -> Result<Picture, Failure> {
-        let content_uri = self
-            .session
-            .client(self.call_timeout.0.seconds())
-            .upload("/_matrix/media/v3/upload", Png::MIME_TYPE, png.bytes())?
-            .field("content_uri")?;
-        Ok(Picture {
-            content_uri: ContentUri(content_uri),
-            width: Width(i64::from(png.width())),
-            height: Height(i64::from(png.height())),
-            size: Size(i64::try_from(png.bytes().len()).unwrap_or(i64::MAX)),
-        })
-    }
 }
 
 impl Emittable<CommunicationTranslator> for Draw_Data {
     fn emit(&self, _translator: &CommunicationTranslator) -> Drawing_Data {
-        match self.drawn().and_then(|png| self.uploaded(png)) {
+        match self
+            .drawn()
+            .and_then(|png| self.session.uploaded(png, self.call_timeout.0.seconds()))
+        {
             Ok(picture) => Drawing_Data::Drawn(picture),
             Err(failure) => Drawing_Data::Undrawn(failure),
         }
     }
 }
 
-/// A picture posted as an image whose caption is the subject: Matrix reads
-/// the body as a caption when the file name differs from it.
+/// A picture posted as an image with its caption: Matrix reads the body as
+/// a caption when the file name differs from it.
 impl Emittable<CommunicationTranslator> for Show_Data {
     fn emit(&self, _translator: &CommunicationTranslator) -> Showing_Data {
-        let shown = self
-            .session
-            .client(self.call_timeout.0.seconds())
-            .put(
-                &format!(
-                    "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
-                    self.room_id.0.escaped(),
-                    Transaction::fresh().escaped()
-                ),
-                &self.content(),
-            )
-            .and_then(|answer| answer.field("event_id"));
-        match shown {
-            Ok(event_id) => Showing_Data::Shown(EventId(event_id)),
+        match self.session.sent(
+            &self.room_id,
+            &self.content(),
+            self.call_timeout.0.seconds(),
+        ) {
+            Ok(event_id) => Showing_Data::Shown(event_id),
             Err(failure) => Showing_Data::Unshown(failure),
         }
     }

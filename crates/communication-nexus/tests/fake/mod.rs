@@ -12,9 +12,10 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
     Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
-    Drawing_Data, Emission, Hearing_Data, Height, Homeserver, Listen_Data, OpenRoom_Data,
-    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
+    Drawing_Data, Emission, Extend_Data, Extending_Data, Hearing_Data, Height, Homeserver,
+    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
+    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
+    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -23,7 +24,7 @@ use meta_signal_communication_nexus::{
 };
 use nexus::Unobserved;
 use signal_communication_nexus::UserId;
-use signal_communication_nexus::{Domain, EventId, Faculty, Role};
+use signal_communication_nexus::{Domain, EventId, Faculty, Role, Text};
 
 pub const LIVING: &str = "@li:example.org";
 pub const MACHINE: &str = "@machine:example.org";
@@ -39,10 +40,15 @@ pub struct Fake {
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
     pub deliveries: Mutex<VecDeque<Result<Delivering_Data, Unobserved>>>,
+    pub loads: Mutex<VecDeque<Loading_Data>>,
+    pub uploads: Mutex<VecDeque<Uploading_Data>>,
+    pub extends: Mutex<VecDeque<Extending_Data>>,
     pub emitted: Mutex<Vec<Emission>>,
     pub posted: AtomicU64,
     pub drawn: AtomicU64,
     pub shown: AtomicU64,
+    pub uploaded: AtomicU64,
+    pub extended: AtomicU64,
 }
 
 pub fn session() -> Session {
@@ -127,6 +133,48 @@ impl Carried<Fake> for Draw_Data {
                 height: Height(480),
                 size: Size(12_345),
             })
+        }))
+    }
+}
+
+/// A file reads as the test scripts it; unscripted, it is empty.
+impl Carried<Fake> for Load_Data {
+    fn carried(&self, fake: &Fake) -> Result<Loading_Data, Unobserved> {
+        fake.emitted(Emission::Load(self.clone()));
+        Ok(fake
+            .loads
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| Loading_Data::Loaded(Text(String::new()))))
+    }
+}
+
+impl Carried<Fake> for Upload_Data {
+    fn carried(&self, fake: &Fake) -> Result<Uploading_Data, Unobserved> {
+        fake.emitted(Emission::Upload(self.clone()));
+        Ok(fake.uploads.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Uploading_Data::Uploaded(Picture {
+                content_uri: ContentUri(format!(
+                    "mxc://example.org/upload{}",
+                    fake.uploaded.fetch_add(1, Ordering::Relaxed)
+                )),
+                width: Width(320),
+                height: Height(240),
+                size: Size(2_048),
+            })
+        }))
+    }
+}
+
+impl Carried<Fake> for Extend_Data {
+    fn carried(&self, fake: &Fake) -> Result<Extending_Data, Unobserved> {
+        fake.emitted(Emission::Extend(self.clone()));
+        Ok(fake.extends.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Extending_Data::Extended(EventId(format!(
+                "$part{}",
+                fake.extended.fetch_add(1, Ordering::Relaxed)
+            )))
         }))
     }
 }

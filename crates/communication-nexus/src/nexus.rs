@@ -9,14 +9,17 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
-use signal_communication_nexus::{Communication, EventId, Output, ThreadCommunication};
+use signal_communication_nexus::{
+    Communication, EventId, FileCommunication, Output, ThreadCommunication,
+};
 
 use crate::carried::Carried;
 use crate::carrying::Uncarried;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data,
-    OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
+    Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data,
+    Posting_Data, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
+    Surveying_Data, Upload_Data, Uploading_Data,
 };
 use crate::store::{Remembering as _, Store};
 
@@ -130,6 +133,9 @@ where
     Show_Data: Carried<Translator, Outcome = Showing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
+    Load_Data: Carried<Translator, Outcome = Loading_Data>,
+    Upload_Data: Carried<Translator, Outcome = Uploading_Data>,
+    Extend_Data: Carried<Translator, Outcome = Extending_Data>,
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
         use crate::carrying::Carrying as _;
@@ -139,6 +145,11 @@ where
         use crate::carrying::Carrying as _;
         self.carry(&reply.communication, Some(&reply.matrix_thread))
             .map_err(Output::from)
+    }
+
+    fn communicate_file(&self, file: &FileCommunication) -> Result<EventId, Output> {
+        use crate::unfolding::Unfolding as _;
+        self.unfold(file).map_err(Output::from)
     }
 }
 

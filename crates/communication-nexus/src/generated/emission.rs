@@ -50,6 +50,13 @@ pub struct Chart(pub alloc::string::String);
 )]
 pub struct ContentUri(pub alloc::string::String);
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Caption(pub alloc::string::String);
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -221,7 +228,7 @@ pub struct Show_Data {
     pub session: Session,
     pub room_id: RoomId,
     pub picture: Picture,
-    pub subject: signal_communication_nexus::Subject,
+    pub caption: Caption,
     pub matrix_thread_option: core::option::Option<
         signal_communication_nexus::MatrixThread,
     >,
@@ -261,6 +268,39 @@ pub struct Deliver_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct Load_Data {
+    pub file_path: signal_communication_nexus::FilePath,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Upload_Data {
+    pub session: Session,
+    pub file_path: signal_communication_nexus::FilePath,
+    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Extend_Data {
+    pub session: Session,
+    pub room_id: RoomId,
+    pub text: signal_communication_nexus::Text,
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Emission {
     SignIn(SignIn_Data),
     OpenRoom(OpenRoom_Data),
@@ -270,6 +310,9 @@ pub enum Emission {
     Show(Show_Data),
     Listen(Listen_Data),
     Deliver(Deliver_Data),
+    Load(Load_Data),
+    Upload(Upload_Data),
+    Extend(Extend_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -367,6 +410,37 @@ pub enum Delivering_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum Loading_Data {
+    Loaded(signal_communication_nexus::Text),
+    Unloaded(signal_communication_nexus::Diagnostic),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum Uploading_Data {
+    Uploaded(Picture),
+    Unloaded(signal_communication_nexus::Diagnostic),
+    Unuploaded(signal_communication_nexus::Failure),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum Extending_Data {
+    Extended(signal_communication_nexus::EventId),
+    Unextended(signal_communication_nexus::Failure),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Outcome {
     Signing(Signing_Data),
     Opening(Opening_Data),
@@ -376,6 +450,9 @@ pub enum Outcome {
     Showing(Showing_Data),
     Hearing(Hearing_Data),
     Delivering(Delivering_Data),
+    Loading(Loading_Data),
+    Uploading(Uploading_Data),
+    Extending(Extending_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -416,4 +493,16 @@ impl Emitted for Listen_Data {
 #[rustfmt::skip]
 impl Emitted for Deliver_Data {
     type Outcome = Delivering_Data;
+}
+#[rustfmt::skip]
+impl Emitted for Load_Data {
+    type Outcome = Loading_Data;
+}
+#[rustfmt::skip]
+impl Emitted for Upload_Data {
+    type Outcome = Uploading_Data;
+}
+#[rustfmt::skip]
+impl Emitted for Extend_Data {
+    type Outcome = Extending_Data;
 }

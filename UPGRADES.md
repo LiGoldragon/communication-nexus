@@ -1,5 +1,32 @@
 # Upgrades
 
+## 0.4.6 — a file posted as a thread of its own (ip6l; a revision)
+
+`CommunicateFile.{ Communication FilePath }`, from Signal Communication
+0.6.0 (3cdfac5), answers `CommunicatedFile.<root>`. Its communication is
+the thread's root, a short post saying what the thread is about. The file's
+Markdown follows inside that thread, cut at each figure, in the order
+written. Each piece of text is one message: its text alone, mentioning no
+one, since only the root pings him. Each ```mermaid block is a picture
+drawn by the renderer and captioned with the subject. Each Markdown image
+whose destination is a path, relative to the file's directory or absolute,
+is that PNG, captioned with its alternative text. An image at a URL stays
+in the text. Each message follows the one before it, as the reply fallback
+alone (`is_falling_back: true`).
+
+The file is read, every chart drawn and every picture read and put on the
+homeserver before anything is posted. A file that cannot be read, or a
+picture that is not a readable PNG, refuses with `Unloaded.{ FilePath
+Diagnostic }`, and a picture the homeserver does not take with `Undrawn`.
+Once the root is posted, a part that fails is reported and the rest go on.
+The room is surveyed before every message.
+
+The emissions `Load`, `Upload` and `Extend` are new, and `Show` carries a
+`Caption` where it carried the subject. On Meta Signal Communication 0.5.1
+(0d1eb3d). The wire form of the emissions changed, so the Nexus and its
+translator are deployed together. The Matrix format is unchanged: no
+upgrade, and no setting to add.
+
 ## 0.4.5 — plain posts in a thread (46yt, 5kec, jao6; a revision)
 
 No post names the faculty. A thread's root reads its subject, in bold in his

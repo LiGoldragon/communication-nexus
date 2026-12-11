@@ -101,8 +101,8 @@
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \
-                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,naming,nexus,store}.rs \
-                communication-nexus/tests/{carrying,hearing,upgrading}.rs \
+                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,naming,nexus,parting,store,unfolding}.rs \
+                communication-nexus/tests/{carrying,hearing,parting,unfolding,upgrading}.rs \
                 communication-nexus/tests/fake/mod.rs \
                 communication-translator/src/{lib,emitting,matrix,mcp,picturing,rendering,running,texting,translating}.rs \
                 communication-translator/src/bin/{communication,communication-mcp,communication-meta,communication-translator,communication-pair,communication-render}.rs \

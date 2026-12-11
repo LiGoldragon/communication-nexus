@@ -2,8 +2,8 @@
 //! thread relation, and the one argument his words reach Flow with.
 
 use communication_nexus::emission::{
-    AccessToken, ContentUri, Deliver_Data, Height, Homeserver, Picture, Post_Data, RoomId, Session,
-    Show_Data, Size, Width, Writing,
+    AccessToken, Caption, ContentUri, Deliver_Data, Extend_Data, Height, Homeserver, Picture,
+    Post_Data, RoomId, Session, Show_Data, Size, Width, Writing,
 };
 use communication_translator::{FlowRequest as _, MessageContent as _, PostBody as _};
 use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
@@ -193,9 +193,50 @@ fn a_picture_in_an_existing_thread_has_the_same_relationship() {
             height: Height(480),
             size: Size(12_345),
         },
-        subject: Subject("The chart".into()),
+        caption: Caption("The chart".into()),
         matrix_thread_option: Some(matrix_thread()),
         call_timeout: CallTimeout(30),
     };
     assert_eq!(show.content()["m.relates_to"], relation());
+}
+
+#[test]
+fn a_part_of_a_file_is_its_text_alone_mentioning_no_one_after_the_one_before_it() {
+    let part = Extend_Data {
+        session: session(),
+        room_id: RoomId("!chat:example.org".into()),
+        text: Text("**Then** the second part.".into()),
+        matrix_thread: matrix_thread(),
+        call_timeout: CallTimeout(30),
+    };
+    let content = part.content();
+    assert_eq!(content["msgtype"], "m.text");
+    assert_eq!(content["body"], "**Then** the second part.");
+    assert_eq!(
+        content["formatted_body"],
+        "<p><strong>Then</strong> the second part.</p>\n"
+    );
+    assert_eq!(content["m.mentions"], serde_json::json!({}));
+    assert_eq!(content["m.relates_to"], relation());
+}
+
+#[test]
+fn a_picture_is_shown_with_its_caption() {
+    let show = Show_Data {
+        session: session(),
+        room_id: RoomId("!chat:example.org".into()),
+        picture: Picture {
+            content_uri: ContentUri("mxc://example.org/owl".into()),
+            width: Width(320),
+            height: Height(240),
+            size: Size(2_048),
+        },
+        caption: Caption("An owl at dusk".into()),
+        matrix_thread_option: None,
+        call_timeout: CallTimeout(30),
+    };
+    let content = show.content();
+    assert_eq!(content["body"], "An owl at dusk");
+    assert_eq!(content["filename"], "An owl at dusk.png");
+    assert!(content.get("m.relates_to").is_none());
 }

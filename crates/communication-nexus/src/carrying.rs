@@ -8,14 +8,16 @@
 
 use meta_signal_communication_nexus::Choosing;
 use nexus::Unobserved;
-use signal_communication_nexus::{Communication, EventId, Faculty, Failure, MatrixThread, Refusal};
+use signal_communication_nexus::{
+    Communication, EventId, Faculty, Failure, MatrixThread, Refusal, Text,
+};
 
 use crate::carried::Carried;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data,
-    OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
-    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Caption, Chart, Draw_Data, Drawing_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
+    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
+    Surveying_Data,
 };
 use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
@@ -136,6 +138,14 @@ pub trait Carrying {
     ) -> Result<EventId, Uncarried>;
 }
 
+/// What a carrying stands on once its faculty is let through: the
+/// configuration ready, the session, and the room the living is reached in.
+pub struct Begun {
+    pub ready: ReadyConfiguration,
+    pub session: Session,
+    pub room_id: RoomId,
+}
+
 impl<Translator> Nexus<Translator>
 where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
@@ -178,119 +188,23 @@ where
             Opening_Data::Unopened(failure) => Ok(Err(failure)),
         }
     }
-}
 
-impl<Translator> Nexus<Translator>
-where
-    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
-    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
-    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
-    Show_Data: Carried<Translator, Outcome = Showing_Data>,
-{
-    /// Each chart drawn and put on the homeserver, in order; the first that
-    /// fails refuses the whole, before anything is posted.
-    fn pictures(
+    /// Refused until the configuration is ready, refused a faculty the
+    /// choosing lets not through, then signed in when no session is held and
+    /// the room opened when the Matrix holds none.
+    pub fn begun(
         &self,
-        ready: &ReadyConfiguration,
-        session: &Session,
-        charts: Vec<crate::emission::Chart>,
-    ) -> Result<Vec<Picture>, Uncarried> {
-        let mut pictures = Vec::with_capacity(charts.len());
-        for chart in charts {
-            match (Draw_Data {
-                session: session.clone(),
-                renderer: ready.renderer.clone(),
-                chart,
-                call_timeout: ready.call_timeout,
-            })
-            .carried(&self.translator)?
-            {
-                Drawing_Data::Drawn(picture) => pictures.push(picture),
-                Drawing_Data::Undrawn(failure) => {
-                    self.forget_refused(session, &failure);
-                    return Err(Refusal::Undrawn(failure).into());
-                }
-            }
-        }
-        Ok(pictures)
-    }
-
-    /// Each picture posted after the text and kept as a root of the same
-    /// faculty and subject, so that a reply to it goes back alike. The text
-    /// is posted already, so a picture that fails is reported and the rest
-    /// go on; a room overheard, or not surveyed, takes none of the rest.
-    fn show(
-        &self,
-        ready: &ReadyConfiguration,
-        session: &Session,
-        room_id: &RoomId,
-        communication: &Communication,
+        faculty: &Faculty,
         thread: Option<&MatrixThread>,
-        pictures: Vec<Picture>,
-    ) {
-        for picture in pictures {
-            if let Err(refusal) = self.surveyed(ready, session, room_id) {
-                eprintln!("Communication Nexus posts no more pictures: {refusal:?}");
-                return;
-            }
-            match (Show_Data {
-                session: session.clone(),
-                room_id: room_id.clone(),
-                picture,
-                subject: communication.subject.clone(),
-                matrix_thread_option: thread.cloned(),
-                call_timeout: ready.call_timeout,
-            })
-            .carried(&self.translator)
-            {
-                Ok(Showing_Data::Shown(event_id)) => {
-                    if let Err(diagnostic) = self.store.keep_root(Root {
-                        event_id,
-                        faculty: communication.faculty.clone(),
-                        subject: communication.subject.clone(),
-                    }) {
-                        eprintln!(
-                            "Communication Nexus could not keep a picture's root: {diagnostic:?}"
-                        );
-                    }
-                }
-                Ok(Showing_Data::Unshown(failure)) => {
-                    self.forget_refused(session, &failure);
-                    eprintln!("Communication Nexus could not post a picture: {failure:?}");
-                }
-                Err(unobserved) => {
-                    eprintln!("Communication Nexus could not post a picture: {unobserved:?}");
-                }
-            }
-        }
-    }
-}
-
-impl<Translator> Carrying for Nexus<Translator>
-where
-    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
-    OpenRoom_Data: Carried<Translator, Outcome = Opening_Data>,
-    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
-    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
-    Post_Data: Carried<Translator, Outcome = Posting_Data>,
-    Show_Data: Carried<Translator, Outcome = Showing_Data>,
-    Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
-    Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
-{
-    fn carry(
-        &self,
-        communication: &Communication,
-        thread: Option<&MatrixThread>,
-    ) -> Result<EventId, Uncarried> {
-        let _serial = self.serial.locked();
+    ) -> Result<Begun, Uncarried> {
         let ready = self
             .store
             .configuration()
             .map_err(Refusal::Unrecorded)?
             .ready()
             .ok_or(Refusal::Unconfigured)?;
-        if !ready.choosing.lets_through(&communication.faculty) {
-            return Err(Refusal::Unchosen(communication.faculty.clone()).into());
+        if !ready.choosing.lets_through(faculty) {
+            return Err(Refusal::Unchosen(faculty.clone()).into());
         }
         let session = match self.signed_in(&ready)? {
             Signing_Data::SignedIn(session) => session,
@@ -303,17 +217,64 @@ where
                 return Err(Refusal::Unopened(failure).into());
             }
         };
-        let figures = communication.text.figures();
-        let pictures = self.pictures(&ready, &session, figures.charts)?;
-        self.surveyed(&ready, &session, &room_id)?;
+        Ok(Begun {
+            ready,
+            session,
+            room_id,
+        })
+    }
+}
+
+impl<Translator> Nexus<Translator>
+where
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
+{
+    /// A chart drawn and put on the homeserver. A chart that fails refuses
+    /// the whole, before anything is posted.
+    pub fn drawn(&self, begun: &Begun, chart: Chart) -> Result<Picture, Uncarried> {
+        match (Draw_Data {
+            session: begun.session.clone(),
+            renderer: begun.ready.renderer.clone(),
+            chart,
+            call_timeout: begun.ready.call_timeout,
+        })
+        .carried(&self.translator)?
+        {
+            Drawing_Data::Drawn(picture) => Ok(picture),
+            Drawing_Data::Undrawn(failure) => {
+                self.forget_refused(&begun.session, &failure);
+                Err(Refusal::Undrawn(failure).into())
+            }
+        }
+    }
+}
+
+impl<Translator> Nexus<Translator>
+where
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Post_Data: Carried<Translator, Outcome = Posting_Data>,
+{
+    /// The text posted once the room is surveyed: a thread's root, or a post
+    /// inside the thread named. It is kept as a root of the faculty and
+    /// subject, so that a reply to it goes back alike.
+    pub fn rooted(
+        &self,
+        begun: &Begun,
+        communication: &Communication,
+        text: Text,
+        thread: Option<&MatrixThread>,
+    ) -> Result<EventId, Uncarried> {
+        self.surveyed(&begun.ready, &begun.session, &begun.room_id)?;
         match (Post_Data {
-            session: session.clone(),
-            room_id: room_id.clone(),
-            living: ready.living.clone(),
+            session: begun.session.clone(),
+            room_id: begun.room_id.clone(),
+            living: begun.ready.living.clone(),
             subject: communication.subject.clone(),
-            text: figures.text,
+            text,
             matrix_thread_option: thread.cloned(),
-            call_timeout: ready.call_timeout,
+            call_timeout: begun.ready.call_timeout,
         })
         .carried(&self.translator)?
         {
@@ -345,13 +306,96 @@ where
                             .map_err(Refusal::Unrecorded)?;
                     }
                 }
-                self.show(&ready, &session, &room_id, communication, thread, pictures);
                 Ok(event_id)
             }
             Posting_Data::Unposted(failure) => {
-                self.forget_refused(&session, &failure);
+                self.forget_refused(&begun.session, &failure);
                 Err(Refusal::Unposted(failure).into())
             }
         }
+    }
+}
+
+impl<Translator> Nexus<Translator>
+where
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Show_Data: Carried<Translator, Outcome = Showing_Data>,
+{
+    /// Each picture posted after the text, captioned with the subject, and
+    /// kept as a root of the same faculty and subject, so that a reply to it
+    /// goes back alike. The text is posted already, so a picture that fails
+    /// is reported and the rest go on; a room overheard, or not surveyed,
+    /// takes none of the rest.
+    fn show(
+        &self,
+        begun: &Begun,
+        communication: &Communication,
+        thread: Option<&MatrixThread>,
+        pictures: Vec<Picture>,
+    ) {
+        for picture in pictures {
+            if let Err(refusal) = self.surveyed(&begun.ready, &begun.session, &begun.room_id) {
+                eprintln!("Communication Nexus posts no more pictures: {refusal:?}");
+                return;
+            }
+            match (Show_Data {
+                session: begun.session.clone(),
+                room_id: begun.room_id.clone(),
+                picture,
+                caption: Caption(communication.subject.0.clone()),
+                matrix_thread_option: thread.cloned(),
+                call_timeout: begun.ready.call_timeout,
+            })
+            .carried(&self.translator)
+            {
+                Ok(Showing_Data::Shown(event_id)) => {
+                    if let Err(diagnostic) = self.store.keep_root(Root {
+                        event_id,
+                        faculty: communication.faculty.clone(),
+                        subject: communication.subject.clone(),
+                    }) {
+                        eprintln!(
+                            "Communication Nexus could not keep a picture's root: {diagnostic:?}"
+                        );
+                    }
+                }
+                Ok(Showing_Data::Unshown(failure)) => {
+                    self.forget_refused(&begun.session, &failure);
+                    eprintln!("Communication Nexus could not post a picture: {failure:?}");
+                }
+                Err(unobserved) => {
+                    eprintln!("Communication Nexus could not post a picture: {unobserved:?}");
+                }
+            }
+        }
+    }
+}
+
+impl<Translator> Carrying for Nexus<Translator>
+where
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    OpenRoom_Data: Carried<Translator, Outcome = Opening_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
+    Post_Data: Carried<Translator, Outcome = Posting_Data>,
+    Show_Data: Carried<Translator, Outcome = Showing_Data>,
+{
+    fn carry(
+        &self,
+        communication: &Communication,
+        thread: Option<&MatrixThread>,
+    ) -> Result<EventId, Uncarried> {
+        let _serial = self.serial.locked();
+        let begun = self.begun(&communication.faculty, thread)?;
+        let figures = communication.text.figures();
+        let pictures = figures
+            .charts
+            .into_iter()
+            .map(|chart| self.drawn(&begun, chart))
+            .collect::<Result<Vec<Picture>, Uncarried>>()?;
+        let event_id = self.rooted(&begun, communication, figures.text, thread)?;
+        self.show(&begun, communication, thread, pictures);
+        Ok(event_id)
     }
 }

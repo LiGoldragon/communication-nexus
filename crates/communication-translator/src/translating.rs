@@ -82,6 +82,9 @@ impl EmissionAnswering for CommunicationTranslator {
             Emission::Show(showing) => Outcome::Showing(showing.emit(self)),
             Emission::Listen(listening) => Outcome::Hearing(listening.emit(self)),
             Emission::Deliver(delivering) => Outcome::Delivering(delivering.emit(self)),
+            Emission::Load(loading) => Outcome::Loading(loading.emit(self)),
+            Emission::Upload(uploading) => Outcome::Uploading(uploading.emit(self)),
+            Emission::Extend(extending) => Outcome::Extending(extending.emit(self)),
         }
     }
 }

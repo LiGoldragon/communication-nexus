@@ -3,7 +3,7 @@
 //! that carries his words to Flow.
 
 use communication_nexus::Markdown;
-use communication_nexus::emission::{Deliver_Data, Post_Data, Show_Data, Writing};
+use communication_nexus::emission::{Deliver_Data, Extend_Data, Post_Data, Show_Data, Writing};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -59,15 +59,21 @@ impl PostBody for Post_Data {
             ],
             Some(_) => Vec::new(),
         };
-        let mut html = String::new();
-        pulldown_cmark::html::push_html(
-            &mut html,
-            heading
-                .into_iter()
-                .chain(Parser::new_ext(&self.text.0, Markdown::options())),
-        );
-        html
+        html(heading, &self.text.0)
     }
+}
+
+/// The HTML his client shows: the events written before the text, then the
+/// text's Markdown.
+fn html<'text>(before: Vec<Event<'text>>, text: &'text str) -> String {
+    let mut html = String::new();
+    pulldown_cmark::html::push_html(
+        &mut html,
+        before
+            .into_iter()
+            .chain(Parser::new_ext(text, Markdown::options())),
+    );
+    html
 }
 
 /// The Matrix relationship of a message sent in an existing thread: the
@@ -115,12 +121,28 @@ impl MessageContent for Post_Data {
     }
 }
 
+/// A part of a file inside its thread: its text alone, mentioning no one,
+/// since only the thread's root pings him.
+impl MessageContent for Extend_Data {
+    fn content(&self) -> Value {
+        let mut content = json!({
+            "msgtype": "m.text",
+            "body": self.text.0,
+            "format": "org.matrix.custom.html",
+            "formatted_body": html(Vec::new(), &self.text.0),
+            "m.mentions": {},
+        });
+        relate(&mut content, Some(&self.matrix_thread));
+        content
+    }
+}
+
 impl MessageContent for Show_Data {
     fn content(&self) -> Value {
         let mut content = json!({
             "msgtype": "m.image",
-            "body": self.subject.0,
-            "filename": format!("{}.{}", self.subject.0, Png::EXTENSION),
+            "body": self.caption.0,
+            "filename": format!("{}.{}", self.caption.0, Png::EXTENSION),
             "url": self.picture.content_uri.0,
             "info": {
                 "mimetype": Png::MIME_TYPE,

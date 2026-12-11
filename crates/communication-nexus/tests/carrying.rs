@@ -3,7 +3,7 @@
 mod fake;
 
 use communication_nexus::emission::{
-    Access, Audience, Batch, ContentUri, Drawing_Data, Emission, Hearing_Data,
+    Access, Audience, Batch, Caption, ContentUri, Drawing_Data, Emission, Hearing_Data,
     Hearing_Data_Heard_Data, Height, Picture, Place, Posting_Data, Showing_Data, Size,
     Surveying_Data, Width, Words, Writing,
 };
@@ -81,6 +81,9 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
             Emission::Show(_) => "Show",
             Emission::Listen(_) => "Listen",
             Emission::Deliver(_) => "Deliver",
+            Emission::Load(_) => "Load",
+            Emission::Upload(_) => "Upload",
+            Emission::Extend(_) => "Extend",
         })
         .collect();
     assert_eq!(
@@ -193,6 +196,9 @@ fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
             Emission::Show(_) => "Show",
             Emission::Listen(_) => "Listen",
             Emission::Deliver(_) => "Deliver",
+            Emission::Load(_) => "Load",
+            Emission::Upload(_) => "Upload",
+            Emission::Extend(_) => "Extend",
         })
         .collect()
 }
@@ -245,7 +251,7 @@ fn a_chart_is_drawn_before_the_text_without_it_is_posted_and_the_picture_shown_a
             size: Size(12_345),
         }
     );
-    assert_eq!(show.subject, Subject("The reset rule".into()));
+    assert_eq!(show.caption, Caption("The reset rule".into()));
     assert_eq!(show.room_id.0, ROOM);
     assert_eq!(
         nexus

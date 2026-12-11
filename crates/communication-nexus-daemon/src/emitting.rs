@@ -6,9 +6,10 @@
 
 use communication_nexus::Carried;
 use communication_nexus::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Hearing_Data, Listen_Data,
-    OpenRoom_Data, Opening_Data, Outcome, Post_Data, Posting_Data, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data,
+    Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome,
+    Post_Data, Posting_Data, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
+    Surveying_Data, Upload_Data, Uploading_Data,
 };
 use nexus_exchange::ValidAdmission;
 use nexus_serving::{EmissionLane, Emitting as _, Unobserved};
@@ -99,6 +100,33 @@ impl Answered for Delivering_Data {
     }
 }
 
+impl Answered for Loading_Data {
+    fn answered(outcome: Outcome) -> Option<Self> {
+        match outcome {
+            Outcome::Loading(loading) => Some(loading),
+            _ => None,
+        }
+    }
+}
+
+impl Answered for Uploading_Data {
+    fn answered(outcome: Outcome) -> Option<Self> {
+        match outcome {
+            Outcome::Uploading(uploading) => Some(uploading),
+            _ => None,
+        }
+    }
+}
+
+impl Answered for Extending_Data {
+    fn answered(outcome: Outcome) -> Option<Self> {
+        match outcome {
+            Outcome::Extending(extending) => Some(extending),
+            _ => None,
+        }
+    }
+}
+
 pub trait Carrying {
     /// Sends one emission and reads back the outcome it is answered with. A
     /// lane that fails is the `Unobserved` it failed as; an outcome of
@@ -168,5 +196,23 @@ impl Carried<PairedTranslator> for Listen_Data {
 impl Carried<PairedTranslator> for Deliver_Data {
     fn carried(&self, translator: &PairedTranslator) -> Result<Delivering_Data, Unobserved> {
         translator.carry(Emission::Deliver(self.clone()))
+    }
+}
+
+impl Carried<PairedTranslator> for Load_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Loading_Data, Unobserved> {
+        translator.carry(Emission::Load(self.clone()))
+    }
+}
+
+impl Carried<PairedTranslator> for Upload_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Uploading_Data, Unobserved> {
+        translator.carry(Emission::Upload(self.clone()))
+    }
+}
+
+impl Carried<PairedTranslator> for Extend_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Extending_Data, Unobserved> {
+        translator.carry(Emission::Extend(self.clone()))
     }
 }

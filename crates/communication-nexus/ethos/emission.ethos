@@ -1,5 +1,5 @@
 Emission
-[ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread ]
+[ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread FilePath ]
   :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
                                      Renderer ] ]
 [ SignIn.{ SecretReader Credential Device CallTimeout }
@@ -7,9 +7,12 @@ Emission
   Survey.{ Session RoomId CallTimeout }
   Draw.{ Session Renderer Chart CallTimeout }
   Post.{ Session RoomId Living Subject Text Option<MatrixThread> CallTimeout }
-  Show.{ Session RoomId Picture Subject Option<MatrixThread> CallTimeout }
+  Show.{ Session RoomId Picture Caption Option<MatrixThread> CallTimeout }
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
-  Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout } ]
+  Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout }
+  Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
+  Upload.{ Session FilePath CallTimeout }                  ; a picture a file names, read and put on the homeserver
+  Extend.{ Session RoomId Text MatrixThread CallTimeout } ]  ; a part of a file, posted in its thread after the one before it
 [ Signing.[ SignedIn.Session
             Unsigned.Failure ]
   Opening.[ Opened.RoomId
@@ -25,13 +28,21 @@ Emission
   Hearing.[ Heard.{ ⟦ Words ⟧ Batch }
             Unheard.Failure ]
   Delivering.[ Delivered
-               Undelivered.Diagnostic ] ]    ; what Flow or its program answered
+               Undelivered.Diagnostic ]      ; what Flow or its program answered
+  Loading.[ Loaded.Text
+            Unloaded.Diagnostic ]            ; the file could not be read, or is not UTF-8
+  Uploading.[ Uploaded.Picture
+              Unloaded.Diagnostic            ; the picture could not be read, or is not a PNG
+              Unuploaded.Failure ]
+  Extending.[ Extended.EventId
+              Unextended.Failure ] ]
 [ Homeserver.String
   AccessToken.String
   RoomId.String
   Batch.String                               ; how far the room is heard
   Chart.String                               ; a Mermaid chart, as written
   ContentUri.String                          ; the homeserver's name for an uploaded file
+  Caption.String                             ; what a picture is shown with
   Width.Integer                              ; in pixels
   Height.Integer                             ; in pixels
   Size.Integer                               ; in bytes

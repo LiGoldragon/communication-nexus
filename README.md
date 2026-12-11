@@ -61,6 +61,29 @@ the current kept chat; no thread reply opens a room, and each send still
 checks the single-account audience. If he wrote in the room timeline rather
 than a thread, his event is the root of the thread the reply starts.
 
+## A file, as a thread of its own
+
+```sh
+communication 'CommunicateFile.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
+CommunicatedFile.«$root…»
+```
+
+The communication is the thread's root: a short post saying what the
+thread is about, which pings him. The file follows inside that thread,
+read by the Nexus as its own user. Its Markdown is cut at each figure, in
+the order written, and each piece of text between figures is one message:
+its text alone, mentioning no one. A ```mermaid block is a picture drawn by
+the renderer and captioned with the subject. A Markdown image whose
+destination is a path, relative to the file's directory or absolute, is
+that PNG, captioned with its alternative text. An image at a URL stays in
+the text as written. Each message follows the one before it.
+
+Everything is read, drawn and put on the homeserver before anything is
+posted. A file that cannot be read, or a picture that is not a readable
+PNG, is refused `CommunicateRefused.Unloaded.{ <path> «<why>» }`, and
+nothing is posted. His reply anywhere in the thread reaches the faculty
+with the subject, as any reply in a kept thread does.
+
 ## A thread without a shell: the MCP
 
 `communication-mcp` is the same client as `communication`, offered to a
@@ -106,9 +129,12 @@ translator makes, and everything the call needs is in it:
 | `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Surveyed.Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
 | `Post` | posts a thing communicated that mentions him, its Markdown as the HTML his client shows: as a thread root under its subject, or inside a named thread as its text alone | `Posted.EventId` |
-| `Show` | posts a picture as an image, its caption the subject | `Shown.EventId` |
+| `Show` | posts a picture as an image with its caption: the subject for a chart, the alternative text for a picture a file names | `Shown.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
+| `Load` | reads a file's text, as the translator's own user | `Loaded.Text` |
+| `Upload` | reads a picture a file names, a PNG, and puts it on the homeserver | `Uploaded.Picture` |
+| `Extend` | posts a part of a file inside its thread, its text alone, after the message before it | `Extended.EventId` |
 
 An emission the Nexus could not carry to its translator and read the answer
 of is `Unobserved`, and is never one of the translator's outcomes: it is
