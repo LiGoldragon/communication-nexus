@@ -384,3 +384,40 @@ fn a_refusal_without_its_status_is_unintelligible() {
     );
     assert!(matches!(answer, Err(Failure::Unintelligible(_))));
 }
+
+#[test]
+fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
+    use communication_emission::ReplyEventReading as _;
+    use signal_communication_nexus::{
+        EventId, MatrixThread, ReplyTo, ThreadRoom, ThreadRoot, UserId,
+    };
+
+    let target = MatrixThread {
+        thread_room: ThreadRoom("!fixture:example.org".into()),
+        thread_root: ThreadRoot("$root".into()),
+        reply_to: ReplyTo("$original".into()),
+    };
+    let sender = UserId("@bot:example.org".into());
+    let posted = EventId("$posted".into());
+    let mut event = serde_json::json!({
+        "type": "m.room.message",
+        "room_id": target.thread_room.0,
+        "sender": sender.0,
+        "event_id": posted.0,
+        "content": {
+            "body": "A reply",
+            "m.relates_to": {
+                "rel_type": "m.thread",
+                "event_id": target.thread_root.0,
+                "is_falling_back": true,
+                "m.in_reply_to": { "event_id": target.reply_to.0 },
+            },
+        },
+    });
+    assert!(event.matches_reply(&posted, &sender, &target));
+    event["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] = "$wrong".into();
+    assert!(!event.matches_reply(&posted, &sender, &target));
+    event["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] = "$original".into();
+    event["sender"] = "@other:example.org".into();
+    assert!(!event.matches_reply(&posted, &sender, &target));
+}

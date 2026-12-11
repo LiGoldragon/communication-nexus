@@ -26,7 +26,9 @@ use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageRefer
 
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
-use crate::generated::matrix::{Chat, ReferencedMessage, Root, StoredConfiguration};
+use crate::generated::matrix::{
+    Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration,
+};
 use crate::nexus::Locking as _;
 use crate::referencing::{message_reference, reference_slot};
 
@@ -286,7 +288,9 @@ impl Familial for StoredConfigurationBeforeRenderer {
 
 /// The engine, behind its one lock, and a reference to each family.
 pub struct Store {
-    engine: Mutex<Engine>,
+    pub(crate) engine: Mutex<Engine>,
+    pub(crate) inbox: TableReference<InboxRecord>,
+    pub(crate) replies: TableReference<RecordedReply>,
     roots: TableReference<Root>,
     references: TableReference<ReferencedMessage>,
     chat: TableReference<Chat>,
@@ -306,11 +310,19 @@ impl Opening for Store {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION)
                 .with_family(&Root::descriptor())
+                .with_family(&InboxRecord::descriptor())
+                .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
                 .with_family(&Chat::descriptor())
                 .with_family(&StoredConfiguration::descriptor()),
         )
         .map_err(|error| error.diagnostic())?;
+        let inbox = engine
+            .register_table(InboxRecord::descriptor())
+            .map_err(|error| error.diagnostic())?;
+        let replies = engine
+            .register_table(RecordedReply::descriptor())
+            .map_err(|error| error.diagnostic())?;
         let roots = engine
             .register_table(Root::descriptor())
             .map_err(|error| error.diagnostic())?;
@@ -324,6 +336,8 @@ impl Opening for Store {
         Ok(Self {
             engine: Mutex::new(engine),
             roots,
+            inbox,
+            replies,
             references,
             chat,
             configuration,
@@ -595,7 +609,7 @@ impl Remembering for Store {
 }
 
 impl Store {
-    fn find_reference(
+    pub(crate) fn find_reference(
         &self,
         engine: &Engine,
         reference: &MessageReference,

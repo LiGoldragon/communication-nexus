@@ -8,8 +8,8 @@ use communication_nexus::Carried;
 use communication_nexus::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data,
     Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome,
-    Post_Data, Posting_Data, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
-    Surveying_Data, Upload_Data, Uploading_Data,
+    Post_Data, Posting_Data, ReadReply_Data, ReplyReading_Data, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
 };
 use nexus_exchange::ValidAdmission;
 use nexus_serving::{EmissionLane, Emitting as _, Unobserved};
@@ -214,5 +214,20 @@ impl Carried<PairedTranslator> for Upload_Data {
 impl Carried<PairedTranslator> for Extend_Data {
     fn carried(&self, translator: &PairedTranslator) -> Result<Extending_Data, Unobserved> {
         translator.carry(Emission::Extend(self.clone()))
+    }
+}
+
+impl Answered for ReplyReading_Data {
+    fn answered(outcome: Outcome) -> Option<Self> {
+        match outcome {
+            Outcome::ReplyReading(reading) => Some(reading),
+            _ => None,
+        }
+    }
+}
+
+impl Carried<PairedTranslator> for ReadReply_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<ReplyReading_Data, Unobserved> {
+        translator.carry(Emission::ReadReply(self.clone()))
     }
 }

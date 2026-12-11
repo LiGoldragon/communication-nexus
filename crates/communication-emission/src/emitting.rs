@@ -21,8 +21,8 @@ use crate::calling::{
     Called as _, Calling as _, LastWord as _, MatrixCalling as _, Request, Verb, Waiting as _,
 };
 use crate::matrix::{
-    Fielded as _, Filtering as _, InSession, Message, Resolving as _, RoomMessage, Surveyable as _,
-    Syncing as _,
+    Fielded as _, Filtering as _, InSession, Message, ReplyEventReading as _, Resolving as _,
+    RoomMessage, Surveyable as _, Syncing as _,
 };
 use crate::picturing::Png;
 use crate::texting::{FlowRequest as _, MessageContent as _};
@@ -30,8 +30,9 @@ use crate::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
     Extend_Data, Extending_Data, Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver,
     Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data,
-    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
-    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
+    Posting_Data, ReadReply_Data, ReplyReading_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
+    Width,
 };
 
 /// One field of the credential entry: the password or the access token on
@@ -228,7 +229,8 @@ sessioned!(
     Show_Data,
     Listen_Data,
     Upload_Data,
-    Extend_Data
+    Extend_Data,
+    ReadReply_Data
 );
 
 impl Emittable for OpenRoom_Data {
@@ -522,6 +524,34 @@ impl Emittable for Deliver_Data {
     }
 }
 
+/// Read a posted reply from Matrix, separate from the send response. Both
+/// the canonical thread root and the immediate target must match.
+impl Emittable for ReadReply_Data {
+    type Outcome = ReplyReading_Data;
+
+    fn emit(&self) -> ReplyReading_Data {
+        match self.in_session().call(
+            Verb::Event,
+            json!({
+                "room_id": self.matrix_thread.thread_room.0,
+                "event_id": self.event_id.0,
+            }),
+        ) {
+            Ok(event)
+                if event.matches_reply(
+                    &self.event_id,
+                    &self.session.user_id,
+                    &self.matrix_thread,
+                ) =>
+            {
+                ReplyReading_Data::ReadBack
+            }
+            Ok(_) => ReplyReading_Data::Different,
+            Err(failure) => ReplyReading_Data::Unread(failure),
+        }
+    }
+}
+
 /// Each emission is one typed value; this is the one place that turns it
 /// into its call, and the call's outcome into the value sent back.
 impl Emittable for Emission {
@@ -540,6 +570,7 @@ impl Emittable for Emission {
             Emission::Load(loading) => Outcome::Loading(loading.emit()),
             Emission::Upload(uploading) => Outcome::Uploading(uploading.emit()),
             Emission::Extend(extending) => Outcome::Extending(extending.emit()),
+            Emission::ReadReply(reading) => Outcome::ReplyReading(reading.emit()),
         }
     }
 }

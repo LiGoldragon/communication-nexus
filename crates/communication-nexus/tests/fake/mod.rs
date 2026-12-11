@@ -14,8 +14,9 @@ use communication_nexus::emission::{
     Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
     Drawing_Data, Emission, Extend_Data, Extending_Data, Hearing_Data, Height, Homeserver,
     Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
-    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
-    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
+    Posting_Data, ReadReply_Data, ReplyReading_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
+    Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -39,6 +40,7 @@ pub struct Fake {
     pub shows: Mutex<VecDeque<Showing_Data>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
+    pub readbacks: Mutex<VecDeque<ReplyReading_Data>>,
     pub deliveries: Mutex<VecDeque<Result<Delivering_Data, Unobserved>>>,
     pub loads: Mutex<VecDeque<Loading_Data>>,
     pub uploads: Mutex<VecDeque<Uploading_Data>>,
@@ -315,4 +317,16 @@ pub fn unthreaded(nexus: &Nexus<Fake>, faculty: Option<Faculty>) {
     nexus
         .configure(&Set::Unthreaded(Unthreaded(faculty)))
         .expect("a value kept");
+}
+
+impl Carried<Fake> for ReadReply_Data {
+    fn carried(&self, fake: &Fake) -> Result<ReplyReading_Data, Unobserved> {
+        fake.emitted(Emission::ReadReply(self.clone()));
+        Ok(fake
+            .readbacks
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(ReplyReading_Data::Different))
+    }
 }

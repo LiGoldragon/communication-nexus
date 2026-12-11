@@ -6,7 +6,7 @@
 
 use meta_signal_communication_nexus::MatrixClient;
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, MatrixThread, Text, UserId};
 use translator_contract::Bounds;
 
 use crate::calling::{MatrixCalling as _, Request, Verb};
@@ -67,6 +67,33 @@ pub struct RoomMessage;
 
 impl RoomMessage {
     pub const TYPE: &str = "m.room.message";
+}
+
+/// Exact homeserver evidence for the event the bot posted inside the
+/// named room and thread. The room endpoint already scopes the request;
+/// compare a room ID in the answer as well if the homeserver includes one.
+pub trait ReplyEventReading {
+    fn matches_reply(&self, event: &EventId, sender: &UserId, target: &MatrixThread) -> bool;
+}
+
+impl ReplyEventReading for Value {
+    fn matches_reply(&self, event: &EventId, sender: &UserId, target: &MatrixThread) -> bool {
+        let field = |path| self.pointer(path).and_then(Value::as_str);
+        field("/type") == Some(RoomMessage::TYPE)
+            && field("/sender") == Some(sender.0.as_str())
+            && field("/event_id") == Some(event.0.as_str())
+            && self
+                .get("room_id")
+                .is_none_or(|room| room.as_str() == Some(target.thread_room.0.as_str()))
+            && field("/content/m.relates_to/rel_type") == Some("m.thread")
+            && field("/content/m.relates_to/event_id") == Some(target.thread_root.0.as_str())
+            && field("/content/m.relates_to/m.in_reply_to/event_id")
+                == Some(target.reply_to.0.as_str())
+            && self
+                .pointer("/content/m.relates_to/is_falling_back")
+                .and_then(Value::as_bool)
+                == Some(true)
+    }
 }
 
 /// The filter every listen is made with: the one room, its messages alone.

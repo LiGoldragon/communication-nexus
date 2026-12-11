@@ -7,15 +7,19 @@
 
 use std::io::{BufRead, Write};
 
+use communication_emission::Compacting as _;
 use communication_nexus::CommunicationNexus;
-use datom_codec::{Actualizing, Budget, Potential};
+use datom_codec::{Actualizing, Budget, Composing, Potential};
 use serde_json::{Map, Value, json};
+use signal_communication_nexus::{
+    Communication, Faculty, InboxRequest, Input, Output, ReferencedReply, Refusal,
+};
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
     TextInvocation, TextLane, TextRequesting,
 };
 
-use crate::generated::mcp::Tool;
+use crate::generated::mcp::{ReferenceRequest, Tool};
 
 /// The protocol's own words: the revision this server speaks, its methods,
 /// and the JSON-RPC error codes it answers with.
@@ -82,26 +86,27 @@ pub trait ToolReading: Sized {
     fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Self, ToolRefusal>;
 }
 
-impl ToolReading for Tool {
+impl<Configuration: Composing> ToolReading for Configuration {
     fn from_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Self, ToolRefusal> {
         let (Some(text), None) = (arguments.next(), arguments.next()) else {
             return Err(ToolRefusal::Usage);
         };
-        // The argument is read within Signal's own bounds, as the CLIs'
-        // configuration is.
-        let mut budget = Budget {
-            remaining: i64::try_from(signal::MAXIMUM_SIGNAL_BYTES)
-                .expect("Signal's bound fits i64"),
-            reader: protos::ReaderBudget::try_from(signal::MAXIMUM_SIGNAL_BYTES)
-                .expect("Signal's bound fits the reader budget"),
-            depth: 0,
-            maximum_depth: i64::try_from(signal::MAXIMUM_SIGNAL_DEPTH)
-                .expect("Signal's depth fits i64"),
-        };
-        Potential::<Tool>::from(text.trim())
-            .actualize(&mut budget)
-            .map_err(|error| ToolRefusal::Invalid(format!("{error:?}")))
+        read_datom(&text).map_err(ToolRefusal::Invalid)
     }
+}
+
+fn read_datom<Value: Composing>(text: &str) -> Result<Value, String> {
+    let mut budget = Budget {
+        remaining: i64::try_from(signal::MAXIMUM_SIGNAL_BYTES).expect("Signal's bound fits i64"),
+        reader: protos::ReaderBudget::try_from(signal::MAXIMUM_SIGNAL_BYTES)
+            .expect("Signal's bound fits the reader budget"),
+        depth: 0,
+        maximum_depth: i64::try_from(signal::MAXIMUM_SIGNAL_DEPTH)
+            .expect("Signal's depth fits i64"),
+    };
+    Potential::<Value>::from(text.trim())
+        .actualize(&mut budget)
+        .map_err(|error| format!("{error:?}"))
 }
 
 /// A tool as `tools/list` lists it.
@@ -181,6 +186,90 @@ pub struct FileSending {
 impl RequestSending for FileSending {
     fn send(&self, request: &str) -> Result<String, String> {
         self.configuration.exchange(request)
+    }
+}
+
+/// A shell-free tool scoped to the configured faculty's address. Its
+/// request grammar has no exact-ID operations, no room, and no faculty
+/// supplied by the caller. Do not forward lower-layer diagnostics: a Matrix
+/// failure can include an internal address.
+pub struct ReferenceSending<Sending> {
+    pub faculty: Faculty,
+    pub sending: Sending,
+}
+
+impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
+    fn send(&self, request: &str) -> Result<String, String> {
+        let request = read_datom::<ReferenceRequest>(request)
+            .map_err(|_| "Expected Inbox, Reply or VerifyReply.".to_owned())?;
+        let (input, response) = match request {
+            ReferenceRequest::Inbox(message_limit) => (
+                Input::Inbox(InboxRequest {
+                    faculty: self.faculty.clone(),
+                    message_limit,
+                }),
+                ReferenceResponse::Inbox,
+            ),
+            ReferenceRequest::Reply(reply) => (
+                Input::Reply(ReferencedReply {
+                    message_reference: reply.message_reference,
+                    communication: Communication {
+                        faculty: self.faculty.clone(),
+                        subject: reply.subject,
+                        text: reply.text,
+                    },
+                }),
+                ReferenceResponse::Reply,
+            ),
+            ReferenceRequest::VerifyReply(receipt) => {
+                (Input::VerifyReply(receipt), ReferenceResponse::Verification)
+            }
+        };
+        let answer = self
+            .sending
+            .send(&input.compact_text())
+            .and_then(|text| read_datom::<Output>(&text))
+            .map_err(|_| {
+                "No confirmed Communication response. Check the inbox before retrying a reply."
+                    .to_owned()
+            })?;
+        response.present(answer)
+    }
+}
+
+/// Answers from the exact-ID lane cannot pass through even if the server
+/// answers an operation it was not asked to carry.
+enum ReferenceResponse {
+    Inbox,
+    Reply,
+    Verification,
+}
+
+impl ReferenceResponse {
+    fn present(self, answer: Output) -> Result<String, String> {
+        match (&self, &answer) {
+            (Self::Inbox, Output::InboxListed(_))
+            | (Self::Reply, Output::Replied(_))
+            | (Self::Verification, Output::ReplyVerified(_))
+            | (
+                _,
+                Output::CommunicateRefused(
+                    Refusal::InvalidMessageLimit
+                    | Refusal::UnknownReplyReceipt
+                    | Refusal::ReplyNotRead
+                    | Refusal::ReplyMismatch
+                    | Refusal::ThreadRoomChanged
+                    | Refusal::Unconfigured,
+                ),
+            ) => Ok(answer.compact_text()),
+            (_, Output::CommunicateRefused(Refusal::UnknownMessageReference(_))) => {
+                Err("Unknown message reference.".into())
+            }
+            _ => Err(
+                "No confirmed Communication response. Check the inbox before retrying a reply."
+                    .into(),
+            ),
+        }
     }
 }
 

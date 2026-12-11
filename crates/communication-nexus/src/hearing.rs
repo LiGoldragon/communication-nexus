@@ -218,10 +218,33 @@ where
                     Ok(reference) => reference,
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
+                if let Err(diagnostic) = self.store.keep_incoming(
+                    message_reference.clone(),
+                    faculty.clone(),
+                    subject.clone(),
+                    words.text.clone(),
+                ) {
+                    return failed(HearingFailure::Unrecorded(diagnostic));
+                }
+                // The addressed inbox is independent of the Flow notice.
+                // Keep the route even if that notice does not get through.
+                match self.store.root(&words.event_id) {
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        if let Err(diagnostic) = self.store.keep_root(Root {
+                            event_id: words.event_id.clone(),
+                            faculty: faculty.clone(),
+                            subject: subject.clone(),
+                        }) {
+                            return failed(HearingFailure::Unrecorded(diagnostic));
+                        }
+                    }
+                    Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
+                }
                 match (Deliver_Data {
                     flow_program: ready.flow_program.clone(),
-                    faculty: faculty.clone(),
-                    subject: subject.clone(),
+                    faculty,
+                    subject,
                     text: words.text.clone(),
                     message_reference,
                     writing: words.writing.clone(),
@@ -229,28 +252,7 @@ where
                 })
                 .carried(&self.translator)
                 {
-                    Ok(Delivering_Data::Delivered) => {
-                        delivered += 1;
-                        // The thread that got his words is kept as their
-                        // route, so that his edit of them, or a reply or a
-                        // thread on them, goes back to it. A route once kept
-                        // is not replaced.
-                        match self.store.root(&words.event_id) {
-                            Ok(Some(_)) => {}
-                            Ok(None) => {
-                                if let Err(diagnostic) = self.store.keep_root(Root {
-                                    event_id: words.event_id.clone(),
-                                    faculty,
-                                    subject,
-                                }) {
-                                    return failed(HearingFailure::Unrecorded(diagnostic));
-                                }
-                            }
-                            Err(diagnostic) => {
-                                return failed(HearingFailure::Unrecorded(diagnostic));
-                            }
-                        }
-                    }
+                    Ok(Delivering_Data::Delivered) => delivered += 1,
                     Ok(Delivering_Data::Undelivered(diagnostic)) => eprintln!(
                         "Communication Nexus could not deliver {}: {}",
                         words.event_id.0, diagnostic.0

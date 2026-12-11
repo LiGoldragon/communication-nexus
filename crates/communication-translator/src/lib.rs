@@ -15,13 +15,13 @@ mod rendering;
 mod translating;
 
 pub use communication_nexus::CommunicationNexus;
-pub use generated::mcp::{RequestDescription, Tool, ToolDescription, ToolName};
+pub use generated::mcp::{ReferenceTool, RequestDescription, Tool, ToolDescription, ToolName};
 pub use generated::render::{
     Background, Browser, BrowserFlag, Bundle, Engine, Look, Margin, Scale, Theme, WindowFloor,
 };
 pub use mcp::{
-    Exchanging, FileSending, McpServer, Method, ProcessSending, Protocol, Replying, RequestSending,
-    Serving, ToolListing, ToolReading, ToolRefusal,
+    Exchanging, FileSending, McpServer, Method, ProcessSending, Protocol, ReferenceSending,
+    Replying, RequestSending, Serving, ToolListing, ToolReading, ToolRefusal,
 };
 pub use rendering::{
     Browsing, DatomReading, Drawing, Finishing, Lining, Outcome, OutcomeReading, Paging,

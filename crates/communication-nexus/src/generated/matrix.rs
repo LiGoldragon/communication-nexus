@@ -19,6 +19,48 @@ pub struct Root {
     pub subject: signal_communication_nexus::Subject,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct InboxSequence(pub i64);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct InboxRecord {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub faculty: signal_communication_nexus::Faculty,
+    pub subject: signal_communication_nexus::Subject,
+    pub text: signal_communication_nexus::Text,
+    pub inbox_sequence: InboxSequence,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum ReplyReadback {
+    AwaitingReadback,
+    ReadBack,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct RecordedReply {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub in_reply_to_reference: signal_communication_nexus::InReplyToReference,
+    pub inbox_sequence: InboxSequence,
+    pub reply_readback: ReplyReadback,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",

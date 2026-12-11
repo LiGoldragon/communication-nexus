@@ -10,17 +10,18 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
 use signal_communication_nexus::{
-    Communication, EventId, FileCommunication, MessageReference, Output, ReferencedReply, Refusal,
-    ThreadCommunication,
+    Communication, EventId, FileCommunication, InboxMessage, InboxRequest, MatrixThread,
+    MessageReference, Output, ReferencedReply, Refusal, ThreadCommunication, VerifiedReply,
 };
 
 use crate::carried::Carried;
-use crate::carrying::{Carrying as _, Uncarried};
+use crate::carrying::{Carrying as _, Signing as _, Uncarried};
+use crate::configuring::{Bounding as _, Readying as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
     Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data,
-    Posting_Data, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
-    Surveying_Data, Upload_Data, Uploading_Data,
+    Posting_Data, ReadReply_Data, ReplyReading_Data, Session, Show_Data, Showing_Data, SignIn_Data,
+    Signing_Data, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
 };
 use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
@@ -54,6 +55,17 @@ impl<Translator> Nexus<Translator> {
             session: Mutex::new(None),
             changes: Changes::default(),
         }
+    }
+    /// Records a receipt only after the homeserver has returned the posted
+    /// event, on either the short-reference or exact-ID input lane.
+    fn keep_reply(
+        &self,
+        posted: MatrixThread,
+        target: &MessageReference,
+    ) -> Result<MessageReference, signal_communication_nexus::Diagnostic> {
+        let receipt = self.store.issue_reference(posted)?;
+        self.store.keep_posted_reply(receipt.clone(), target)?;
+        Ok(receipt)
     }
 }
 
@@ -138,6 +150,7 @@ where
     Load_Data: Carried<Translator, Outcome = Loading_Data>,
     Upload_Data: Carried<Translator, Outcome = Uploading_Data>,
     Extend_Data: Carried<Translator, Outcome = Extending_Data>,
+    ReadReply_Data: Carried<Translator, Outcome = ReplyReading_Data>,
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
         let _serial = self.serial.locked();
@@ -148,7 +161,18 @@ where
     fn communicate_in_thread(&self, reply: &ThreadCommunication) -> Result<EventId, Output> {
         let _serial = self.serial.locked();
         let posted = self.carry(&reply.communication, Some(&reply.matrix_thread))?;
-        Ok(EventId(posted.reply_to.0))
+        let event = EventId(posted.reply_to.0.clone());
+        if let Err(diagnostic) = self
+            .store
+            .issue_reference(reply.matrix_thread.clone())
+            .and_then(|target| self.keep_reply(posted, &target))
+        {
+            eprintln!(
+                "Communication Nexus could not keep a receipt for an exact reply: {}",
+                diagnostic.0
+            );
+        }
+        Ok(event)
     }
 
     fn communicate_file(&self, file: &FileCommunication) -> Result<EventId, Output> {
@@ -178,7 +202,8 @@ where
                 ))
             })?;
         let posted = self.carry(&reply.communication, Some(&target))?;
-        self.store.issue_reference(posted).map_err(unrecorded)
+        self.keep_reply(posted, &reply.message_reference)
+            .map_err(unrecorded)
     }
 
     fn communicate_file_referenced(
@@ -189,10 +214,86 @@ where
         let posted = self.unfold(file)?;
         self.store.issue_reference(posted).map_err(unrecorded)
     }
+    fn inbox(&self, request: &InboxRequest) -> Result<Vec<InboxMessage>, Output> {
+        let _serial = self.serial.locked();
+        let limit = usize::try_from(request.message_limit.0)
+            .map_err(|_| refused(Refusal::InvalidMessageLimit))?;
+        let Some(chat) = self.store.chat().map_err(unrecorded)? else {
+            return Ok(Vec::new());
+        };
+        self.store
+            .latest_messages(&chat.room_id, &request.faculty, limit)
+            .map_err(unrecorded)
+    }
+
+    fn verify_reply(&self, receipt: &MessageReference) -> Result<VerifiedReply, Output> {
+        let _serial = self.serial.locked();
+        let reply = self
+            .store
+            .recorded_reply(receipt)
+            .map_err(unrecorded)?
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+        let root = self
+            .store
+            .referenced_thread(receipt)
+            .map_err(unrecorded)?
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+        let target = self
+            .store
+            .referenced_thread(&MessageReference(reply.in_reply_to_reference.0.clone()))
+            .map_err(unrecorded)?
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+        let chat = self
+            .store
+            .chat()
+            .map_err(unrecorded)?
+            .filter(|chat| chat.room_id.0 == root.thread_room.0)
+            .ok_or_else(|| refused(Refusal::ThreadRoomChanged))?;
+        if chat.room_id.0 != target.thread_room.0 || root.thread_root != target.thread_root {
+            return Err(refused(Refusal::ReplyMismatch));
+        }
+        let ready = self
+            .store
+            .configuration()
+            .map_err(unrecorded)?
+            .ready()
+            .ok_or_else(|| refused(Refusal::Unconfigured))?;
+        let session = match self.signed_in(&ready).map_err(Output::Unobserved)? {
+            Signing_Data::SignedIn(session) => session,
+            Signing_Data::Unsigned(failure) => return Err(refused(Refusal::Unsigned(failure))),
+        };
+        let reading = ReadReply_Data {
+            matrix_client: ready.matrix_client.clone(),
+            session: session.clone(),
+            matrix_thread: target,
+            event_id: EventId(root.reply_to.0),
+            bounds: ready.bounds(),
+        }
+        .carried(&self.translator)
+        .map_err(Output::Unobserved)?;
+        match reading {
+            ReplyReading_Data::ReadBack => {}
+            ReplyReading_Data::Different => return Err(refused(Refusal::ReplyMismatch)),
+            ReplyReading_Data::Unread(failure) => {
+                self.forget_refused(&session, &failure);
+                return Err(refused(Refusal::ReplyNotRead));
+            }
+        }
+        let proof = VerifiedReply {
+            message_reference: receipt.clone(),
+            in_reply_to_reference: reply.in_reply_to_reference.clone(),
+        };
+        self.store.keep_readback(reply).map_err(unrecorded)?;
+        Ok(proof)
+    }
+}
+
+fn refused(refusal: Refusal) -> Output {
+    Output::CommunicateRefused(refusal)
 }
 
 fn unrecorded(diagnostic: signal_communication_nexus::Diagnostic) -> Output {
-    Output::CommunicateRefused(Refusal::Unrecorded(diagnostic))
+    refused(Refusal::Unrecorded(diagnostic))
 }
 
 impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator> {

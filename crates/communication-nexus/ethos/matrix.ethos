@@ -1,8 +1,12 @@
 Matrix
-[ :signal_communication_nexus:[ Faculty Subject EventId MatrixThread MessageReference ]
+[ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference ]
   :meta_signal_communication_nexus:[ Configuration ]
   :communication_emission:[ RoomId Batch ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
+  InboxSequence.Integer
+  InboxRecord.{ MessageReference Faculty Subject Text InboxSequence }
+  ReplyReadback.[ AwaitingReadback ReadBack ]
+  RecordedReply.{ MessageReference InReplyToReference InboxSequence ReplyReadback }
   ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued reference
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration } ]

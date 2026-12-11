@@ -618,3 +618,88 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
         }),
     );
 }
+
+#[test]
+fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
+    use communication_nexus::emission::ReplyReading_Data;
+    use signal_communication_nexus::{
+        AnswerStatus, InboxRequest, MessageLimit, Output, ReferencedReply, Refusal,
+    };
+
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    let direction = faculty("Communication");
+    let inbox = InboxRequest {
+        faculty: direction.clone(),
+        message_limit: MessageLimit(1),
+    };
+    let status = || nexus.inbox(&inbox).unwrap().remove(0).answer_status;
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b0"),
+        heard(
+            vec![
+                words(
+                    "$old",
+                    LIVING,
+                    Place::InThread(EventId("$post0".into())),
+                    "Earlier.",
+                ),
+                words(
+                    "$question",
+                    LIVING,
+                    Place::InThread(EventId("$post0".into())),
+                    "Need an answer.",
+                ),
+            ],
+            "b1",
+        ),
+    ]);
+    nexus.translator.deliveries.lock().unwrap().extend([
+        Ok(Delivering_Data::Delivered),
+        Ok(Delivering_Data::Undelivered(
+            signal_communication_nexus::Diagnostic("no Flow route".into()),
+        )),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let latest = nexus.inbox(&inbox).unwrap();
+    assert_eq!(latest.len(), 1);
+    assert_eq!(latest[0].text, Text("Need an answer.".into()));
+    assert_eq!(status(), AnswerStatus::Unanswered);
+    assert!(
+        nexus
+            .inbox(&InboxRequest {
+                faculty: faculty("Other"),
+                message_limit: MessageLimit(5),
+            })
+            .unwrap()
+            .is_empty()
+    );
+    let target = latest[0].message_reference.clone();
+    let reply = nexus
+        .reply(&ReferencedReply {
+            message_reference: target.clone(),
+            communication: Communication {
+                faculty: direction,
+                subject: Subject("The reset rule".into()),
+                text: Text("Here it is.".into()),
+            },
+        })
+        .unwrap();
+    assert_eq!(status(), AnswerStatus::ReplyPosted(reply.clone()));
+    assert_eq!(
+        nexus.verify_reply(&reply),
+        Err(Output::CommunicateRefused(Refusal::ReplyMismatch))
+    );
+    assert_eq!(status(), AnswerStatus::ReplyPosted(reply.clone()));
+    nexus
+        .translator
+        .readbacks
+        .lock()
+        .unwrap()
+        .push_back(ReplyReading_Data::ReadBack);
+    let confirmed = nexus.verify_reply(&reply).unwrap();
+    assert_eq!(confirmed.in_reply_to_reference.0, target.0);
+    assert_eq!(confirmed.message_reference, reply);
+    assert_eq!(status(), AnswerStatus::Answered(reply));
+}

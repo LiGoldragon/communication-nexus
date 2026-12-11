@@ -1,5 +1,22 @@
 # Upgrades
 
+## 0.7.0 — shell-free addressed inbox and verified reply receipts (sa40)
+
+The direct stdio MCP tool scopes Inbox, Reply and VerifyReply to its configured
+faculty; it never forwards exact routing identifiers or lower-layer errors.
+The Nexus keeps addressed messages even if their Flow notice cannot be sent.
+A reply's short receipt is recorded only after Matrix acknowledges the post.
+A separate readback checks the exact Matrix relation before the inbox records
+an answer as verified.
+
+Two additive tables hold inbox messages and post receipts/readback. The
+existing tables and the mautrix JSON process protocol are unchanged. The
+ordinary Signal greeting and the internal translator emission contract move:
+use Signal 0.6.7, Meta Signal 0.6.6, and this daemon/translator/client together.
+No history is replayed or backfilled. Preserve a stopped predecessor store
+copy before opening the new owner; rollback means restoring that copy while
+both owners are stopped, not pointing an old writer at migrated bytes.
+
 ## 0.6.0 — short references for the Thinking Machine (g1eg)
 
 Flow delivers `MatrixMessage` and `MatrixMessageEdit` contexts with a short

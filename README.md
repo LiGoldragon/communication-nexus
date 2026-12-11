@@ -67,6 +67,37 @@ the current kept chat; no thread reply opens a room, and each send still
 checks the single-account audience. If he wrote in the room timeline rather
 than a thread, his event is the root of the thread the reply starts.
 
+## Direct inbox and reply tool
+
+A shell-free caller starts the stdio MCP program `communication-reference-mcp`.
+Its one argument is `{ <Tool> <Faculty> }`, for example:
+
+```datom
+{ { direction_matrix «Read and answer addressed Matrix messages by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, or VerifyReply.<receipt>.» } { Direction System } }
+```
+
+The tool accepts a single JSON argument `request`. No shell, file handoff,
+room ID, event ID, or user-supplied faculty is needed. Examples:
+
+| `request` | Meaning |
+|---|---|
+| `Inbox.10` | Newest ten addressed messages in the current room for the configured faculty. |
+| `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Send to this message's exact Matrix thread, yielding `Replied.<receipt>` after the homeserver acknowledges the post. |
+| `VerifyReply.m99ac1234` | Read the posted event from Matrix; on a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
+
+The inbox keeps addressed messages independently of Flow delivery, including
+when the Flow notification is refused. An edit updates the same reference.
+`Unanswered` means no receipt is kept; `ReplyPosted.<receipt>` means Matrix
+acknowledged the post but readback is not yet confirmed; only `Answered.<receipt>`
+means the receipt was independently verified. No Flow admission is evidence
+of an outbound reply. Verification matches the bot author, posted event,
+canonical thread and immediate reply target. If verification fails, check
+the inbox and retry verification, not the send. A reply with no confirmable
+response might have posted already.
+
+The inbox is populated by messages heard with this version. It does not
+infer whether historic messages were answered or replay the old timeline.
+
 ## A file, as a thread of its own
 
 ```sh

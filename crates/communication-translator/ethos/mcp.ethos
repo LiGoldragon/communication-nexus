@@ -1,8 +1,12 @@
 Library
-[]
+[ :signal_communication_nexus:[ Faculty MessageLimit MessageReference Subject Text ] ]
 [ ToolName.String                 ; the name the one tool is listed and called by
   ToolDescription.String          ; what the tool is for, as the thread reads it
   RequestDescription.String       ; what its one argument, the request, is
-  Tool.{ ToolName ToolDescription RequestDescription } ]   ; the texts the MCP server is started with
+  Tool.{ ToolName ToolDescription RequestDescription }
+  ReferenceTool.{ Tool Faculty }
+  ReferenceRequest.[ Inbox.MessageLimit
+                     Reply.{ MessageReference Subject Text }
+                     VerifyReply.MessageReference ] ]   ; the texts the MCP server is started with
 []
 []

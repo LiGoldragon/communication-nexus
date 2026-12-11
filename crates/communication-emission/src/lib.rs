@@ -42,8 +42,8 @@ pub use emitting::{Field, Reading, SecretReading};
 pub use generated::flow::*;
 #[cfg(feature = "emitting")]
 pub use matrix::{
-    Edit, Editing, Fielded, Filtering, Hearable, InSession, Listenable, Message, Resolving,
-    RoomMessage, RoomState, SessionWriting, Surveyable, Syncing, Unquoting,
+    Edit, Editing, Fielded, Filtering, Hearable, InSession, Listenable, Message, ReplyEventReading,
+    Resolving, RoomMessage, RoomState, SessionWriting, Surveyable, Syncing, Unquoting,
 };
 #[cfg(feature = "emitting")]
 pub use picturing::{Png, PngRefusal};

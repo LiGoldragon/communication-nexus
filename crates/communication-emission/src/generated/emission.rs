@@ -310,6 +310,19 @@ pub struct Extend_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct ReadReply_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
+    pub session: Session,
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub event_id: signal_communication_nexus::EventId,
+    pub bounds: translator_contract::Bounds,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Emission {
     SignIn(SignIn_Data),
     OpenRoom(OpenRoom_Data),
@@ -322,6 +335,7 @@ pub enum Emission {
     Load(Load_Data),
     Upload(Upload_Data),
     Extend(Extend_Data),
+    ReadReply(ReadReply_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -450,6 +464,17 @@ pub enum Extending_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum ReplyReading_Data {
+    ReadBack,
+    Different,
+    Unread(signal_communication_nexus::Failure),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Outcome {
     Signing(Signing_Data),
     Opening(Opening_Data),
@@ -462,6 +487,7 @@ pub enum Outcome {
     Loading(Loading_Data),
     Uploading(Uploading_Data),
     Extending(Extending_Data),
+    ReplyReading(ReplyReading_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -514,4 +540,8 @@ impl Emitted for Upload_Data {
 #[rustfmt::skip]
 impl Emitted for Extend_Data {
     type Outcome = Extending_Data;
+}
+#[rustfmt::skip]
+impl Emitted for ReadReply_Data {
+    type Outcome = ReplyReading_Data;
 }

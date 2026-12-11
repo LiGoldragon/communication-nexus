@@ -20,6 +20,7 @@ mod configuring;
 mod diagnosing;
 mod figuring;
 mod hearing;
+mod inbox;
 mod naming;
 mod nexus;
 mod parting;

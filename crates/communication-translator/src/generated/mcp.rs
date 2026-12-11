@@ -39,3 +39,35 @@ pub struct Tool {
     pub tool_description: ToolDescription,
     pub request_description: RequestDescription,
 }
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct ReferenceTool {
+    pub tool: Tool,
+    pub faculty: signal_communication_nexus::Faculty,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Reply_Data {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub subject: signal_communication_nexus::Subject,
+    pub text: signal_communication_nexus::Text,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum ReferenceRequest {
+    Inbox(signal_communication_nexus::MessageLimit),
+    Reply(Reply_Data),
+    VerifyReply(signal_communication_nexus::MessageReference),
+}
