@@ -30,8 +30,8 @@ pub struct Context(pub alloc::string::String);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct MatrixThread_Data {
-    pub matrix_thread: signal_communication_nexus::MatrixThread,
+pub struct MatrixMessage_Data {
+    pub message_reference: signal_communication_nexus::MessageReference,
     pub subject: signal_communication_nexus::Subject,
 }
 #[rustfmt::skip]
@@ -40,8 +40,8 @@ pub struct MatrixThread_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct MatrixEdit_Data {
-    pub matrix_thread: signal_communication_nexus::MatrixThread,
+pub struct MatrixMessageEdit_Data {
+    pub message_reference: signal_communication_nexus::MessageReference,
     pub subject: signal_communication_nexus::Subject,
 }
 #[rustfmt::skip]
@@ -51,7 +51,6 @@ pub struct MatrixEdit_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum FlowContext {
-    MatrixThread(MatrixThread_Data),
-    Subject(signal_communication_nexus::Subject),
-    MatrixEdit(MatrixEdit_Data),
+    MatrixMessage(MatrixMessage_Data),
+    MatrixMessageEdit(MatrixMessageEdit_Data),
 }

@@ -1,8 +1,9 @@
 Matrix
-[ :signal_communication_nexus:[ Faculty Subject EventId ]
+[ :signal_communication_nexus:[ Faculty Subject EventId MatrixThread MessageReference ]
   :meta_signal_communication_nexus:[ Configuration ]
   :communication_emission:[ RoomId Batch ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
+  ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued reference
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration } ]
 []

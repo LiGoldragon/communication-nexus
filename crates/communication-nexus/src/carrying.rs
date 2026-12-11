@@ -24,6 +24,7 @@ use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
+use crate::referencing::message_at;
 use crate::store::Remembering as _;
 use crate::surveying::Surveying as _;
 
@@ -131,13 +132,13 @@ where
     }
 }
 
-/// A Communicate, one at a time.
-pub trait Carrying {
+/// A Communicate under the caller's serial lock.
+pub(crate) trait Carrying {
     fn carry(
         &self,
         communication: &Communication,
         thread: Option<&MatrixThread>,
-    ) -> Result<EventId, Uncarried>;
+    ) -> Result<MatrixThread, Uncarried>;
 }
 
 /// What a carrying stands on once its faculty is let through: the
@@ -391,8 +392,7 @@ where
         &self,
         communication: &Communication,
         thread: Option<&MatrixThread>,
-    ) -> Result<EventId, Uncarried> {
-        let _serial = self.serial.locked();
+    ) -> Result<MatrixThread, Uncarried> {
         let begun = self.begun(&communication.faculty, thread)?;
         let figures = communication.text.figures();
         let pictures = figures
@@ -402,6 +402,10 @@ where
             .collect::<Result<Vec<Picture>, Uncarried>>()?;
         let event_id = self.rooted(&begun, communication, figures.text, thread)?;
         self.show(&begun, communication, thread, pictures);
-        Ok(event_id)
+        Ok(message_at(
+            &begun.room_id,
+            thread.map(|thread| &thread.thread_root),
+            &event_id,
+        ))
     }
 }

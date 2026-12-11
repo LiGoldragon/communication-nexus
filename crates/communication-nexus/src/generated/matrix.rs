@@ -24,6 +24,16 @@ pub struct Root {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct ReferencedMessage {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Chat {
     pub room_id: communication_emission::RoomId,
     pub batch_option: core::option::Option<communication_emission::Batch>,

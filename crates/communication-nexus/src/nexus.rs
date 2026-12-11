@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
 use signal_communication_nexus::{
-    Communication, EventId, FileCommunication, Output, ThreadCommunication,
+    Communication, EventId, FileCommunication, MessageReference, Output, ReferencedReply, Refusal,
+    ThreadCommunication,
 };
 
 use crate::carried::Carried;
-use crate::carrying::Uncarried;
+use crate::carrying::{Carrying as _, Uncarried};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
     Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data,
@@ -22,6 +23,7 @@ use crate::emission::{
     Surveying_Data, Upload_Data, Uploading_Data,
 };
 use crate::store::{Remembering as _, Store};
+use crate::unfolding::Unfolding as _;
 
 /// The Nexus whole. Its locks are taken in one order: the serial lock, then
 /// the session, then the store's own; the changes' lock is taken alone.
@@ -138,19 +140,59 @@ where
     Extend_Data: Carried<Translator, Outcome = Extending_Data>,
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
-        use crate::carrying::Carrying as _;
-        self.carry(communication, None).map_err(Output::from)
+        let _serial = self.serial.locked();
+        let posted = self.carry(communication, None)?;
+        Ok(EventId(posted.reply_to.0))
     }
+
     fn communicate_in_thread(&self, reply: &ThreadCommunication) -> Result<EventId, Output> {
-        use crate::carrying::Carrying as _;
-        self.carry(&reply.communication, Some(&reply.matrix_thread))
-            .map_err(Output::from)
+        let _serial = self.serial.locked();
+        let posted = self.carry(&reply.communication, Some(&reply.matrix_thread))?;
+        Ok(EventId(posted.reply_to.0))
     }
 
     fn communicate_file(&self, file: &FileCommunication) -> Result<EventId, Output> {
-        use crate::unfolding::Unfolding as _;
-        self.unfold(file).map_err(Output::from)
+        let _serial = self.serial.locked();
+        let posted = self.unfold(file)?;
+        Ok(EventId(posted.reply_to.0))
     }
+
+    fn communicate_referenced(
+        &self,
+        communication: &Communication,
+    ) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let posted = self.carry(communication, None)?;
+        self.store.issue_reference(posted).map_err(unrecorded)
+    }
+
+    fn reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let target = self
+            .store
+            .referenced_thread(&reply.message_reference)
+            .map_err(unrecorded)?
+            .ok_or_else(|| {
+                Output::CommunicateRefused(Refusal::UnknownMessageReference(
+                    reply.message_reference.clone(),
+                ))
+            })?;
+        let posted = self.carry(&reply.communication, Some(&target))?;
+        self.store.issue_reference(posted).map_err(unrecorded)
+    }
+
+    fn communicate_file_referenced(
+        &self,
+        file: &FileCommunication,
+    ) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let posted = self.unfold(file)?;
+        self.store.issue_reference(posted).map_err(unrecorded)
+    }
+}
+
+fn unrecorded(diagnostic: signal_communication_nexus::Diagnostic) -> Output {
+    Output::CommunicateRefused(Refusal::Unrecorded(diagnostic))
 }
 
 impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator> {

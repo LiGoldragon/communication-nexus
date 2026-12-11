@@ -14,8 +14,8 @@ and [meta-signal-communication-nexus](https://github.com/LiGoldragon/meta-signal
 ## How a thread reaches him
 
 ```sh
-communication 'Communicate.{ { Code Communication } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
-Communicated.«$Yb8cR…»
+communication 'CommunicateReferenced.{ { Code Communication } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
+CommunicatedReferenced.m01ab23cd
 ```
 
 The text is Markdown. His client shows it formatted, under the subject in
@@ -27,33 +27,39 @@ text as an image whose caption is the subject.
 
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
-comes once the post is on the homeserver, carrying its event id. His reply
-reaches that faculty as a Flow `Living`. Its first string is a tagged Datom
-containing the room, the **thread root**, **his event**, and the subject. Its
-second string is his words, unchanged. The root is not the most recent event:
-keep both IDs, including for a thread he started.
+comes once the post is on the homeserver and its short reference is recorded.
+His reply reaches that faculty as a Flow `Living`. Its first string is a
+tagged Datom with a short reference and the subject. Its second string is his
+words, unchanged. Communication keeps the room, canonical thread root and
+event being answered; it does not send those IDs to the Thinking Machine.
 
 ```datom
-Living.{ «MatrixThread.{ { !room:example.org $root $question } «The reset rule» }» «Is this ready?» }
+Living.{ «MatrixMessage.{ m6432ab09 «The reset rule» }» «Is this ready?» }
 ```
 
-When he edits a message, the edit reaches the faculty that got the message,
-marked as an edit of it, his new text whole:
+When he edits the message, the same reference reaches the original
+faculty, marked as an edit and with his new text whole:
 
 ```datom
-Living.{ «MatrixEdit.{ { !room:example.org $root $question } «The reset rule» }» «Is this ready now?» }
+Living.{ «MatrixMessageEdit.{ m6432ab09 «The reset rule» }» «Is this ready now?» }
 ```
 
-To answer there rather than open a new thread, copy the three identifiers:
+To answer there, copy the whole reference:
 
 ```sh
-communication 'CommunicateInThread.{ { !room:example.org $root $question } { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
+communication 'Reply.{ m6432ab09 { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
+Replied.m99ac1234
 ```
 
-A thread with **only Flow** can send Code Communication a Question containing
-that same request and ask it to relay it. With `communication-mcp`, pass it as
-the tool's `request`. `CommunicatedInThread.<event id>` identifies the new
-post. The text and any pictures go in the named thread, the text alone, with
+A thread with only Flow can ask Operation Messenger to relay that request.
+With `communication-mcp`, pass it as the tool's `request`. The receipt is
+the new post's reference and can itself be used in `Reply`. References
+persist across restarts and are never reassigned. They are not Matrix ID
+prefixes: `CommunicateRefused.UnknownMessageReference.<reference>` means
+the entire reference was never issued. A reference for a room no longer kept
+is refused as `ThreadRoomChanged`. Neither refusal posts a message.
+
+The text and any pictures go in the named thread, the text alone, with
 no subject heading. Each carries the thread relation alone: the event it
 answers is named only as the reply fallback (`is_falling_back: true`), so his
 client draws no quote. The room must match
@@ -64,8 +70,8 @@ than a thread, his event is the root of the thread the reply starts.
 ## A file, as a thread of its own
 
 ```sh
-communication 'CommunicateFile.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
-CommunicatedFile.«$root…»
+communication 'CommunicateFileReferenced.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
+CommunicatedFileReferenced.m37cf04ab
 ```
 
 The communication is the thread's root: a short post saying what the
@@ -87,6 +93,15 @@ PNG, is refused `CommunicateRefused.Unloaded.{ <path> «<why>» }`, and
 nothing is posted. His reply anywhere in the thread reaches the faculty
 with the subject, as any reply in a kept thread does.
 
+## Exact-ID clients
+
+The wire operations `Communicate`, `CommunicateInThread` and `CommunicateFile`
+remain available to code working with Matrix directly. They retain full
+event IDs in their receipts, and `CommunicateInThread` takes the exact
+`MatrixThread.{ ThreadRoom ThreadRoot ReplyTo }`. The mautrix process and its
+Matrix JSON still use the exact IDs for both APIs; references are resolved
+before a post is carried.
+
 ## A thread without a shell: the MCP
 
 `communication-mcp` is the same client as `communication`, offered to a
@@ -104,7 +119,7 @@ communication-mcp '{ «communicate» «Hands the living a thing to read; his rep
 
 The tool takes one argument, `request`: one Input datom, as a string, for
 example
-`Communicate.{ { Code Communication } «The reset rule» «Is it ready to ship?» }`. It
+`CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }`. It
 returns the datom the Nexus answers, as text; a datom that cannot be
 encoded, or a Nexus that cannot be reached, comes back as text with
 `isError: true`, and the server goes on. A missing or unreadable argument
@@ -216,8 +231,8 @@ Each message of his is placed:
   empty subject, or reported and left where none is configured;
 - an edit of a message of his (`m.replace`): delivered where that message
   was delivered, with its subject, whatever is configured now, his new text
-  whole, its context `MatrixEdit` in place of `MatrixThread`, the message
-  he edited named as the one replied to. The translator reads the edited
+  whole, its context `MatrixMessageEdit` in place of
+  `MatrixMessage`, with the original message's short reference. The translator reads the edited
   message from the homeserver for its place; an edit of a message another
   account wrote, of one that cannot be read, or of one that reached no
   thread, is reported and reaches none.

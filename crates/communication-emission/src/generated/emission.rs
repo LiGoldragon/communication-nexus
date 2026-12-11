@@ -265,7 +265,7 @@ pub struct Deliver_Data {
     pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
-    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub message_reference: signal_communication_nexus::MessageReference,
     pub writing: Writing,
     pub bounds: translator_contract::Bounds,
 }

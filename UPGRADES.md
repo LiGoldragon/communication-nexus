@@ -1,5 +1,22 @@
 # Upgrades
 
+## 0.6.0 — short references for the Thinking Machine (g1eg)
+
+Flow delivers `MatrixMessage` and `MatrixMessageEdit` contexts with a short
+message reference in place of the room, thread root and event IDs. Use
+`CommunicateReferenced`, `Reply` and `CommunicateFileReferenced` for short
+receipts. The original exact-ID operations and the mautrix JSON protocol
+stay unchanged. The ordinary Signal greeting changes; use Signal 0.6.6
+and Meta Signal 0.6.5 with this pair.
+
+The existing Matrix tables are unchanged. On open the Nexus registers an
+additional reference table, initially empty for an existing store; issued
+references are durable, immutable and never reassigned. Previously delivered
+raw IDs remain usable through the exact-ID operations, not as short
+references.
+
+This version is not a production deployment; the rs0z/D13 hold still applies.
+
 ## 0.5.1 — a stopped pair starts again over its old sockets (vtdy; a revision)
 
 On nexus aaf1949, whose nexus-serving 0.10.1 reopens a socket a stopped

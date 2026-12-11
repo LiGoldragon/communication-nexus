@@ -1,6 +1,6 @@
 [package]
 name = "communication-nexus"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -12,6 +12,7 @@ default = []
 datom = ["dep:datom-codec", "dep:protos", "communication-emission/datom", "translator-contract/datom", "signal/datom", "signal-communication-nexus/datom", "meta-signal-communication-nexus/datom", "shared-translator/datom", "nexus-exchange/datom", "nexus/datom"]
 
 [dependencies]
+blake3 = "1.8"
 communication-emission.workspace = true
 translator-contract.workspace = true
 signal.workspace = true

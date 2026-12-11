@@ -23,12 +23,13 @@ mod hearing;
 mod naming;
 mod nexus;
 mod parting;
+mod referencing;
 mod store;
 mod surveying;
 mod unfolding;
 
 pub use carried::Carried;
-pub use carrying::{Begun, Carrying, Letting, Signing, TokenRefusing, Uncarried};
+pub use carrying::{Begun, Letting, Signing, TokenRefusing, Uncarried};
 pub use communication_emission::*;
 pub use configuring::{Applying, Bounding, Readying, Rebinding};
 pub use diagnosing::Diagnosing;
@@ -44,4 +45,3 @@ pub use store::{
     Store, StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
 };
 pub use surveying::{Overhearing, Surveying};
-pub use unfolding::Unfolding;

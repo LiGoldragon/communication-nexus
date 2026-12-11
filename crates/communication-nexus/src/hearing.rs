@@ -16,9 +16,7 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::Pause;
 use nexus::Unobserved;
-use signal_communication_nexus::{
-    Diagnostic, Faculty, Failure, MatrixThread, ReplyTo, Subject, ThreadRoom, ThreadRoot,
-};
+use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject, ThreadRoot};
 
 use crate::carried::Carried;
 use crate::carrying::Signing as _;
@@ -31,6 +29,7 @@ use crate::emission::{
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
+use crate::referencing::message_at;
 use crate::store::Remembering as _;
 
 /// What one turn of the hearing came to.
@@ -208,19 +207,23 @@ where
                     }
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
+                let root = match &words.place {
+                    Place::InThread(root) | Place::Replying(root) => {
+                        Some(ThreadRoot(root.0.clone()))
+                    }
+                    Place::Unthreaded => None,
+                };
+                let thread = message_at(&chat.room_id, root.as_ref(), &words.event_id);
+                let message_reference = match self.store.issue_reference(thread) {
+                    Ok(reference) => reference,
+                    Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
+                };
                 match (Deliver_Data {
                     flow_program: ready.flow_program.clone(),
                     faculty: faculty.clone(),
                     subject: subject.clone(),
                     text: words.text.clone(),
-                    matrix_thread: MatrixThread {
-                        thread_room: ThreadRoom(chat.room_id.0.clone()),
-                        thread_root: ThreadRoot(match &words.place {
-                            Place::InThread(root) | Place::Replying(root) => root.0.clone(),
-                            Place::Unthreaded => words.event_id.0.clone(),
-                        }),
-                        reply_to: ReplyTo(words.event_id.0.clone()),
-                    },
+                    message_reference,
                     writing: words.writing.clone(),
                     bounds: ready.bounds(),
                 })

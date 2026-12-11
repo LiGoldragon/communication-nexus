@@ -22,14 +22,16 @@ use meta_signal_communication_nexus::{
     CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
     Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
 };
-use signal_communication_nexus::{Diagnostic, EventId};
+use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageReference};
 
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
-use crate::generated::matrix::{Chat, Root, StoredConfiguration};
+use crate::generated::matrix::{Chat, ReferencedMessage, Root, StoredConfiguration};
 use crate::nexus::Locking as _;
+use crate::referencing::{message_reference, reference_slot};
 
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(1);
+const REFERENCES: TableName = TableName::new("communication_references_v1");
 const ROOTS: TableName = TableName::new("communication_roots_v1");
 const CHAT: TableName = TableName::new("communication_chat_v1");
 const CONFIGURATION: TableName = TableName::new("communication_configuration_v1");
@@ -40,6 +42,12 @@ const CONFIGURATION_KEY: &str = "configuration";
 impl EngineRecord for Root {
     fn record_key(&self) -> RecordKey {
         RecordKey::new(self.event_id.0.clone())
+    }
+}
+
+impl EngineRecord for ReferencedMessage {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(self.message_reference.0.clone())
     }
 }
 
@@ -220,6 +228,16 @@ impl Familial for Root {
     }
 }
 
+impl Familial for ReferencedMessage {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            REFERENCES,
+            FamilyName::new("communication-reference"),
+            SchemaHash::for_label("communication-reference-v1"),
+        )
+    }
+}
+
 impl Familial for Chat {
     fn descriptor() -> TableDescriptor<Self> {
         TableDescriptor::new(
@@ -270,6 +288,7 @@ impl Familial for StoredConfigurationBeforeRenderer {
 pub struct Store {
     engine: Mutex<Engine>,
     roots: TableReference<Root>,
+    references: TableReference<ReferencedMessage>,
     chat: TableReference<Chat>,
     configuration: TableReference<StoredConfiguration>,
 }
@@ -287,12 +306,16 @@ impl Opening for Store {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION)
                 .with_family(&Root::descriptor())
+                .with_family(&ReferencedMessage::descriptor())
                 .with_family(&Chat::descriptor())
                 .with_family(&StoredConfiguration::descriptor()),
         )
         .map_err(|error| error.diagnostic())?;
         let roots = engine
             .register_table(Root::descriptor())
+            .map_err(|error| error.diagnostic())?;
+        let references = engine
+            .register_table(ReferencedMessage::descriptor())
             .map_err(|error| error.diagnostic())?;
         let chat = engine
             .register_table(Chat::descriptor())
@@ -301,6 +324,7 @@ impl Opening for Store {
         Ok(Self {
             engine: Mutex::new(engine),
             roots,
+            references,
             chat,
             configuration,
         })
@@ -403,6 +427,15 @@ pub trait Remembering {
 
     /// Keeps a thing communicated by its thread's root.
     fn keep_root(&self, root: Root) -> Result<(), Diagnostic>;
+
+    /// Keeps one short reference for this exact room, root and reply target.
+    fn issue_reference(&self, thread: MatrixThread) -> Result<MessageReference, Diagnostic>;
+
+    /// Resolves only a whole, issued reference, never a prefix or a Matrix ID.
+    fn referenced_thread(
+        &self,
+        reference: &MessageReference,
+    ) -> Result<Option<MatrixThread>, Diagnostic>;
 }
 
 impl Remembering for Store {
@@ -521,4 +554,119 @@ impl Remembering for Store {
             .map(|_| ())
             .map_err(|error| error.diagnostic())
     }
+
+    fn issue_reference(&self, thread: MatrixThread) -> Result<MessageReference, Diagnostic> {
+        let engine = self.engine.locked();
+        let first = reference_slot(&thread);
+        let mut slot = first;
+        loop {
+            let reference = message_reference(slot);
+            match self.find_reference(&engine, &reference)? {
+                Some(kept) if kept == thread => return Ok(reference),
+                Some(_) => {
+                    slot = slot.wrapping_add(1);
+                    if slot == first {
+                        return Err(Diagnostic("message reference space exhausted".into()));
+                    }
+                }
+                None => {
+                    let commit = engine.begin_atomic_commit().assert(
+                        self.references,
+                        ReferencedMessage {
+                            message_reference: reference.clone(),
+                            matrix_thread: thread,
+                        },
+                    );
+                    engine
+                        .commit_atomic(commit)
+                        .map_err(|error| error.diagnostic())?;
+                    return Ok(reference);
+                }
+            }
+        }
+    }
+
+    fn referenced_thread(
+        &self,
+        reference: &MessageReference,
+    ) -> Result<Option<MatrixThread>, Diagnostic> {
+        self.find_reference(&self.engine.locked(), reference)
+    }
+}
+
+impl Store {
+    fn find_reference(
+        &self,
+        engine: &Engine,
+        reference: &MessageReference,
+    ) -> Result<Option<MatrixThread>, Diagnostic> {
+        let snapshot = engine
+            .match_records(QueryPlan::key(
+                self.references,
+                RecordKey::new(reference.0.clone()),
+            ))
+            .map_err(|error| error.diagnostic())?;
+        match snapshot.records() {
+            [] => Ok(None),
+            [record] => Ok(Some(record.matrix_thread.clone())),
+            _ => Err(Diagnostic("duplicate message reference".into())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::emission::RoomId;
+    use crate::referencing::message_at;
+
+    #[test]
+    fn a_reference_collision_keeps_both_exact_targets_and_rejects_prefixes() {
+        // A known collision in the initial 32-bit slots. Distinct exact
+        // event IDs (even ones that look alike) never become aliases.
+        let room = RoomId("!test:example.org".into());
+        let make = |event: &str| message_at(&room, None, &EventId(event.into()));
+        let first = make(COLLIDING_EVENT_IDS.0);
+        let second = make(COLLIDING_EVENT_IDS.1);
+        assert_ne!(first, second);
+        assert_eq!(reference_slot(&first), reference_slot(&second));
+
+        let path =
+            std::env::temp_dir().join(format!("communication-collision-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        {
+            let store = Store::open(&path.join("memory")).unwrap();
+            let first_reference = store.issue_reference(first.clone()).unwrap();
+            let second_reference = store.issue_reference(second.clone()).unwrap();
+            assert_ne!(first_reference, second_reference);
+            assert_eq!(
+                store.issue_reference(first.clone()).unwrap(),
+                first_reference
+            );
+            assert_eq!(
+                store.issue_reference(second.clone()).unwrap(),
+                second_reference
+            );
+            let length = first_reference
+                .0
+                .bytes()
+                .zip(second_reference.0.bytes())
+                .take_while(|(left, right)| left == right)
+                .count();
+            assert!(length > 1);
+            let prefix = MessageReference(first_reference.0[..length].into());
+            assert_eq!(store.referenced_thread(&prefix).unwrap(), None);
+            assert_eq!(
+                store.referenced_thread(&first_reference).unwrap(),
+                Some(first)
+            );
+            assert_eq!(
+                store.referenced_thread(&second_reference).unwrap(),
+                Some(second)
+            );
+        }
+        std::fs::remove_dir_all(&path).unwrap();
+    }
+
+    const COLLIDING_EVENT_IDS: (&str, &str) = ("$message1234", "$message94042");
 }

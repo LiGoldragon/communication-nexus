@@ -10,7 +10,8 @@ use communication_emission::{
 };
 use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
-    Domain, Faculty, MatrixThread, ReplyTo, Role, Subject, Text, ThreadRoom, ThreadRoot, UserId,
+    Domain, Faculty, MatrixThread, MessageReference, ReplyTo, Role, Subject, Text, ThreadRoom,
+    ThreadRoot, UserId,
 };
 use translator_contract::{Bounds, OutputLimit, Timeout};
 
@@ -42,6 +43,10 @@ fn matrix_thread() -> MatrixThread {
     }
 }
 
+fn message_reference() -> MessageReference {
+    MessageReference("m01ab23cd".into())
+}
+
 fn session() -> Session {
     Session {
         homeserver: Homeserver("https://matrix.example.org".into()),
@@ -55,7 +60,7 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
         flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
         faculty,
-        matrix_thread: matrix_thread(),
+        message_reference: message_reference(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
         writing: Writing::Written,
@@ -86,22 +91,22 @@ fn relation() -> serde_json::Value {
 }
 
 #[test]
-fn his_words_reach_a_faculty_with_the_matrix_thread_as_context() {
+fn his_words_reach_a_faculty_with_only_a_message_reference_as_context() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixThread.{ { !chat:example.org $root $reply } «The reset rule» }» «Yes, publish it.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixMessage.{ m01ab23cd «The reset rule» }» «Yes, publish it.» } }"
     );
 }
 
 #[test]
-fn his_edit_reaches_a_faculty_marked_as_an_edit_of_the_message_replied_to() {
+fn his_edit_reaches_a_faculty_marked_with_the_same_reference() {
     let edit = Deliver_Data {
         writing: Writing::Edited,
         ..delivery(faculty(), "The reset rule", "Yes, publish it now.")
     };
     assert_eq!(
         edit.flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixEdit.{ { !chat:example.org $root $reply } «The reset rule» }» «Yes, publish it now.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixMessageEdit.{ m01ab23cd «The reset rule» }» «Yes, publish it now.» } }"
     );
 }
 
@@ -109,7 +114,7 @@ fn his_edit_reaches_a_faculty_marked_as_an_edit_of_the_message_replied_to() {
 fn empty_subject_does_not_change_the_verbatim_words() {
     assert_eq!(
         delivery(faculty(), "", "Good morning.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixThread.{ { !chat:example.org $root $reply } «» }» «Good morning.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixMessage.{ m01ab23cd «» }» «Good morning.» } }"
     );
 }
 
@@ -137,12 +142,12 @@ fn a_post_inside_a_thread_is_its_text_alone() {
 #[test]
 fn words_with_guillemets_are_quoted_so_they_read_back() {
     use communication_emission::{
-        Compacting as _, Context, FlowContext, FlowLiving, MatrixThread_Data,
+        Compacting as _, Context, FlowContext, FlowLiving, MatrixMessage_Data,
     };
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
-    let context = FlowContext::MatrixThread(MatrixThread_Data {
-        matrix_thread: matrix_thread(),
+    let context = FlowContext::MatrixMessage(MatrixMessage_Data {
+        message_reference: message_reference(),
         subject: Subject("«Reset» rule".into()),
     })
     .compact_text();
@@ -161,14 +166,14 @@ fn words_with_guillemets_are_quoted_so_they_read_back() {
         .actualize(&mut budget)
         .expect("the words read back");
     assert_eq!(read, living, "{text}");
-    assert!(text.contains("«MatrixThread."), "{text}");
+    assert!(text.contains("«MatrixMessage."), "{text}");
     let context = Potential::<FlowContext>::from(context.as_str())
         .actualize(&mut budget)
         .expect("the tagged Matrix thread reads back from Context");
-    let FlowContext::MatrixThread(context) = context else {
-        panic!("the MatrixThread variant")
+    let FlowContext::MatrixMessage(context) = context else {
+        panic!("the MatrixMessage variant")
     };
-    assert_eq!(context.matrix_thread, matrix_thread());
+    assert_eq!(context.message_reference, message_reference());
     assert_eq!(context.subject, Subject("«Reset» rule".into()));
 }
 

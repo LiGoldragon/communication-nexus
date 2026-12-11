@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use signal_communication_nexus::MatrixThread as SignalMatrixThread;
 
 use crate::generated::flow::{
-    Context, FlowContext, FlowLiving, MatrixEdit_Data, MatrixThread_Data,
+    Context, FlowContext, FlowLiving, MatrixMessage_Data, MatrixMessageEdit_Data,
 };
 use crate::picturing::Png;
 
@@ -158,9 +158,8 @@ impl MessageContent for Show_Data {
 }
 
 /// The one argument the Flow program is run with:
-/// `Send.{ <faculty> Living.{ <MatrixThread context as a string> <words> } }`,
-/// or for his edit `MatrixEdit` in place of `MatrixThread`, the reply naming
-/// the message he edited.
+/// `Send.{ <faculty> Living.{ <MatrixMessage context as a string> <words> } }`,
+/// or for his edit `MatrixMessageEdit`, with the same reference as the original.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
@@ -168,12 +167,12 @@ pub trait FlowRequest {
 impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
         let context = match self.writing {
-            Writing::Written => FlowContext::MatrixThread(MatrixThread_Data {
-                matrix_thread: self.matrix_thread.clone(),
+            Writing::Written => FlowContext::MatrixMessage(MatrixMessage_Data {
+                message_reference: self.message_reference.clone(),
                 subject: self.subject.clone(),
             }),
-            Writing::Edited => FlowContext::MatrixEdit(MatrixEdit_Data {
-                matrix_thread: self.matrix_thread.clone(),
+            Writing::Edited => FlowContext::MatrixMessageEdit(MatrixMessageEdit_Data {
+                message_reference: self.message_reference.clone(),
                 subject: self.subject.clone(),
             }),
         };

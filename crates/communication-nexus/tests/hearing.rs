@@ -124,7 +124,11 @@ fn his_thread_reply_reaches_the_roots_faculty_and_anothers_is_ignored() {
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
     assert_eq!(delivered[0].text, Text("Yes, publish it.".into()));
     assert_eq!(
-        delivered[0].matrix_thread,
+        nexus
+            .store
+            .referenced_thread(&delivered[0].message_reference)
+            .unwrap()
+            .unwrap(),
         MatrixThread {
             thread_room: ThreadRoom(ROOM.into()),
             thread_root: ThreadRoot("$post0".into()),
@@ -211,7 +215,11 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
     }
     assert_eq!(delivered[0].text, Text("Good morning.".into()));
     assert_eq!(
-        delivered[1].matrix_thread,
+        nexus
+            .store
+            .referenced_thread(&delivered[1].message_reference)
+            .unwrap()
+            .unwrap(),
         MatrixThread {
             thread_room: ThreadRoom(ROOM.into()),
             thread_root: ThreadRoot("$not-a-root".into()),
@@ -466,8 +474,13 @@ fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
     assert_eq!(edit.subject, Subject(String::new()));
     assert_eq!(edit.text, Text("It's in a thread apparently".into()));
     assert_eq!(edit.writing, Writing::Edited);
+    assert_eq!(edit.message_reference, delivered[0].message_reference);
     assert_eq!(
-        edit.matrix_thread,
+        nexus
+            .store
+            .referenced_thread(&edit.message_reference)
+            .unwrap()
+            .unwrap(),
         MatrixThread {
             thread_room: ThreadRoom(ROOM.into()),
             thread_root: ThreadRoot("$said".into()),
@@ -494,8 +507,13 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
     assert_eq!(edit.faculty, faculty("Communication"));
     assert_eq!(edit.subject, Subject("The reset rule".into()));
     assert_eq!(edit.writing, Writing::Edited);
+    assert_eq!(edit.message_reference, delivered[0].message_reference);
     assert_eq!(
-        edit.matrix_thread,
+        nexus
+            .store
+            .referenced_thread(&edit.message_reference)
+            .unwrap()
+            .unwrap(),
         MatrixThread {
             thread_room: ThreadRoom(ROOM.into()),
             thread_root: ThreadRoot("$post0".into()),
@@ -525,4 +543,78 @@ fn an_edit_of_words_that_reached_no_thread_reaches_none() {
     unthreaded(&nexus, Some(faculty("Inbox")));
     assert_eq!(nexus.hear_once(), Heard::Kept(0));
     assert!(nexus.translator.delivered().is_empty());
+}
+
+#[test]
+fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post() {
+    use signal_communication_nexus::{MessageReference, Output, ReferencedReply, Refusal};
+
+    let scratch = Scratch::new();
+    let first = communicated(&scratch);
+    first.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b0"),
+        heard(
+            vec![words(
+                "$living",
+                LIVING,
+                Place::InThread(EventId("$post0".into())),
+                "Ready?",
+            )],
+            "b1",
+        ),
+    ]);
+    assert_eq!(first.hear_once(), Heard::Learned);
+    assert_eq!(first.hear_once(), Heard::Kept(1));
+    let incoming = first.translator.delivered()[0].message_reference.clone();
+    drop(first);
+
+    let restarted = nexus(&scratch);
+    let communication = Communication {
+        faculty: faculty("Communication"),
+        subject: Subject("The reset rule".into()),
+        text: Text("Ready.".into()),
+    };
+    for unissued in [
+        MessageReference(incoming.0[..incoming.0.len() - 1].into()),
+        MessageReference("$living".into()),
+    ] {
+        assert_eq!(
+            restarted.reply(&ReferencedReply {
+                message_reference: unissued.clone(),
+                communication: communication.clone(),
+            }),
+            Err(Output::CommunicateRefused(
+                Refusal::UnknownMessageReference(unissued)
+            ))
+        );
+    }
+    assert!(restarted.translator.sent().is_empty());
+
+    // The fake restarts its post counter from zero, so let its first post
+    // be independent of the stored $post0 from the first Nexus instance.
+    restarted
+        .translator
+        .posted
+        .store(1, std::sync::atomic::Ordering::Relaxed);
+    let reply = restarted
+        .reply(&ReferencedReply {
+            message_reference: incoming,
+            communication,
+        })
+        .expect("reply");
+    let target = MatrixThread {
+        thread_room: ThreadRoom(ROOM.into()),
+        thread_root: ThreadRoot("$post0".into()),
+        reply_to: ReplyTo("$living".into()),
+    };
+    assert!(restarted.translator.sent().into_iter().any(|emission| {
+        matches!(emission, Emission::Post(post) if post.matrix_thread_option == Some(target.clone()))
+    }));
+    assert_eq!(
+        restarted.store.referenced_thread(&reply).unwrap(),
+        Some(MatrixThread {
+            reply_to: ReplyTo("$post1".into()),
+            ..target
+        }),
+    );
 }

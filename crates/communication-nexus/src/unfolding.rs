@@ -9,8 +9,7 @@
 //! none of the rest.
 
 use signal_communication_nexus::{
-    EventId, FileCommunication, FilePath, MatrixThread, Refusal, ReplyTo, Text, ThreadRoom,
-    ThreadRoot, Unloaded_Data,
+    EventId, FileCommunication, FilePath, MatrixThread, Refusal, ReplyTo, Text, Unloaded_Data,
 };
 
 use crate::carried::Carried;
@@ -21,8 +20,9 @@ use crate::emission::{
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, Show_Data, Showing_Data,
     SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
 };
-use crate::nexus::{Locking as _, Nexus};
+use crate::nexus::Nexus;
 use crate::parting::{Part, Parting as _};
+use crate::referencing::message_at;
 use crate::surveying::Surveying as _;
 
 /// A part of the file ready to be posted: its text, or its picture on the
@@ -32,10 +32,10 @@ enum Prepared {
     Shown(Picture, Caption),
 }
 
-/// A file communicated, one at a time with every Communicate.
-pub trait Unfolding {
-    /// The root's event id: what the living answers in the thread.
-    fn unfold(&self, file: &FileCommunication) -> Result<EventId, Uncarried>;
+/// A file communicated under the caller's serial lock.
+pub(crate) trait Unfolding {
+    /// The exact address of the file's root, not its last part.
+    fn unfold(&self, file: &FileCommunication) -> Result<MatrixThread, Uncarried>;
 }
 
 impl<Translator> Nexus<Translator>
@@ -165,9 +165,8 @@ where
     Upload_Data: Carried<Translator, Outcome = Uploading_Data>,
     Extend_Data: Carried<Translator, Outcome = Extending_Data>,
 {
-    fn unfold(&self, file: &FileCommunication) -> Result<EventId, Uncarried> {
+    fn unfold(&self, file: &FileCommunication) -> Result<MatrixThread, Uncarried> {
         let communication = &file.communication;
-        let _serial = self.serial.locked();
         let begun = self.begun(&communication.faculty, None)?;
         let text = self.loaded(&file.file_path)?;
         let mut prepared = Vec::new();
@@ -184,11 +183,8 @@ where
             });
         }
         let root = self.rooted(&begun, communication, communication.text.clone(), None)?;
-        let mut thread = MatrixThread {
-            thread_room: ThreadRoom(begun.room_id.0.clone()),
-            thread_root: ThreadRoot(root.0.clone()),
-            reply_to: ReplyTo(root.0.clone()),
-        };
+        let root = message_at(&begun.room_id, None, &root);
+        let mut thread = root.clone();
         for part in prepared {
             if let Err(uncarried) = self.surveyed(&begun.ready, &begun.session, &begun.room_id) {
                 eprintln!(
