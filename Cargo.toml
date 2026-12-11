@@ -3,16 +3,16 @@ members = ["crates/communication-emission", "crates/communication-nexus", "crate
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "c8715719f110b7cfcf7eb1e8793eab34da2dbe42", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "17c6d4e8e80411d2bbb0b5cc5c50e4fd5373054b", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "6630a683651aa9a893a2e7f3ae239d13cb782f26", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "0696eefaf1954c908fe129de1c72f7b94052adf3", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
-nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
-nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
 shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "834a40c484ebb35977ccfcac282afa8b8013a536", default-features = false, features = ["unix"] }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
 communication-emission = { path = "crates/communication-emission" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }

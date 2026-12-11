@@ -1,5 +1,16 @@
 # Upgrades
 
+## 0.5.1 — a stopped pair starts again over its old sockets (vtdy; a revision)
+
+On nexus aaf1949, whose nexus-serving 0.10.1 reopens a socket a stopped
+process left behind, and on translator 86999b7, whose serving (0.9.6) and
+client (0.7.2) take that nexus. A pair stopped by TERM or KILL left its
+socket files, and the next start failed on them (`AddrInUse`); now it
+reopens them, so the unit needs nothing that clears the place's sockets
+before a start. On Signal Communication 0.6.3 and Meta Signal Communication
+0.6.2, repins alone. The Matrix format is unchanged: no upgrade, and no
+setting to add.
+
 ## 0.5.0 — the Matrix side on mautrix-go, the translator on the shared adapter (rs0z; a subversion)
 
 The translator makes no HTTP call of its own. Each Matrix emission runs the
