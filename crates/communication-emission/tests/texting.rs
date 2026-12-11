@@ -4,9 +4,9 @@
 #![cfg(feature = "emitting")]
 
 use communication_emission::{
-    AccessToken, Caption, ContentUri, Deliver_Data, Extend_Data, FlowRequest as _, Height,
-    Homeserver, MessageContent as _, Picture, Post_Data, PostBody as _, RoomId, Session, Show_Data,
-    Size, Width, Writing,
+    AccessToken, Caption, ContentUri, Deliver_Data, DeliveryContext, Extend_Data, FlowRequest as _,
+    FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow, MessageContent as _, Picture,
+    Post_Data, PostBody as _, RoomId, Session, Show_Data, Size, Width, Writing,
 };
 use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
@@ -58,7 +58,13 @@ fn session() -> Session {
 
 fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
-        flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
+        located_flow: LocatedFlow {
+            program: Program("/usr/bin/env".into()),
+            flow_socket_variable: FlowSocketVariable("FLOW_SOCKET".into()),
+            flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
+            flow_socket: FlowSocket("/fixture/flow.sock".into()),
+        },
+        delivery_context: DeliveryContext::Referenced,
         faculty,
         message_reference: message_reference(),
         subject: Subject(subject.into()),

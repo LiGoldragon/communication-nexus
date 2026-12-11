@@ -490,10 +490,19 @@ impl Emittable for Deliver_Data {
     type Outcome = Delivering_Data;
 
     fn emit(&self) -> Delivering_Data {
-        let returned = match self
-            .flow_program
+        let flow = &self.located_flow;
+        let returned = match flow
+            .program
             .0
-            .call(vec![self.flow_request()], StandardInput::Null, &self.bounds)
+            .call(
+                vec![
+                    format!("{}={}", flow.flow_socket_variable.0, flow.flow_socket.0),
+                    flow.flow_program.0.clone(),
+                    self.flow_request(),
+                ],
+                StandardInput::Null,
+                &self.bounds,
+            )
             .called()
         {
             Ok(returned) => returned,

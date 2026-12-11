@@ -98,7 +98,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "communication-emission"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64",
  "datom-codec",
@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "blake3",
  "communication-emission",
@@ -138,13 +138,16 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus-daemon"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
+ "communication-emission",
  "communication-nexus",
+ "datom-codec",
  "meta-signal-communication-nexus",
  "nexus-exchange",
  "nexus-serving",
  "nix",
+ "protos",
  "signal",
  "signal-communication-nexus",
  "tokio",
@@ -153,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "communication-translator"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "communication-emission",
  "communication-nexus",

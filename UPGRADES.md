@@ -1,5 +1,29 @@
 # Upgrades
 
+## 0.7.1 — one referenced ingress route, incumbent wire kept (09ju)
+
+Before binding or opening the store, the paired daemon reads the Datom file
+named by `COMMUNICATION_INGRESS_ROUTES_FILE`. Its four fields are the absolute
+environment launcher's executable, the socket environment variable, the
+incumbent ordinary socket, and the referenced faculty/client/socket tuple:
+
+```datom
+{ <env executable> FLOW_SOCKET <incumbent ordinary socket>
+  { { <faculty role> <faculty domain> } <referenced Flow client> <referenced ordinary socket> } }
+```
+
+Use the matched immutable Flow clients and their exact ordinary sockets.
+`Configure.FlowProgram` still names the incumbent client. The selected
+referenced faculty gets `MatrixMessage` or `MatrixMessageEdit`; all other
+recipients get the original `MatrixThread` or `MatrixEdit` context. Each
+event invokes just the selected client, without replay or fallback to the
+other. The inbox and sync cursor are kept before attempting Flow delivery;
+a crash can leave a notice unsent, not replay a possible admission. No
+public contract or Matrix format changes in this revision. The
+daemon and translator's private delivery emission changes: use the whole
+matched pair. An absent or invalid routing declaration stops startup before
+opening the store.
+
 ## 0.7.0 — shell-free addressed inbox and verified reply receipts (sa40)
 
 The direct stdio MCP tool scopes Inbox, Reply and VerifyReply to its configured

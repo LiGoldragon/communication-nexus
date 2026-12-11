@@ -10,7 +10,7 @@ mod bootstrap;
 mod emitting;
 mod serving;
 
-pub use bootstrap::StandardInputReading;
+pub use bootstrap::{IngressReading, StandardInputReading};
 pub use communication_nexus::CommunicationNexus;
 pub use emitting::{Answered, Carrying, PairedTranslator};
 pub use serving::{Bounds, Daemon, DaemonStarting, ListenerFailure, Serving};

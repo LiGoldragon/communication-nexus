@@ -3,7 +3,7 @@
 //! that carries his words to Flow.
 
 use crate::Markdown;
-use crate::{Deliver_Data, Extend_Data, Post_Data, Show_Data, Writing};
+use crate::{Deliver_Data, DeliveryContext, Extend_Data, Post_Data, Show_Data, Writing};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use signal_communication_nexus::MatrixThread as SignalMatrixThread;
 
 use crate::generated::flow::{
-    Context, FlowContext, FlowLiving, MatrixMessage_Data, MatrixMessageEdit_Data,
+    Context, FlowContext, FlowLiving, MatrixEdit_Data, MatrixMessage_Data, MatrixMessageEdit_Data,
+    MatrixThread_Data,
 };
 use crate::picturing::Png;
 
@@ -158,23 +159,38 @@ impl MessageContent for Show_Data {
 }
 
 /// The one argument the Flow program is run with:
-/// `Send.{ <faculty> Living.{ <MatrixMessage context as a string> <words> } }`,
-/// or for his edit `MatrixMessageEdit`, with the same reference as the original.
+/// A Living request whose context is the exact form of its selected route.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
 
 impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
-        let context = match self.writing {
-            Writing::Written => FlowContext::MatrixMessage(MatrixMessage_Data {
-                message_reference: self.message_reference.clone(),
-                subject: self.subject.clone(),
-            }),
-            Writing::Edited => FlowContext::MatrixMessageEdit(MatrixMessageEdit_Data {
-                message_reference: self.message_reference.clone(),
-                subject: self.subject.clone(),
-            }),
+        let context = match (&self.delivery_context, &self.writing) {
+            (DeliveryContext::Referenced, Writing::Written) => {
+                FlowContext::MatrixMessage(MatrixMessage_Data {
+                    message_reference: self.message_reference.clone(),
+                    subject: self.subject.clone(),
+                })
+            }
+            (DeliveryContext::Referenced, Writing::Edited) => {
+                FlowContext::MatrixMessageEdit(MatrixMessageEdit_Data {
+                    message_reference: self.message_reference.clone(),
+                    subject: self.subject.clone(),
+                })
+            }
+            (DeliveryContext::Legacy(thread), Writing::Written) => {
+                FlowContext::MatrixThread(MatrixThread_Data {
+                    matrix_thread: thread.clone(),
+                    subject: self.subject.clone(),
+                })
+            }
+            (DeliveryContext::Legacy(thread), Writing::Edited) => {
+                FlowContext::MatrixEdit(MatrixEdit_Data {
+                    matrix_thread: thread.clone(),
+                    subject: self.subject.clone(),
+                })
+            }
         };
         let living = FlowLiving {
             context: Context(context.compact_text()),

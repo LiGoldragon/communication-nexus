@@ -34,6 +34,53 @@ mod texting;
 pub use generated::emission::*;
 pub use markdown::Markdown;
 
+use meta_signal_communication_nexus::FlowProgram;
+use signal_communication_nexus::{Faculty, MatrixThread};
+
+/// Select one ordinary destination and the context it speaks before the
+/// Matrix thread is dropped. Only the legacy emission can carry raw IDs.
+pub trait RoutingIngress {
+    fn delivery_route(
+        &self,
+        faculty: &Faculty,
+        incumbent: &FlowProgram,
+        thread: MatrixThread,
+    ) -> (LocatedFlow, DeliveryContext);
+}
+
+impl RoutingIngress for IngressRouting {
+    fn delivery_route(
+        &self,
+        faculty: &Faculty,
+        incumbent: &FlowProgram,
+        thread: MatrixThread,
+    ) -> (LocatedFlow, DeliveryContext) {
+        let route = &self.referenced_ingress;
+        let (client, socket, context) = if faculty == &route.faculty {
+            (
+                &route.flow_program,
+                &route.flow_socket,
+                DeliveryContext::Referenced,
+            )
+        } else {
+            (
+                incumbent,
+                &self.flow_socket,
+                DeliveryContext::Legacy(thread),
+            )
+        };
+        (
+            LocatedFlow {
+                program: self.program.clone(),
+                flow_socket_variable: self.flow_socket_variable.clone(),
+                flow_program: client.clone(),
+                flow_socket: socket.clone(),
+            },
+            context,
+        )
+    }
+}
+
 #[cfg(feature = "emitting")]
 pub use calling::{Called, Calling, LastWord, MatrixCalling, Request, Verb, Waiting};
 #[cfg(feature = "emitting")]

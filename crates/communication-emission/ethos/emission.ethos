@@ -1,7 +1,7 @@
 Emission
 [ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread MessageReference FilePath ]
   :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening
-                                     Renderer MatrixClient ]
+                                     Renderer MatrixClient Program ]
   :translator_contract:[ Bounds ] ]
 [ SignIn.{ MatrixClient SecretReader Credential Device Bounds }
   OpenRoom.{ MatrixClient Session Living Bounds }
@@ -10,7 +10,7 @@ Emission
   Post.{ MatrixClient Session RoomId Living Subject Text Option<MatrixThread> Bounds }
   Show.{ MatrixClient Session RoomId Picture Caption Option<MatrixThread> Bounds }
   Listen.{ MatrixClient Session RoomId Option<Batch> Listening Bounds }  ; the bounds of the call beyond its listening
-  Deliver.{ FlowProgram Faculty Subject Text MessageReference Writing Bounds }
+  Deliver.{ LocatedFlow Faculty Subject Text MessageReference DeliveryContext Writing Bounds }
   Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
   Upload.{ MatrixClient Session FilePath Bounds }          ; a picture a file names, read and put on the homeserver
   Extend.{ MatrixClient Session RoomId Text MatrixThread Bounds }
@@ -41,7 +41,13 @@ Emission
   ReplyReading.[ ReadBack
                  Different
                  Unread.Failure ] ]
-[ Homeserver.String
+[ FlowSocketVariable.String
+  FlowSocket.String
+  ReferencedIngress.{ Faculty FlowProgram FlowSocket }
+  IngressRouting.{ Program FlowSocketVariable FlowSocket ReferencedIngress } ; env launcher, socket variable, incumbent socket, one referenced leg
+  LocatedFlow.{ Program FlowSocketVariable FlowProgram FlowSocket }
+  DeliveryContext.[ Legacy.MatrixThread Referenced ]
+  Homeserver.String
   AccessToken.String
   RoomId.String
   Batch.String                               ; how far the room is heard

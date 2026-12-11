@@ -2,7 +2,8 @@
 //! ready and a room is kept, then listens, one listen after another. The
 //! first listen of a room only learns how far the room is. Each message of
 //! the living's is placed by its thread's root, delivered to the thread the
-//! root names, and how far the room is heard is kept after each listen.
+//! root names. A listen is kept before its Flow deliveries so an ambiguous
+//! emission or a restart cannot replay it.
 //!
 //! The machine acts on the living alone: a message whose sender, as the
 //! homeserver names it, is not the configured living reaches no thread, and
@@ -23,8 +24,8 @@ use crate::carrying::Signing as _;
 use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, Place, SignIn_Data, Signing_Data,
-    Words, Writing,
+    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, Place, RoutingIngress as _,
+    SignIn_Data, Signing_Data, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
@@ -178,7 +179,7 @@ where
             (Ok(_), Ok(_)) => return Heard::Stale,
         };
         let first = chat.batch_option.is_none();
-        let mut delivered = 0;
+        let mut pending_deliveries = Vec::new();
         if !first {
             for words in &heard.words_vector {
                 if words.user_id.0 != ready.living.0 {
@@ -214,7 +215,7 @@ where
                     Place::Unthreaded => None,
                 };
                 let thread = message_at(&chat.room_id, root.as_ref(), &words.event_id);
-                let message_reference = match self.store.issue_reference(thread) {
+                let message_reference = match self.store.issue_reference(thread.clone()) {
                     Ok(reference) => reference,
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
@@ -241,26 +242,24 @@ where
                     }
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 }
-                match (Deliver_Data {
-                    flow_program: ready.flow_program.clone(),
+                let (located_flow, delivery_context) =
+                    self.ingress_routing
+                        .delivery_route(&faculty, &ready.flow_program, thread);
+                pending_deliveries.push(Deliver_Data {
+                    located_flow,
+                    delivery_context,
                     faculty,
                     subject,
                     text: words.text.clone(),
                     message_reference,
                     writing: words.writing.clone(),
                     bounds: ready.bounds(),
-                })
-                .carried(&self.translator)
-                {
-                    Ok(Delivering_Data::Delivered) => delivered += 1,
-                    Ok(Delivering_Data::Undelivered(diagnostic)) => eprintln!(
-                        "Communication Nexus could not deliver {}: {}",
-                        words.event_id.0, diagnostic.0
-                    ),
-                    Err(unobserved) => return failed(HearingFailure::Unobserved(unobserved)),
-                }
+                });
             }
         }
+        // Never submit while this batch can still be heard again on restart.
+        // The inbox is already kept; a crash after this point may leave its
+        // Flow notice unsent rather than sending any notice a second time.
         if let Err(diagnostic) = self.store.keep_chat(Chat {
             room_id: chat.room_id,
             batch_option: Some(heard.batch),
@@ -268,10 +267,23 @@ where
             return failed(HearingFailure::Unrecorded(diagnostic));
         }
         if first {
-            Heard::Learned
-        } else {
-            Heard::Kept(delivered)
+            return Heard::Learned;
         }
+        let mut delivered = 0;
+        for delivery in pending_deliveries {
+            let reference = &delivery.message_reference.0;
+            match delivery.carried(&self.translator) {
+                Ok(Delivering_Data::Delivered) => delivered += 1,
+                Ok(Delivering_Data::Undelivered(diagnostic)) => eprintln!(
+                    "Communication Nexus could not deliver {reference}: {}",
+                    diagnostic.0
+                ),
+                Err(unobserved) => eprintln!(
+                    "Communication Nexus did not observe delivery of {reference}: {unobserved:?}"
+                ),
+            }
+        }
+        Heard::Kept(delivered)
     }
 
     fn hear(&self) -> ! {

@@ -13,6 +13,65 @@ extern crate alloc;
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct FlowSocketVariable(pub alloc::string::String);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct FlowSocket(pub alloc::string::String);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct ReferencedIngress {
+    pub faculty: signal_communication_nexus::Faculty,
+    pub flow_program: meta_signal_communication_nexus::FlowProgram,
+    pub flow_socket: FlowSocket,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct IngressRouting {
+    pub program: meta_signal_communication_nexus::Program,
+    pub flow_socket_variable: FlowSocketVariable,
+    pub flow_socket: FlowSocket,
+    pub referenced_ingress: ReferencedIngress,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct LocatedFlow {
+    pub program: meta_signal_communication_nexus::Program,
+    pub flow_socket_variable: FlowSocketVariable,
+    pub flow_program: meta_signal_communication_nexus::FlowProgram,
+    pub flow_socket: FlowSocket,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum DeliveryContext {
+    Legacy(signal_communication_nexus::MatrixThread),
+    Referenced,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Homeserver(pub alloc::string::String);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -261,11 +320,12 @@ pub struct Listen_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Deliver_Data {
-    pub flow_program: meta_signal_communication_nexus::FlowProgram,
+    pub located_flow: LocatedFlow,
     pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub message_reference: signal_communication_nexus::MessageReference,
+    pub delivery_context: DeliveryContext,
     pub writing: Writing,
     pub bounds: translator_contract::Bounds,
 }

@@ -11,7 +11,9 @@ use communication_nexus::{
     Opening as _, Readying as _, Remembering as _, Root, Store,
     StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
 };
-use fake::{Fake, LIVING, Scratch, faculty, matrix_client, output_limit, renderer};
+use fake::{
+    Fake, LIVING, Scratch, faculty, ingress_routing, matrix_client, output_limit, renderer,
+};
 use matrix_engine::{Engine, EngineOpen, SchemaVersion};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
@@ -130,7 +132,11 @@ fn the_upgraded_nexus_is_ready_once_a_renderer_is_set_and_the_upgrade_is_kept() 
     let path = scratch.0.join("communication.matrix");
     written_by_0_3(&path);
 
-    let nexus = Nexus::new(Store::open(&path).expect("upgraded"), Fake::default());
+    let nexus = Nexus::new(
+        Store::open(&path).expect("upgraded"),
+        Fake::default(),
+        ingress_routing(),
+    );
     assert!(nexus.store.configuration().unwrap().ready().is_none());
     for set in [
         Set::Renderer(renderer()),
@@ -207,7 +213,11 @@ fn a_configuration_kept_by_0_4_keeps_its_renderer_and_is_ready_once_the_matrix_c
     let path = scratch.0.join("communication.matrix");
     written_by_0_4(&path);
 
-    let nexus = Nexus::new(Store::open(&path).expect("upgraded"), Fake::default());
+    let nexus = Nexus::new(
+        Store::open(&path).expect("upgraded"),
+        Fake::default(),
+        ingress_routing(),
+    );
     let configuration = nexus.store.configuration().expect("readable");
     assert_eq!(configuration.renderer_option, Some(renderer()));
     assert_eq!(configuration.living_option, before().living_option);

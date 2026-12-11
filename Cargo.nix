@@ -357,7 +357,7 @@ rec {
       };
       "communication-emission" = rec {
         crateName = "communication-emission";
-        version = "0.7.0";
+        version = "0.7.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-emission; };
         libName = "communication_emission";
@@ -424,7 +424,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.7.0";
+        version = "0.7.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -531,7 +531,7 @@ rec {
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.7.0";
+        version = "0.7.1";
         edition = "2024";
         crateBin = [
           {
@@ -544,8 +544,17 @@ rec {
         libName = "communication_nexus_daemon";
         dependencies = [
           {
+            name = "communication-emission";
+            packageId = "communication-emission";
+            features = [ "datom" ];
+          }
+          {
             name = "communication-nexus";
             packageId = "communication-nexus";
+          }
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
           }
           {
             name = "meta-signal-communication-nexus";
@@ -566,6 +575,10 @@ rec {
             name = "nix";
             packageId = "nix";
             features = [ "fs" "poll" "user" ];
+          }
+          {
+            name = "protos";
+            packageId = "protos";
           }
           {
             name = "signal";
@@ -595,7 +608,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.7.0";
+        version = "0.7.1";
         edition = "2024";
         crateBin = [
           {

@@ -6,10 +6,10 @@ use communication_nexus::emission::{
     Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, Words,
     Writing,
 };
-use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering as _};
+use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
-use meta_signal_communication_nexus::{Choosing, Listening, Living, Pause, Set};
+use meta_signal_communication_nexus::{Choosing, Listening, Living, Set};
 use nexus::Unobserved;
 use signal_communication_nexus::{
     Answering as _, Communication, EventId, MatrixThread, ReplyTo, Subject, Text, ThreadRoom,
@@ -229,7 +229,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
 }
 
 #[test]
-fn an_unobserved_delivery_leaves_the_listen_unkept() {
+fn an_unobserved_delivery_is_not_replayed_from_the_old_listen() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().extend([
@@ -251,14 +251,9 @@ fn an_unobserved_delivery_leaves_the_listen_unkept() {
         .unwrap()
         .push_back(Err(Unobserved::Unanswered));
     nexus.hear_once();
-    assert_eq!(
-        nexus.hear_once(),
-        Heard::Failed(
-            HearingFailure::Unobserved(Unobserved::Unanswered),
-            Pause(10)
-        )
-    );
-    assert_eq!(batch_kept(&nexus), Some(Batch("b1".into())));
+    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.translator.delivered().len(), 1);
+    assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
 
 #[test]

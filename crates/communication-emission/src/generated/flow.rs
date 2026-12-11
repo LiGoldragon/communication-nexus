@@ -50,7 +50,29 @@ pub struct MatrixMessageEdit_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct MatrixThread_Data {
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub subject: signal_communication_nexus::Subject,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct MatrixEdit_Data {
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub subject: signal_communication_nexus::Subject,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum FlowContext {
     MatrixMessage(MatrixMessage_Data),
     MatrixMessageEdit(MatrixMessageEdit_Data),
+    MatrixThread(MatrixThread_Data),
+    MatrixEdit(MatrixEdit_Data),
 }

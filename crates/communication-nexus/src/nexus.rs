@@ -19,9 +19,10 @@ use crate::carrying::{Carrying as _, Signing as _, Uncarried};
 use crate::configuring::{Bounding as _, Readying as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
-    Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data,
-    Posting_Data, ReadReply_Data, ReplyReading_Data, Session, Show_Data, Showing_Data, SignIn_Data,
-    Signing_Data, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
+    Hearing_Data, IngressRouting, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data,
+    Opening_Data, Post_Data, Posting_Data, ReadReply_Data, ReplyReading_Data, Session, Show_Data,
+    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data,
+    Uploading_Data,
 };
 use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
@@ -31,6 +32,7 @@ use crate::unfolding::Unfolding as _;
 pub struct Nexus<Translator> {
     pub store: Store,
     pub translator: Translator,
+    pub(crate) ingress_routing: IngressRouting,
     pub serial: Mutex<()>,
     pub session: Mutex<Option<Session>>,
     pub changes: Changes,
@@ -47,10 +49,11 @@ pub struct Changes {
 impl<Translator> Nexus<Translator> {
     /// The Nexus over its opened Matrix and its translator, holding no
     /// session yet.
-    pub fn new(store: Store, translator: Translator) -> Self {
+    pub fn new(store: Store, translator: Translator, ingress_routing: IngressRouting) -> Self {
         Self {
             store,
             translator,
+            ingress_routing,
             serial: Mutex::new(()),
             session: Mutex::new(None),
             changes: Changes::default(),
