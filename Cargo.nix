@@ -347,7 +347,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.2.0";
+        version = "0.2.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -430,7 +430,7 @@ rec {
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.2.0";
+        version = "0.2.1";
         edition = "2024";
         crateBin = [
           {
@@ -494,12 +494,17 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.2.0";
+        version = "0.2.1";
         edition = "2024";
         crateBin = [
           {
             name = "communication";
             path = "src/bin/communication.rs";
+            requiredFeatures = [ "text" ];
+          }
+          {
+            name = "communication-mcp";
+            path = "src/bin/communication-mcp.rs";
             requiredFeatures = [ "text" ];
           }
           {

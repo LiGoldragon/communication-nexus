@@ -7,9 +7,11 @@
 
 mod generated {
     pub mod flow;
+    pub mod mcp;
 }
 mod emitting;
 mod matrix;
+mod mcp;
 mod running;
 mod texting;
 mod translating;
@@ -17,9 +19,14 @@ mod translating;
 pub use communication_nexus::CommunicationNexus;
 pub use emitting::{Field, Reading, SecretReading};
 pub use generated::flow::*;
+pub use generated::mcp::{RequestDescription, Tool, ToolDescription, ToolName};
 pub use matrix::{
     Answering, Calling, Client, Escaping, Fielded, Filtering, Hearable, Syncing, Transaction,
     Unquoting,
+};
+pub use mcp::{
+    Exchanging, FileSending, McpServer, Method, ProcessSending, Protocol, Replying, RequestSending,
+    Serving, ToolListing, ToolReading, ToolRefusal,
 };
 pub use running::{Run, Running, Seconds};
 pub use texting::{Compacting, FlowRequest, PostBody};

@@ -1,0 +1,8 @@
+Library
+[]
+[ ToolName.String                 ; the name the one tool is listed and called by
+  ToolDescription.String          ; what the tool is for, as the thread reads it
+  RequestDescription.String       ; what its one argument, the request, is
+  Tool.{ ToolName ToolDescription RequestDescription } ]   ; the texts the MCP server is started with
+[]
+[]

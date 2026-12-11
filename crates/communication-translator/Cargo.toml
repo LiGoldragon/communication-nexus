@@ -1,6 +1,6 @@
 [package]
 name = "communication-translator"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -34,6 +34,11 @@ protos = { workspace = true, optional = true }
 [[bin]]
 name = "communication"
 path = "src/bin/communication.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "communication-mcp"
+path = "src/bin/communication-mcp.rs"
 required-features = ["text"]
 
 [[bin]]

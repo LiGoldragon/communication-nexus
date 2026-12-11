@@ -33,7 +33,7 @@
           '';
           cli = pkgs.runCommand "communication-nexus-cli" { } ''
             mkdir -p "$out/bin" "$out/libexec"
-            for executable in communication communication-meta; do
+            for executable in communication communication-mcp communication-meta; do
               cp ${built}/bin/$executable "$out/bin/$executable"
             done
             cp ${built}/bin/communication-pair "$out/libexec/communication-pair-launcher"
@@ -82,9 +82,9 @@
                 communication-nexus/src/{lib,carrying,configuring,diagnosing,failing,hearing,naming,nexus,store}.rs \
                 communication-nexus/tests/{carrying,hearing}.rs \
                 communication-nexus/tests/fake/mod.rs \
-                communication-translator/src/{lib,emitting,matrix,running,texting,translating}.rs \
-                communication-translator/src/bin/{communication,communication-meta,communication-translator,communication-pair}.rs \
-                communication-translator/tests/{matrix,texting}.rs \
+                communication-translator/src/{lib,emitting,matrix,mcp,running,texting,translating}.rs \
+                communication-translator/src/bin/{communication,communication-mcp,communication-meta,communication-translator,communication-pair}.rs \
+                communication-translator/tests/{matrix,mcp,texting}.rs \
                 communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
               touch "$out"
             '';
@@ -96,8 +96,11 @@
               for file in emission matrix library; do
                 diff -u ${./crates/communication-nexus/src/generated}/$file.rs generated/$file.rs
               done
-              ethos-zero "Generate.{ [ ${./crates/communication-translator/ethos}/flow.ethos ] $PWD/generated }"
+              translator=${./crates/communication-translator/ethos}
+              ethos-zero "Generate.{ [ $translator/flow.ethos ] $PWD/generated }"
               diff -u ${./crates/communication-translator/src/generated}/flow.rs generated/flow.rs
+              ethos-zero "Generate.{ [ $translator/mcp.ethos ] $PWD/generated }"
+              diff -u ${./crates/communication-translator/src/generated}/mcp.rs generated/mcp.rs
               touch "$out"
             '';
           };

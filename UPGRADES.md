@@ -1,5 +1,15 @@
 # Upgrades
 
+## 0.2.1 — the MCP (a revision)
+
+`communication-mcp`, an MCP server beside the CLI `communication`, built from
+the same crate, for threads without a shell. It takes one datom, its Tool
+`{ «tool name» «tool description» «request description» }`, and serves one
+tool whose one argument `request` is one Communication Nexus Input datom; the
+answer datom comes back as the tool's text. The Matrix format is unchanged.
+Threads get it once Flow hands its configured MCP servers to them (a Flow
+change after Flow 0.98.0).
+
 ## 0.2.0 — The faculty alone (a subversion)
 
 The three-field address form `Address.{ Aspect Topic Model }` is removed

@@ -27,13 +27,40 @@ reaches that thread as
 Living.{ «The reset rule» «his words, whole» }
 ```
 
+## A thread without a shell: the MCP
+
+`communication-mcp` is the same client as `communication`, offered to a
+thread that has no shell as an MCP server: newline-delimited JSON-RPC 2.0 on
+its standard input and output, protocol version `2025-06-18`, one tool. It
+is built from the same source and version as the CLI, and sends as the CLI
+does: the place its configuration names, the public text lane.
+
+Its texts are data. It takes one datom argument, its `Tool`, the name of the
+tool, what the tool is for, and what its argument is:
+
+```sh
+communication-mcp '{ «communicate» «Hands the living a thing to read; his reply comes back to the thread as his words.» «One Communication Nexus Input datom, as a string.» }'
+```
+
+The tool takes one argument, `request`: one Input datom, as a string, for
+example
+`Communicate.{ { Code Communication } «The reset rule» «Is it ready to ship?» }`. It
+returns the datom the Nexus answers, as text; a datom that cannot be
+encoded, or a Nexus that cannot be reached, comes back as text with
+`isError: true`, and the server goes on. A missing or unreadable argument
+stops it at start, on standard error, with a non-zero exit.
+
+The threads get it once Flow hands it to them (a Flow change to come after
+Flow 0.98.0); until then it can be registered by hand where a harness
+allows it.
+
 ## The parts
 
 | crate | what it holds |
 |---|---|
 | `communication-nexus` | the Nexus: its Emission, its Matrix and its Library in Ethos, the store, the carrying and the hearing |
 | `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
-| `communication-translator` | the translator `communication-translator`, the CLIs `communication` and `communication-meta`, the pair launcher |
+| `communication-translator` | the translator `communication-translator`, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher |
 
 The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
 translator makes, and everything the call needs is in it:
