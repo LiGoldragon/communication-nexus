@@ -1,7 +1,7 @@
 Matrix
 [ :signal_communication_nexus:[ Faculty Subject EventId ]
   :meta_signal_communication_nexus:[ Configuration ]
-  emission:[ RoomId Batch ] ]
+  :communication_emission:[ RoomId Batch ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration } ]

@@ -1,37 +1,38 @@
 //! Each emission of the Communication Nexus, carried into the world by its
-//! translator process: the account read with the secret reader and signed
-//! in, with its password or with an access token of it, the private chat
-//! opened, a chart drawn by the renderer and put on the homeserver, a thing
+//! translator: the account read with the secret reader and signed in, with
+//! its password or with an access token of it, the private chat opened, a
+//! chart drawn by the renderer and put on the homeserver, a thing
 //! communicated posted as a thread root, a picture posted, a file read, a
 //! picture it names put on the homeserver and its parts posted in its
 //! thread, the room listened to, and his words delivered through the Flow
-//! program. The
-//! password and the access token are never written: not in a failure, not
-//! in a log.
+//! program. Each program is one `ProcessCall` within the emission's bounds;
+//! each Matrix call is one run of the Matrix client. The password and the
+//! access token are never written: not in an argument, not in a failure,
+//! not in a log.
 
-use std::process::Command;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use meta_signal_communication_nexus::{Credential, Device, Entry};
+use serde_json::{Value, json};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
+use translator_contract::{Bounds, Emittable, StandardInput};
 
-use communication_nexus::emission::{
-    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable,
+use crate::calling::{
+    Called as _, Calling as _, LastWord as _, MatrixCalling as _, Request, Verb, Waiting as _,
+};
+use crate::matrix::{
+    Fielded as _, Filtering as _, InSession, Message, Resolving as _, RoomMessage, Surveyable as _,
+    Syncing as _,
+};
+use crate::picturing::Png;
+use crate::texting::{FlowRequest as _, MessageContent as _};
+use crate::{
+    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
     Extend_Data, Extending_Data, Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver,
-    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
+    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data,
     Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
     Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
-use meta_signal_communication_nexus::{Credential, Device, Entry};
-use serde_json::Value;
-use serde_json::json;
-use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
-
-use crate::matrix::{
-    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Message, Resolving as _,
-    Surveyable as _, Syncing as _, Transaction,
-};
-use crate::picturing::Png;
-use crate::rendering::LastWord as _;
-use crate::running::{Run, Running as _, Seconds as _, StandardInput};
-use crate::texting::{FlowRequest as _, MessageContent as _};
-use crate::translating::CommunicationTranslator;
 
 /// One field of the credential entry: the password or the access token on
 /// its first line, the Matrix user id in `login`, the homeserver's URL in
@@ -55,11 +56,11 @@ impl Field {
     }
 }
 
-/// The secret reader run on the credential entry.
+/// The secret reader run on the credential entry, within the call's bounds.
 pub struct SecretReading<'reading> {
     pub reader: &'reading str,
     pub entry: &'reading str,
-    pub within: std::time::Duration,
+    pub bounds: &'reading Bounds,
 }
 
 pub trait Reading {
@@ -71,10 +72,13 @@ pub trait Reading {
 
 impl Reading for SecretReading<'_> {
     fn read(&self, field: Field) -> Result<String, Failure> {
-        let mut command = Command::new(self.reader);
-        match field {
-            Field::Password | Field::AccessToken => command.args(["show", "-o", self.entry]),
-            Field::Login | Field::Homeserver => command.args(["show", self.entry, field.name()]),
+        let arguments = match field {
+            Field::Password | Field::AccessToken => {
+                vec!["show".into(), "-o".into(), self.entry.into()]
+            }
+            Field::Login | Field::Homeserver => {
+                vec!["show".into(), self.entry.into(), field.name().into()]
+            }
         };
         let unread = |what: String| {
             Failure::Unread(Diagnostic(format!(
@@ -82,15 +86,15 @@ impl Reading for SecretReading<'_> {
                 field.name()
             )))
         };
-        let output = match command.run_within(StandardInput::Nothing, self.within) {
-            Run::Finished(output) => output,
-            Run::Overdue => return Err(unread("did not finish in time".into())),
-            Run::Unstarted(error) => return Err(unread(format!("could not be started ({error})"))),
-        };
-        if !output.status.success() {
-            return Err(unread(format!("ended with {}", output.status)));
+        let returned = self
+            .reader
+            .call(arguments, StandardInput::Null, self.bounds)
+            .called()
+            .map_err(|diagnostic| unread(diagnostic.0))?;
+        if !returned.status.success() {
+            return Err(unread(format!("ended with {}", returned.status)));
         }
-        let text = String::from_utf8(output.stdout)
+        let text = String::from_utf8(returned.stdout)
             .map_err(|_| unread("answered what is not UTF-8".into()))?;
         let value = match field {
             Field::Password | Field::AccessToken => {
@@ -107,7 +111,7 @@ impl Reading for SecretReading<'_> {
 
 /// The account signed in by the secret its entry keeps.
 trait SigningIn {
-    /// The entry read within the call timeout.
+    /// The entry read within the call's bounds.
     fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading>;
 
     /// The Matrix login with the password, which gives the Nexus's own
@@ -124,7 +128,7 @@ impl SigningIn for SignIn_Data {
         SecretReading {
             reader: &self.secret_reader.0,
             entry: &entry.0,
-            within: self.call_timeout.0.seconds(),
+            bounds: &self.bounds,
         }
     }
 
@@ -132,33 +136,44 @@ impl SigningIn for SignIn_Data {
         let password = reading.read(Field::Password)?;
         let login = reading.read(Field::Login)?;
         let homeserver = reading.read(Field::Homeserver)?;
-        let answer = Client::new(&homeserver, None, reading.within).post(
-            "/_matrix/client/v3/login",
-            &json!({
-                "type": "m.login.password",
-                "identifier": { "type": "m.id.user", "user": login },
+        let homeserver = homeserver.trim_end_matches('/').to_owned();
+        let answer = self.matrix_client.matrix(
+            Verb::Login,
+            Request(json!({
+                "homeserver": homeserver,
+                "user": login,
                 "password": password,
                 "device_id": self.device.0,
                 "initial_device_display_name": self.device.0,
-            }),
+            })),
+            &self.bounds,
         );
         drop(password);
         let answer = answer?;
         Ok(Session {
-            homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
+            homeserver: Homeserver(homeserver),
             user_id: UserId(answer.field("user_id").unwrap_or(login)),
             access_token: AccessToken(answer.field("access_token")?),
-            device: self.device.clone(),
+            device: answer
+                .field("device_id")
+                .map(Device)
+                .unwrap_or_else(|_| self.device.clone()),
         })
     }
 
     fn with_access_token(&self, reading: &SecretReading) -> Result<Session, Failure> {
         let token = reading.read(Field::AccessToken)?;
         let homeserver = reading.read(Field::Homeserver)?;
-        let answer = Client::new(&homeserver, Some(&token), reading.within)
-            .get("/_matrix/client/v3/account/whoami", &[])?;
+        let homeserver = homeserver.trim_end_matches('/').to_owned();
+        let answer = self.matrix_client.matrix(
+            Verb::Whoami,
+            Request(json!({
+                "session": { "homeserver": homeserver, "access_token": token },
+            })),
+            &self.bounds,
+        )?;
         Ok(Session {
-            homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
+            homeserver: Homeserver(homeserver),
             user_id: UserId(answer.field("user_id")?),
             // The token's own device; a token the homeserver names no
             // device for keeps the configured name.
@@ -171,8 +186,10 @@ impl SigningIn for SignIn_Data {
     }
 }
 
-impl Emittable<CommunicationTranslator> for SignIn_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Signing_Data {
+impl Emittable for SignIn_Data {
+    type Outcome = Signing_Data;
+
+    fn emit(&self) -> Signing_Data {
         let signed_in = match &self.credential {
             Credential::Password(entry) => self.with_password(&self.reading(entry)),
             Credential::AccessToken(entry) => self.with_access_token(&self.reading(entry)),
@@ -184,28 +201,50 @@ impl Emittable<CommunicationTranslator> for SignIn_Data {
     }
 }
 
-/// A client of the session's homeserver, with its token.
+/// An emission's calls in its session, each within its bounds.
 trait Sessioned {
-    fn client(&self, within: std::time::Duration) -> Client;
+    fn in_session(&self) -> InSession<'_>;
 }
 
-impl Sessioned for Session {
-    fn client(&self, within: std::time::Duration) -> Client {
-        Client::new(&self.homeserver.0, Some(&self.access_token.0), within)
-    }
+macro_rules! sessioned {
+    ($($emission:ty),*) => {$(
+        impl Sessioned for $emission {
+            fn in_session(&self) -> InSession<'_> {
+                InSession {
+                    client: &self.matrix_client,
+                    session: &self.session,
+                    bounds: self.bounds.clone(),
+                }
+            }
+        }
+    )*};
 }
 
-impl Emittable<CommunicationTranslator> for OpenRoom_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Opening_Data {
+sessioned!(
+    OpenRoom_Data,
+    Survey_Data,
+    Draw_Data,
+    Post_Data,
+    Show_Data,
+    Listen_Data,
+    Upload_Data,
+    Extend_Data
+);
+
+impl Emittable for OpenRoom_Data {
+    type Outcome = Opening_Data;
+
+    fn emit(&self) -> Opening_Data {
         let opened = self
-            .session
-            .client(self.call_timeout.0.seconds())
-            .post(
-                "/_matrix/client/v3/createRoom",
-                &json!({
-                    "preset": "trusted_private_chat",
-                    "is_direct": true,
-                    "invite": [self.living.0],
+            .in_session()
+            .call(
+                Verb::CreateRoom,
+                json!({
+                    "request": {
+                        "preset": "trusted_private_chat",
+                        "is_direct": true,
+                        "invite": [self.living.0],
+                    }
                 }),
             )
             .and_then(|answer| answer.field("room_id"));
@@ -217,18 +256,13 @@ impl Emittable<CommunicationTranslator> for OpenRoom_Data {
 }
 
 /// Who can read the room, from its whole state: the Nexus judges it.
-impl Emittable<CommunicationTranslator> for Survey_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Surveying_Data {
+impl Emittable for Survey_Data {
+    type Outcome = Surveying_Data;
+
+    fn emit(&self) -> Surveying_Data {
         let surveyed = self
-            .session
-            .client(self.call_timeout.0.seconds())
-            .get(
-                &format!(
-                    "/_matrix/client/v3/rooms/{}/state",
-                    self.room_id.0.escaped()
-                ),
-                &[],
-            )
+            .in_session()
+            .call(Verb::State, json!({ "room_id": self.room_id.0 }))
             .and_then(|state| state.audience(&self.session.user_id));
         match surveyed {
             Ok(audience) => Surveying_Data::Surveyed(audience),
@@ -237,45 +271,39 @@ impl Emittable<CommunicationTranslator> for Survey_Data {
     }
 }
 
-/// What the session does with the homeserver for every post and picture:
-/// a room message sent, and a PNG put on the homeserver.
+/// What a session does with the homeserver for every post and picture: a
+/// room message sent, and a PNG put on the homeserver.
 trait Sending {
     /// The event a room message was sent as.
-    fn sent(
-        &self,
-        room_id: &RoomId,
-        content: &Value,
-        within: std::time::Duration,
-    ) -> Result<EventId, Failure>;
+    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, Failure>;
 
     /// The picture a PNG is on the homeserver.
-    fn uploaded(&self, png: Png, within: std::time::Duration) -> Result<Picture, Failure>;
+    fn uploaded(&self, png: Png) -> Result<Picture, Failure>;
 }
 
-impl Sending for Session {
-    fn sent(
-        &self,
-        room_id: &RoomId,
-        content: &Value,
-        within: std::time::Duration,
-    ) -> Result<EventId, Failure> {
-        self.client(within)
-            .put(
-                &format!(
-                    "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
-                    room_id.0.escaped(),
-                    Transaction::fresh().escaped()
-                ),
-                content,
-            )
-            .and_then(|answer| answer.field("event_id"))
-            .map(EventId)
+impl Sending for InSession<'_> {
+    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, Failure> {
+        self.call(
+            Verb::Send,
+            json!({
+                "room_id": room_id.0,
+                "event_type": RoomMessage::TYPE,
+                "content": content,
+            }),
+        )
+        .and_then(|answer| answer.field("event_id"))
+        .map(EventId)
     }
 
-    fn uploaded(&self, png: Png, within: std::time::Duration) -> Result<Picture, Failure> {
+    fn uploaded(&self, png: Png) -> Result<Picture, Failure> {
         let content_uri = self
-            .client(within)
-            .upload("/_matrix/media/v3/upload", Png::MIME_TYPE, png.bytes())?
+            .call(
+                Verb::Upload,
+                json!({
+                    "media_type": Png::MIME_TYPE,
+                    "bytes": STANDARD.encode(png.bytes()),
+                }),
+            )?
             .field("content_uri")?;
         Ok(Picture {
             content_uri: ContentUri(content_uri),
@@ -286,13 +314,11 @@ impl Sending for Session {
     }
 }
 
-impl Emittable<CommunicationTranslator> for Post_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Posting_Data {
-        match self.session.sent(
-            &self.room_id,
-            &self.content(),
-            self.call_timeout.0.seconds(),
-        ) {
+impl Emittable for Post_Data {
+    type Outcome = Posting_Data;
+
+    fn emit(&self) -> Posting_Data {
+        match self.in_session().sent(&self.room_id, self.content()) {
             Ok(event_id) => Posting_Data::Posted(event_id),
             Err(failure) => Posting_Data::Unposted(failure),
         }
@@ -300,13 +326,11 @@ impl Emittable<CommunicationTranslator> for Post_Data {
 }
 
 /// A part of a file posted inside its thread, after the one before it.
-impl Emittable<CommunicationTranslator> for Extend_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Extending_Data {
-        match self.session.sent(
-            &self.room_id,
-            &self.content(),
-            self.call_timeout.0.seconds(),
-        ) {
+impl Emittable for Extend_Data {
+    type Outcome = Extending_Data;
+
+    fn emit(&self) -> Extending_Data {
+        match self.in_session().sent(&self.room_id, self.content()) {
             Ok(event_id) => Extending_Data::Extended(event_id),
             Err(failure) => Extending_Data::Unextended(failure),
         }
@@ -314,8 +338,10 @@ impl Emittable<CommunicationTranslator> for Extend_Data {
 }
 
 /// A file's text, read as the translator's own user, which is the Nexus's.
-impl Emittable<CommunicationTranslator> for Load_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Loading_Data {
+impl Emittable for Load_Data {
+    type Outcome = Loading_Data;
+
+    fn emit(&self) -> Loading_Data {
         match std::fs::read_to_string(&self.file_path.0) {
             Ok(text) => Loading_Data::Loaded(Text(text)),
             Err(error) => Loading_Data::Unloaded(Diagnostic(format!(
@@ -327,8 +353,10 @@ impl Emittable<CommunicationTranslator> for Load_Data {
 }
 
 /// A picture a file names, read and put on the homeserver: a PNG alone.
-impl Emittable<CommunicationTranslator> for Upload_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Uploading_Data {
+impl Emittable for Upload_Data {
+    type Outcome = Uploading_Data;
+
+    fn emit(&self) -> Uploading_Data {
         let unloaded = |what: String| {
             Uploading_Data::Unloaded(Diagnostic(format!("{} {what}", self.file_path.0)))
         };
@@ -340,7 +368,7 @@ impl Emittable<CommunicationTranslator> for Upload_Data {
             Ok(png) => png,
             Err(refusal) => return unloaded(format!("is not a PNG: {refusal}")),
         };
-        match self.session.uploaded(png, self.call_timeout.0.seconds()) {
+        match self.in_session().uploaded(png) {
             Ok(picture) => Uploading_Data::Uploaded(picture),
             Err(failure) => Uploading_Data::Unuploaded(failure),
         }
@@ -355,50 +383,39 @@ trait Rendering {
 
 impl Rendering for Draw_Data {
     fn drawn(&self) -> Result<Png, Failure> {
-        let within = self.call_timeout.0.seconds();
         let unrendered = |what: String| Failure::Unrendered(Diagnostic(what));
-        let output = match Command::new(&self.renderer.program.0)
-            .args(
+        let returned = self
+            .renderer
+            .program
+            .0
+            .call(
                 self.renderer
                     .argument_vector
                     .iter()
-                    .map(|argument| &argument.0),
+                    .map(|argument| argument.0.clone())
+                    .collect(),
+                StandardInput::Text(self.chart.0.clone()),
+                &self.bounds,
             )
-            .run_within(
-                StandardInput::Bytes(self.chart.0.clone().into_bytes()),
-                within,
-            ) {
-            Run::Finished(output) => output,
-            Run::Overdue => {
-                return Err(unrendered(format!(
-                    "the renderer did not finish within {} seconds",
-                    within.as_secs()
-                )));
-            }
-            Run::Unstarted(error) => {
-                return Err(unrendered(format!(
-                    "the renderer could not be started: {error}"
-                )));
-            }
-        };
-        if !output.status.success() {
+            .called()
+            .map_err(|diagnostic| unrendered(format!("the renderer {}", diagnostic.0)))?;
+        if !returned.status.success() {
             return Err(unrendered(format!(
                 "the renderer ended with {}: {}",
-                output.status,
-                output.stderr.last_word()
+                returned.status,
+                returned.stderr.last_word()
             )));
         }
-        Png::try_from(output.stdout)
+        Png::try_from(returned.stdout)
             .map_err(|refusal| unrendered(format!("the renderer's output is not a PNG: {refusal}")))
     }
 }
 
-impl Emittable<CommunicationTranslator> for Draw_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Drawing_Data {
-        match self
-            .drawn()
-            .and_then(|png| self.session.uploaded(png, self.call_timeout.0.seconds()))
-        {
+impl Emittable for Draw_Data {
+    type Outcome = Drawing_Data;
+
+    fn emit(&self) -> Drawing_Data {
+        match self.drawn().and_then(|png| self.in_session().uploaded(png)) {
             Ok(picture) => Drawing_Data::Drawn(picture),
             Err(failure) => Drawing_Data::Undrawn(failure),
         }
@@ -407,13 +424,11 @@ impl Emittable<CommunicationTranslator> for Draw_Data {
 
 /// A picture posted as an image with its caption: Matrix reads the body as
 /// a caption when the file name differs from it.
-impl Emittable<CommunicationTranslator> for Show_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Showing_Data {
-        match self.session.sent(
-            &self.room_id,
-            &self.content(),
-            self.call_timeout.0.seconds(),
-        ) {
+impl Emittable for Show_Data {
+    type Outcome = Showing_Data;
+
+    fn emit(&self) -> Showing_Data {
+        match self.in_session().sent(&self.room_id, self.content()) {
             Ok(event_id) => Showing_Data::Shown(event_id),
             Err(failure) => Showing_Data::Unshown(failure),
         }
@@ -421,22 +436,30 @@ impl Emittable<CommunicationTranslator> for Show_Data {
 }
 
 /// A listen waits on the homeserver for `Listening` seconds, and the call
-/// may take `CallTimeout` beyond them.
-impl Emittable<CommunicationTranslator> for Listen_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Hearing_Data {
-        let listening = self.listening.0.seconds();
-        let mut query = vec![
-            ("timeout", listening.as_millis().to_string()),
-            ("filter", self.room_id.filter().to_string()),
-        ];
+/// may take its bounds beyond them. Each edit it hears is resolved by a
+/// call of its own, within the bounds alone.
+impl Emittable for Listen_Data {
+    type Outcome = Hearing_Data;
+
+    fn emit(&self) -> Hearing_Data {
+        let listening = self
+            .listening
+            .0
+            .saturating_mul(Listen_Data::MILLISECONDS_IN_A_SECOND);
+        let mut request = json!({
+            "filter": self.room_id.filter(),
+            "timeout_ms": listening,
+        });
         if let Some(batch) = &self.batch_option {
-            query.push(("since", batch.0.clone()));
+            request["since"] = Value::String(batch.0.clone());
         }
-        let client = self
-            .session
-            .client(listening + self.call_timeout.0.seconds());
-        let heard = client
-            .get("/_matrix/client/v3/sync", &query)
+        let matrix = self.in_session();
+        let listened = InSession {
+            bounds: self.bounds.beyond(listening),
+            ..self.in_session()
+        };
+        let heard = listened
+            .call(Verb::Sync, request)
             .and_then(|answer| answer.heard(&self.room_id));
         match heard {
             Ok((messages, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
@@ -444,7 +467,7 @@ impl Emittable<CommunicationTranslator> for Listen_Data {
                     .into_iter()
                     .filter_map(|message| match message {
                         Message::Written(words) => Some(words),
-                        Message::Edit(edit) => edit.resolved(&client, &self.room_id),
+                        Message::Edit(edit) => edit.resolved(&matrix, &self.room_id),
                     })
                     .collect(),
                 batch,
@@ -454,44 +477,69 @@ impl Emittable<CommunicationTranslator> for Listen_Data {
     }
 }
 
+impl Listen_Data {
+    /// A listen is set in seconds; the homeserver waits in milliseconds.
+    const MILLISECONDS_IN_A_SECOND: i64 = 1000;
+}
+
 /// His words reach the thread through the Flow program, run with the one
 /// request; Flow's admission, `SendAccepted` or `Sent`, is the delivery.
-impl Emittable<CommunicationTranslator> for Deliver_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Delivering_Data {
-        let within = self.call_timeout.0.seconds();
-        let output = match Command::new(&self.flow_program.0)
-            .arg(self.flow_request())
-            .run_within(StandardInput::Nothing, within)
+impl Emittable for Deliver_Data {
+    type Outcome = Delivering_Data;
+
+    fn emit(&self) -> Delivering_Data {
+        let returned = match self
+            .flow_program
+            .0
+            .call(vec![self.flow_request()], StandardInput::Null, &self.bounds)
+            .called()
         {
-            Run::Finished(output) => output,
-            Run::Overdue => {
+            Ok(returned) => returned,
+            Err(diagnostic) => {
                 return Delivering_Data::Undelivered(Diagnostic(format!(
-                    "the Flow program did not finish within {} seconds",
-                    within.as_secs()
-                )));
-            }
-            Run::Unstarted(error) => {
-                return Delivering_Data::Undelivered(Diagnostic(format!(
-                    "the Flow program could not be started: {error}"
+                    "the Flow program {}",
+                    diagnostic.0
                 )));
             }
         };
-        let answer = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if output.status.success()
+        let answer = String::from_utf8_lossy(&returned.stdout).trim().to_owned();
+        if returned.status.success()
             && (answer.starts_with("SendAccepted") || answer.starts_with("Sent"))
         {
             return Delivering_Data::Delivered;
         }
-        let complaint = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let complaint = String::from_utf8_lossy(&returned.stderr).trim().to_owned();
         let told = [answer, complaint]
             .into_iter()
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
         Delivering_Data::Undelivered(Diagnostic(if told.is_empty() {
-            format!("the Flow program ended with {}", output.status)
+            format!("the Flow program ended with {}", returned.status)
         } else {
             told
         }))
+    }
+}
+
+/// Each emission is one typed value; this is the one place that turns it
+/// into its call, and the call's outcome into the value sent back.
+impl Emittable for Emission {
+    type Outcome = Outcome;
+
+    fn emit(&self) -> Outcome {
+        match self {
+            Emission::SignIn(signing) => Outcome::Signing(signing.emit()),
+            Emission::OpenRoom(opening) => Outcome::Opening(opening.emit()),
+            Emission::Survey(surveying) => Outcome::Surveying(surveying.emit()),
+            Emission::Draw(drawing) => Outcome::Drawing(drawing.emit()),
+            Emission::Post(posting) => Outcome::Posting(posting.emit()),
+            Emission::Show(showing) => Outcome::Showing(showing.emit()),
+            Emission::Listen(listening) => Outcome::Hearing(listening.emit()),
+            Emission::Deliver(delivering) => Outcome::Delivering(delivering.emit()),
+            Emission::Load(loading) => Outcome::Loading(loading.emit()),
+            Emission::Upload(uploading) => Outcome::Uploading(uploading.emit()),
+            Emission::Extend(extending) => Outcome::Extending(extending.emit()),
+        }
     }
 }

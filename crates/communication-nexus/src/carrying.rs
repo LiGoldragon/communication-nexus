@@ -13,6 +13,7 @@ use signal_communication_nexus::{
 };
 
 use crate::carried::Carried;
+use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
     Caption, Chart, Draw_Data, Drawing_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
@@ -109,7 +110,8 @@ where
             secret_reader: ready.secret_reader.clone(),
             credential: ready.credential.clone(),
             device: ready.device.clone(),
-            call_timeout: ready.call_timeout,
+            matrix_client: ready.matrix_client.clone(),
+            bounds: ready.bounds(),
         }
         .carried(&self.translator)?;
         if let Signing_Data::SignedIn(session) = &signing {
@@ -171,7 +173,8 @@ where
         match (OpenRoom_Data {
             session: session.clone(),
             living: ready.living.clone(),
-            call_timeout: ready.call_timeout,
+            matrix_client: ready.matrix_client.clone(),
+            bounds: ready.bounds(),
         })
         .carried(&self.translator)?
         {
@@ -237,7 +240,8 @@ where
             session: begun.session.clone(),
             renderer: begun.ready.renderer.clone(),
             chart,
-            call_timeout: begun.ready.call_timeout,
+            matrix_client: begun.ready.matrix_client.clone(),
+            bounds: begun.ready.bounds(),
         })
         .carried(&self.translator)?
         {
@@ -274,7 +278,8 @@ where
             subject: communication.subject.clone(),
             text,
             matrix_thread_option: thread.cloned(),
-            call_timeout: begun.ready.call_timeout,
+            matrix_client: begun.ready.matrix_client.clone(),
+            bounds: begun.ready.bounds(),
         })
         .carried(&self.translator)?
         {
@@ -345,7 +350,8 @@ where
                 picture,
                 caption: Caption(communication.subject.0.clone()),
                 matrix_thread_option: thread.cloned(),
-                call_timeout: begun.ready.call_timeout,
+                matrix_client: begun.ready.matrix_client.clone(),
+                bounds: begun.ready.bounds(),
             })
             .carried(&self.translator)
             {

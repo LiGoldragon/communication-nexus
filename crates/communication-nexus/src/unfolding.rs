@@ -15,6 +15,7 @@ use signal_communication_nexus::{
 
 use crate::carried::Carried;
 use crate::carrying::{Begun, Signing as _, Uncarried};
+use crate::configuring::Bounding as _;
 use crate::emission::{
     Caption, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, Load_Data, Loading_Data,
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, Show_Data, Showing_Data,
@@ -67,7 +68,8 @@ where
         match (Upload_Data {
             session: begun.session.clone(),
             file_path: file_path.clone(),
-            call_timeout: begun.ready.call_timeout,
+            matrix_client: begun.ready.matrix_client.clone(),
+            bounds: begun.ready.bounds(),
         })
         .carried(&self.translator)?
         {
@@ -107,7 +109,8 @@ where
                 room_id: begun.room_id.clone(),
                 text,
                 matrix_thread: thread.clone(),
-                call_timeout: begun.ready.call_timeout,
+                matrix_client: begun.ready.matrix_client.clone(),
+                bounds: begun.ready.bounds(),
             })
             .carried(&self.translator)
             .map(|extending| match extending {
@@ -120,7 +123,8 @@ where
                 picture,
                 caption,
                 matrix_thread_option: Some(thread.clone()),
-                call_timeout: begun.ready.call_timeout,
+                matrix_client: begun.ready.matrix_client.clone(),
+                bounds: begun.ready.bounds(),
             })
             .carried(&self.translator)
             .map(|showing| match showing {

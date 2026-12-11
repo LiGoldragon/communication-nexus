@@ -118,12 +118,22 @@ allows it.
 
 | crate | what it holds |
 |---|---|
-| `communication-nexus` | the Nexus: its Emission, its Matrix and its Library in Ethos, the store, the carrying and the hearing |
+| `communication-emission` | the Emission in Ethos, and under the feature `emitting` each emission's `Emittable` (translator-contract): the call it makes and how its answer is read |
+| `communication-nexus` | the Nexus: its Matrix and its Library in Ethos, the store, the carrying and the hearing |
 | `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
-| `communication-translator` | the translator `communication-translator`, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher, and the chart renderer `communication-render` |
+| `communication-translator` | the translator `communication-translator`, served on the shared translator, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher, and the chart renderer `communication-render` |
+| `matrix/` | the Matrix client `communication-matrix`, in Go on mautrix-go |
 
 The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
-translator makes, and everything the call needs is in it:
+translator makes, and everything the call needs is in it, its bounds among
+it: the call timeout and the output limit. Every Matrix call is one run of
+the configured Matrix client: its verb the one argument, a JSON request on
+its standard input, the session's token with it, and a JSON answer on its
+standard output, the homeserver's own or the failure it was (`refused` with
+the status and errcode, `unreached`, `unintelligible`). A run that does not
+start, does not end in time, writes more than the output limit, or ends
+non-zero is `Unreached`, saying which; an answer that is not one answer
+object is `Unintelligible`.
 
 | emission | the call | outcome |
 |---|---|---|
@@ -240,8 +250,15 @@ communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
 communication-meta 'Configure.Unthreaded.None'
 communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
 communication-meta 'Configure.Renderer.{ «/nix/store/…-communication-nexus/bin/communication-render» [ «{ default white 2 16 }» ] }'
+communication-meta 'Configure.MatrixClient.«/nix/store/…-communication-nexus/bin/communication-matrix»'
+communication-meta 'Configure.OutputLimit.8388608'
 communication-meta 'Show'
 ```
+
+The Matrix client is any program that takes the wire `communication-matrix`
+speaks; the package's own is the one written for it. The output limit is the
+most bytes one call of any program the translator runs may write, both its
+pipes together: the Matrix client, the renderer and the Flow program.
 
 The renderer is any program that reads a Mermaid chart on its standard input
 and writes a PNG on its standard output, run with the configured arguments
@@ -270,7 +287,13 @@ layer this Nexus stands on and Flow's contract are built on two different
 revisions of Signal, and one daemon cannot speak both as one contract. The
 edge becomes Signal when they share one.
 
+The Matrix client runs once a call, as Direction ruled (t5t7), where the fit
+it was laid out by (mautrix-fit §3) had the translator start one client and
+hold it, speaking a JSON line each way: nothing lives between two calls.
+
 ## The room is not encrypted
 
 The Nexus speaks Matrix's client API without end-to-end encryption: the room
-it opens is a plain private chat, read by the homeserver.
+it opens is a plain private chat, read by the homeserver. mautrix-go's
+crypto would encrypt inside the Matrix client's `send` and decrypt inside its
+`sync` and `event`, so the translator keeps reading plain events.

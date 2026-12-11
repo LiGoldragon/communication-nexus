@@ -1,6 +1,6 @@
 [package]
 name = "communication-translator"
-version = "0.4.7"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -13,10 +13,11 @@ publish = false
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "communication-nexus/datom", "signal-communication-nexus/datom"]
-text = ["datom", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
+text = ["datom", "communication-emission/emitting", "signal-communication-nexus/translating", "meta-signal-communication-nexus/translating", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
 
 [dependencies]
 communication-nexus = { path = "../communication-nexus" }
+communication-emission.workspace = true
 signal-communication-nexus.workspace = true
 meta-signal-communication-nexus.workspace = true
 shared-translator.workspace = true
@@ -24,11 +25,7 @@ signal.workspace = true
 translator-client.workspace = true
 translator-serving.workspace = true
 rkyv.workspace = true
-pulldown-cmark.workspace = true
 serde_json.workspace = true
-ureq.workspace = true
-rustls.workspace = true
-nix = { workspace = true, features = ["signal"] }
 datom-codec = { workspace = true, optional = true }
 protos = { workspace = true, optional = true }
 

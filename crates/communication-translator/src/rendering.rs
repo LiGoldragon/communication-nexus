@@ -11,6 +11,8 @@ use std::process::{Command, Output, Stdio};
 
 use datom_codec::{Actualizing, Budget, Composing, Potential};
 
+use communication_emission::LastWord as _;
+
 use crate::generated::render::{Engine, Look};
 
 /// Why the program is not started: its arguments are not an `Engine` datom
@@ -339,23 +341,6 @@ impl Finishing for Command {
                 output.stderr.last_word()
             )))
         }
-    }
-}
-
-/// The last thing a program said on its standard error, as one line.
-pub trait LastWord {
-    fn last_word(&self) -> String;
-}
-
-impl LastWord for [u8] {
-    fn last_word(&self) -> String {
-        String::from_utf8_lossy(self)
-            .lines()
-            .map(str::trim)
-            .rev()
-            .find(|line| !line.is_empty())
-            .unwrap_or("nothing on standard error")
-            .to_owned()
     }
 }
 

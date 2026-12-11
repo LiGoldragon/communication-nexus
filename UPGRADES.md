@@ -1,5 +1,43 @@
 # Upgrades
 
+## 0.5.0 — the Matrix side on mautrix-go, the translator on the shared adapter (rs0z; a subversion)
+
+The translator makes no HTTP call of its own. Each Matrix emission runs the
+configured Matrix client once: `communication-matrix`, a Go program on
+mautrix-go built from `matrix/` into the same package at the same version.
+Its one argument is the verb (`login`, `whoami`, `create-room`, `state`,
+`send`, `upload`, `sync`, `event`), its request one JSON object on its
+standard input, its answer one JSON object on its standard output. The
+password and the access token reach it on standard input alone, never in
+its arguments. It holds no state and writes no file.
+
+The emissions and their outcomes are a crate of their own,
+`communication-emission`. Each emission implements the shared adapter's
+`Emittable` (translator-contract), and the translator serves them through
+the shared translator. Every Matrix emission carries the `MatrixClient` and
+its `Bounds`, the call timeout and the output limit, where it carried the
+`CallTimeout`; `Draw` and `Deliver` carry `Bounds` too. The HTTP client and
+its TLS stack are gone from the translator.
+
+On Signal Communication 0.6.2 (c871571), Meta Signal Communication 0.6.1
+(17c6d4e) and the Nexus core 0.15.0 (2cfaf66). The meta contract adds two
+settings: `MatrixClient`, the program each Matrix call is made through, and
+`OutputLimit`, the most bytes one program call may write, both pipes
+together. The Nexus is `Unconfigured` until both are set. An answer over the
+limit is reported as the call that wrote more than that many bytes.
+
+The Matrix format changed: the configuration is kept as v3. A store written
+by 0.4 (v2) or by 0.3 (v1) is upgraded on open, every value kept, the
+Matrix client and the output limit unset. Set them once it runs:
+
+```sh
+communication-meta 'Configure.MatrixClient.«/nix/store/…-communication-nexus/bin/communication-matrix»'
+communication-meta 'Configure.OutputLimit.8388608'
+```
+
+The wire form of the emissions changed, so the Nexus and its translator are
+deployed together.
+
 ## 0.4.7 — a file's front matter is not posted (apyz; a revision)
 
 `CommunicateFile` leaves out the YAML front matter a file opens with, as

@@ -25,4 +25,6 @@ pub struct ReadyConfiguration {
     pub choosing: meta_signal_communication_nexus::Choosing,
     pub unthreaded: meta_signal_communication_nexus::Unthreaded,
     pub renderer: meta_signal_communication_nexus::Renderer,
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
+    pub output_limit: meta_signal_communication_nexus::OutputLimit,
 }

@@ -1,0 +1,30 @@
+[package]
+name = "communication-emission"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LiGoldragon/communication-nexus"
+publish = false
+
+# The emissions of the Communication Nexus: the contract between the Nexus
+# and its translator. The Nexus takes the types alone; the translator takes
+# `emitting`, how each emission is carried into the world.
+[features]
+default = []
+datom = ["dep:datom-codec", "dep:protos", "signal-communication-nexus/datom", "meta-signal-communication-nexus/datom", "translator-contract/datom"]
+emitting = ["datom", "dep:serde_json", "dep:base64", "translator-contract/process"]
+
+[dependencies]
+signal-communication-nexus.workspace = true
+meta-signal-communication-nexus.workspace = true
+translator-contract.workspace = true
+rkyv.workspace = true
+pulldown-cmark.workspace = true
+serde_json = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+datom-codec = { workspace = true, optional = true }
+protos = { workspace = true, optional = true }
+
+[lints]
+workspace = true

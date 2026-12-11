@@ -20,7 +20,7 @@ use communication_nexus::emission::{
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
-    Living, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
+    Living, MatrixClient, OutputLimit, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
 };
 use nexus::Unobserved;
 use signal_communication_nexus::UserId;
@@ -281,6 +281,16 @@ pub fn renderer() -> Renderer {
     }
 }
 
+pub fn matrix_client() -> MatrixClient {
+    MatrixClient(Program(
+        "/run/current-system/sw/bin/communication-matrix".into(),
+    ))
+}
+
+pub fn output_limit() -> OutputLimit {
+    OutputLimit(16_777_216)
+}
+
 /// Every value set but `Unthreaded`, which is ready.
 pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     for set in [
@@ -294,6 +304,8 @@ pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
         Set::Pause(Pause(10)),
         Set::Choosing(choosing),
         Set::Renderer(renderer()),
+        Set::MatrixClient(matrix_client()),
+        Set::OutputLimit(output_limit()),
     ] {
         nexus.configure(&set).expect("a value kept");
     }

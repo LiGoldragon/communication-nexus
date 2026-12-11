@@ -6,11 +6,11 @@
 //! The Nexus holds no word of Matrix's or Flow's: each emission is one call
 //! the translator makes.
 
-// A dependent names the emission's types as `emission::`.
-pub extern crate self as emission;
+// A dependent names the emission's types as `emission::`, and the Nexus's
+// own code as `crate::emission::`.
+pub use communication_emission as emission;
 
 mod generated {
-    pub mod emission;
     pub mod library;
     pub mod matrix;
 }
@@ -29,10 +29,10 @@ mod unfolding;
 
 pub use carried::Carried;
 pub use carrying::{Begun, Carrying, Letting, Signing, TokenRefusing, Uncarried};
-pub use configuring::{Applying, Readying, Rebinding};
+pub use communication_emission::*;
+pub use configuring::{Applying, Bounding, Readying, Rebinding};
 pub use diagnosing::Diagnosing;
-pub use figuring::{Destination, Figure, Figures, Figuring, Markdown, Placed};
-pub use generated::emission::*;
+pub use figuring::{Destination, Figure, Figures, Figuring, Placed};
 pub use generated::library::*;
 pub use generated::matrix::*;
 pub use hearing::{Heard, Hearing, HearingFailure, Placing};
@@ -40,8 +40,8 @@ pub use naming::CommunicationNexus;
 pub use nexus::{Changes, Locking, Nexus, Waking};
 pub use parting::{FrontMatter, Part, Parting};
 pub use store::{
-    ConfigurationBeforeRenderer, Familial, Opening, Remembering, Store,
-    StoredConfigurationBeforeRenderer,
+    ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, Familial, Opening, Remembering,
+    Store, StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
 };
 pub use surveying::{Overhearing, Surveying};
 pub use unfolding::Unfolding;

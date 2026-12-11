@@ -12,6 +12,7 @@ use meta_signal_communication_nexus::Living;
 
 use crate::carried::Carried;
 use crate::carrying::{Signing as _, Uncarried};
+use crate::configuring::Bounding as _;
 use crate::emission::{
     Access, Audience, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
@@ -65,7 +66,8 @@ where
         match (Survey_Data {
             session: session.clone(),
             room_id: room_id.clone(),
-            call_timeout: ready.call_timeout,
+            matrix_client: ready.matrix_client.clone(),
+            bounds: ready.bounds(),
         })
         .carried(&self.translator)?
         {

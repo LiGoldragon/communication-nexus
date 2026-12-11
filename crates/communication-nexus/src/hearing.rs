@@ -22,6 +22,7 @@ use signal_communication_nexus::{
 
 use crate::carried::Carried;
 use crate::carrying::Signing as _;
+use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
     Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, Place, SignIn_Data, Signing_Data,
@@ -152,7 +153,8 @@ where
             room_id: chat.room_id.clone(),
             batch_option: chat.batch_option.clone(),
             listening: ready.listening,
-            call_timeout: ready.call_timeout,
+            matrix_client: ready.matrix_client.clone(),
+            bounds: ready.bounds(),
         })
         .carried(&self.translator)
         {
@@ -220,7 +222,7 @@ where
                         reply_to: ReplyTo(words.event_id.0.clone()),
                     },
                     writing: words.writing.clone(),
-                    call_timeout: ready.call_timeout,
+                    bounds: ready.bounds(),
                 })
                 .carried(&self.translator)
                 {

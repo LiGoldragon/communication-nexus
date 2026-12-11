@@ -12,8 +12,8 @@ use std::path::Path;
 use pulldown_cmark::{Event, MetadataBlockKind, Parser, Tag};
 use signal_communication_nexus::{FilePath, Text};
 
-use crate::emission::{Caption, Chart};
-use crate::figuring::{Figure, Figuring as _, Markdown};
+use crate::emission::{Caption, Chart, Markdown};
+use crate::figuring::{Figure, Figuring as _};
 
 /// One part of a file, in its place.
 #[derive(Clone, Debug, PartialEq, Eq)]

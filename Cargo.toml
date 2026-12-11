@@ -1,17 +1,19 @@
 [workspace]
-members = ["crates/communication-nexus", "crates/communication-translator", "crates/communication-nexus-daemon"]
+members = ["crates/communication-emission", "crates/communication-nexus", "crates/communication-translator", "crates/communication-nexus-daemon"]
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "3cdfac50eba8663a80aa0069e9fecb4fce0af12f", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "0d1eb3d365ccc3261ab569afab5d42089ace4b73", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "c8715719f110b7cfcf7eb1e8793eab34da2dbe42", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "17c6d4e8e80411d2bbb0b5cc5c50e4fd5373054b", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c", default-features = false }
-nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c", default-features = false }
-nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c", default-features = false }
-shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "6b01be2eb78e46729713402af86c01f79ad037b5", default-features = false, features = ["unix"] }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
+nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
+nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
+shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "834a40c484ebb35977ccfcac282afa8b8013a536", default-features = false, features = ["unix"] }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6", default-features = false }
+communication-emission = { path = "crates/communication-emission" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "740e59ca7f30ab6faa675537d896fb9a38f46d1c" }
@@ -20,10 +22,8 @@ serde_json = "1"
 # Markdown read by the Nexus for its charts and written by the translator as
 # the HTML his client shows.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
-# Matrix's client API over HTTPS, blocking: rustls with ring, whose build
-# needs only a C compiler, and the webpki roots.
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# A picture's bytes inside the JSON request the Matrix client reads.
+base64 = "0.22"
 nix = { version = "0.30", features = ["fs", "poll", "user"] }
 # The base builds these with the union of their consumers' features; the
 # edge to those features is carried here, as the base asks.

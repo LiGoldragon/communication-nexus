@@ -1,15 +1,17 @@
 //! A Matrix written as 0.3 kept it, with the configuration before the
-//! renderer, opened by this Nexus: every value kept and the renderer unset,
-//! so the Nexus is not ready until a Renderer is set.
+//! renderer, and one written as 0.4 kept it, before the Matrix client and
+//! the output limit, opened by this Nexus: every value kept and each one it
+//! did not have unset, so the Nexus is not ready until they are set.
 
 mod fake;
 
 use communication_nexus::emission::{Batch, RoomId};
 use communication_nexus::{
-    Chat, ConfigurationBeforeRenderer, Familial as _, Nexus, Opening as _, Readying as _,
-    Remembering as _, Root, Store, StoredConfigurationBeforeRenderer,
+    Chat, ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, Familial as _, Nexus,
+    Opening as _, Readying as _, Remembering as _, Root, Store,
+    StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
 };
-use fake::{Fake, LIVING, Scratch, faculty, renderer};
+use fake::{Fake, LIVING, Scratch, faculty, matrix_client, output_limit, renderer};
 use matrix_engine::{Engine, EngineOpen, SchemaVersion};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
@@ -111,6 +113,8 @@ fn a_configuration_kept_before_the_renderer_is_upgraded_with_every_value_kept() 
     assert_eq!(configuration.choosing_option, before.choosing_option);
     assert_eq!(configuration.unthreaded_option, before.unthreaded_option);
     assert_eq!(configuration.renderer_option, None);
+    assert_eq!(configuration.matrix_client_option, None);
+    assert_eq!(configuration.output_limit_option, None);
     assert!(configuration.ready().is_none());
 
     assert_eq!(store.chat().expect("readable"), Some(chat()));
@@ -128,11 +132,17 @@ fn the_upgraded_nexus_is_ready_once_a_renderer_is_set_and_the_upgrade_is_kept() 
 
     let nexus = Nexus::new(Store::open(&path).expect("upgraded"), Fake::default());
     assert!(nexus.store.configuration().unwrap().ready().is_none());
-    nexus
-        .configure(&Set::Renderer(renderer()))
-        .expect("a value kept");
+    for set in [
+        Set::Renderer(renderer()),
+        Set::MatrixClient(matrix_client()),
+        Set::OutputLimit(output_limit()),
+    ] {
+        nexus.configure(&set).expect("a value kept");
+    }
     let configuration = nexus.store.configuration().expect("readable");
-    let ready = configuration.ready().expect("ready with a renderer");
+    let ready = configuration
+        .ready()
+        .expect("ready with a renderer, a Matrix client and an output limit");
     assert_eq!(ready.renderer, renderer());
     assert_eq!(
         ready.choosing,
@@ -146,4 +156,76 @@ fn the_upgraded_nexus_is_ready_once_a_renderer_is_set_and_the_upgrade_is_kept() 
     let configuration = reopened.configuration().expect("readable");
     assert_eq!(configuration.renderer_option, Some(renderer()));
     assert!(configuration.ready().is_some());
+}
+
+/// The configuration as 0.4 kept it: every value but the Matrix client and
+/// the output limit, the renderer among them.
+fn before_the_matrix_client() -> ConfigurationBeforeMatrixClient {
+    let before = before();
+    ConfigurationBeforeMatrixClient {
+        text_budget_option: before.text_budget_option,
+        credential_option: before.credential_option,
+        secret_reader_option: before.secret_reader_option,
+        living_option: before.living_option,
+        device_option: before.device_option,
+        flow_program_option: before.flow_program_option,
+        listening_option: before.listening_option,
+        call_timeout_option: before.call_timeout_option,
+        pause_option: before.pause_option,
+        choosing_option: before.choosing_option,
+        unthreaded_option: before.unthreaded_option,
+        renderer_option: Some(renderer()),
+    }
+}
+
+/// A Matrix as 0.4 left it: its three families, the configuration under
+/// the before-Matrix-client descriptor, then closed.
+fn written_by_0_4(path: &std::path::Path) {
+    let mut engine = Engine::open(
+        EngineOpen::new(path, SchemaVersion::new(1))
+            .with_family(&Root::descriptor())
+            .with_family(&Chat::descriptor())
+            .with_family(&StoredConfigurationBeforeMatrixClient::descriptor()),
+    )
+    .expect("a Matrix opens");
+    let configurations = engine
+        .register_table(StoredConfigurationBeforeMatrixClient::descriptor())
+        .expect("the configuration registers");
+    let commit = engine.begin_atomic_commit().assert(
+        configurations,
+        StoredConfigurationBeforeMatrixClient {
+            configuration: before_the_matrix_client(),
+        },
+    );
+    engine.commit_atomic(commit).expect("0.4's record commits");
+    drop(engine);
+}
+
+#[test]
+fn a_configuration_kept_by_0_4_keeps_its_renderer_and_is_ready_once_the_matrix_client_is_set() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("communication.matrix");
+    written_by_0_4(&path);
+
+    let nexus = Nexus::new(Store::open(&path).expect("upgraded"), Fake::default());
+    let configuration = nexus.store.configuration().expect("readable");
+    assert_eq!(configuration.renderer_option, Some(renderer()));
+    assert_eq!(configuration.living_option, before().living_option);
+    assert_eq!(configuration.matrix_client_option, None);
+    assert_eq!(configuration.output_limit_option, None);
+    assert!(configuration.ready().is_none());
+    for set in [
+        Set::MatrixClient(matrix_client()),
+        Set::OutputLimit(output_limit()),
+    ] {
+        nexus.configure(&set).expect("a value kept");
+    }
+    let ready = nexus
+        .store
+        .configuration()
+        .expect("readable")
+        .ready()
+        .expect("ready");
+    assert_eq!(ready.matrix_client, matrix_client());
+    assert_eq!(ready.output_limit, output_limit());
 }

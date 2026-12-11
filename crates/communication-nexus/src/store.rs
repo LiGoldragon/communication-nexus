@@ -3,8 +3,9 @@
 //! configuration. The engine has one owner, so every reading and writing
 //! goes through one lock.
 //!
-//! The configuration as 0.3 kept it, before the renderer, is upgraded on
-//! open: every value kept, the renderer unset.
+//! The configuration as 0.3 kept it, before the renderer, and as 0.4 kept
+//! it, before the Matrix client and the output limit, is upgraded on open:
+//! every value kept, each one it did not have unset.
 //!
 //! A value set that changes who the living is forgets the room kept, in the
 //! same commit: the room was his who was the living before.
@@ -19,7 +20,7 @@ use matrix_engine::{
 };
 use meta_signal_communication_nexus::{
     CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
-    Pause, SecretReader, Set, TextBudget, Unthreaded,
+    Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
 };
 use signal_communication_nexus::{Diagnostic, EventId};
 
@@ -55,14 +56,85 @@ impl EngineRecord for StoredConfiguration {
     }
 }
 
-/// The configuration since 0.4, with the renderer.
+/// The configuration since 0.5, with the Matrix client and the output
+/// limit.
 impl MatrixDefinition for StoredConfiguration {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(3)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("communication-configuration-v3")
+    }
+}
+
+/// `Configuration` as Meta Signal Communication 0.4 and 0.5 laid it out,
+/// with the renderer and before the Matrix client.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ConfigurationBeforeMatrixClient {
+    pub text_budget_option: Option<TextBudget>,
+    pub credential_option: Option<Credential>,
+    pub secret_reader_option: Option<SecretReader>,
+    pub living_option: Option<Living>,
+    pub device_option: Option<Device>,
+    pub flow_program_option: Option<FlowProgram>,
+    pub listening_option: Option<Listening>,
+    pub call_timeout_option: Option<CallTimeout>,
+    pub pause_option: Option<Pause>,
+    pub choosing_option: Option<Choosing>,
+    pub unthreaded_option: Option<Unthreaded>,
+    pub renderer_option: Option<Renderer>,
+}
+
+/// The configuration as 0.4 kept it.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct StoredConfigurationBeforeMatrixClient {
+    pub configuration: ConfigurationBeforeMatrixClient,
+}
+
+impl EngineRecord for StoredConfigurationBeforeMatrixClient {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(CONFIGURATION_KEY)
+    }
+}
+
+impl MatrixDefinition for StoredConfigurationBeforeMatrixClient {
     fn matrix_version() -> MatrixVersion {
         MatrixVersion::new(2)
     }
 
     fn schema_hash() -> SchemaHash {
         SchemaHash::for_label("communication-configuration-v2")
+    }
+}
+
+/// Every value kept; the Matrix client and the output limit are set
+/// afterwards.
+impl UpgradeFrom<StoredConfigurationBeforeMatrixClient> for StoredConfiguration {
+    type Refusal = std::convert::Infallible;
+
+    fn upgrade_from(
+        before: StoredConfigurationBeforeMatrixClient,
+    ) -> Decision<Self, Self::Refusal> {
+        let before = before.configuration;
+        Decision::Ready(Self {
+            configuration: Configuration {
+                text_budget_option: before.text_budget_option,
+                credential_option: before.credential_option,
+                secret_reader_option: before.secret_reader_option,
+                living_option: before.living_option,
+                device_option: before.device_option,
+                flow_program_option: before.flow_program_option,
+                listening_option: before.listening_option,
+                call_timeout_option: before.call_timeout_option,
+                pause_option: before.pause_option,
+                choosing_option: before.choosing_option,
+                unthreaded_option: before.unthreaded_option,
+                renderer_option: before.renderer_option,
+                matrix_client_option: None,
+                output_limit_option: None,
+            },
+        })
     }
 }
 
@@ -105,7 +177,8 @@ impl MatrixDefinition for StoredConfigurationBeforeRenderer {
     }
 }
 
-/// Every value kept; the renderer is set afterwards.
+/// Every value kept; the renderer, the Matrix client and the output limit
+/// are set afterwards.
 impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
     type Refusal = std::convert::Infallible;
 
@@ -125,6 +198,8 @@ impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
                 choosing_option: before.choosing_option,
                 unthreaded_option: before.unthreaded_option,
                 renderer_option: None,
+                matrix_client_option: None,
+                output_limit_option: None,
             },
         })
     }
@@ -163,6 +238,19 @@ impl Familial for StoredConfiguration {
             Self::schema_hash(),
         )
         .with_predecessor::<StoredConfigurationBeforeRenderer>()
+        .with_predecessor::<StoredConfigurationBeforeMatrixClient>()
+    }
+}
+
+/// The family `CONFIGURATION` also named before the Matrix client, for a
+/// store written by 0.4 and for the test that writes one.
+impl Familial for StoredConfigurationBeforeMatrixClient {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            CONFIGURATION,
+            FamilyName::new("communication-configuration"),
+            Self::schema_hash(),
+        )
     }
 }
 
@@ -209,29 +297,89 @@ impl Opening for Store {
         let chat = engine
             .register_table(Chat::descriptor())
             .map_err(|error| error.diagnostic())?;
-        let configuration =
-            match engine.upgrade_table::<StoredConfigurationBeforeRenderer, _>(
-                StoredConfiguration::descriptor(),
-            ) {
-                UpgradeOutcome::Upgraded(receipt) => receipt.table(),
-                UpgradeOutcome::AlreadyCurrent(configuration) => configuration,
-                UpgradeOutcome::Refused(refusal) => {
-                    return Err(Diagnostic(format!(
-                        "the configuration kept before the renderer was refused: {refusal:?}"
-                    )));
-                }
-                UpgradeOutcome::Failed(failure) => {
-                    return Err(Diagnostic(format!(
-                        "the configuration kept before the renderer could not be upgraded: {failure:?}"
-                    )));
-                }
-            };
+        let configuration = KeptConfiguration::kept_in(&engine).upgraded(&mut engine)?;
         Ok(Self {
             engine: Mutex::new(engine),
             roots,
             chat,
             configuration,
         })
+    }
+}
+
+/// The configuration a store keeps, as its catalog names it before the
+/// configuration is registered.
+#[derive(Clone, Copy, Debug)]
+enum KeptConfiguration {
+    /// As 0.3 kept it, before the renderer.
+    BeforeRenderer,
+    /// As 0.4 kept it, before the Matrix client and the output limit.
+    BeforeMatrixClient,
+    /// As this version keeps it, or none yet.
+    Current,
+}
+
+impl KeptConfiguration {
+    fn kept_in(engine: &Engine) -> Self {
+        match engine
+            .catalog()
+            .family_identity(&CONFIGURATION)
+            .map(|identity| identity.schema_hash())
+        {
+            Some(hash) if hash == StoredConfigurationBeforeRenderer::schema_hash() => {
+                Self::BeforeRenderer
+            }
+            Some(hash) if hash == StoredConfigurationBeforeMatrixClient::schema_hash() => {
+                Self::BeforeMatrixClient
+            }
+            _ => Self::Current,
+        }
+    }
+
+    /// The configuration's table, its records upgraded from the format
+    /// kept; a store already current, or new, is registered as it is.
+    fn upgraded(
+        self,
+        engine: &mut Engine,
+    ) -> Result<TableReference<StoredConfiguration>, Diagnostic> {
+        match self {
+            Self::BeforeRenderer => engine
+                .upgrade_table::<StoredConfigurationBeforeRenderer, _>(
+                    StoredConfiguration::descriptor(),
+                )
+                .table(self),
+            Self::BeforeMatrixClient | Self::Current => engine
+                .upgrade_table::<StoredConfigurationBeforeMatrixClient, _>(
+                    StoredConfiguration::descriptor(),
+                )
+                .table(self),
+        }
+    }
+}
+
+/// An upgrade's outcome, as the table it leaves or why it left none.
+trait UpgradedTable {
+    fn table(
+        self,
+        kept: KeptConfiguration,
+    ) -> Result<TableReference<StoredConfiguration>, Diagnostic>;
+}
+
+impl<Refusal: std::fmt::Debug> UpgradedTable for UpgradeOutcome<StoredConfiguration, Refusal> {
+    fn table(
+        self,
+        kept: KeptConfiguration,
+    ) -> Result<TableReference<StoredConfiguration>, Diagnostic> {
+        match self {
+            UpgradeOutcome::Upgraded(receipt) => Ok(receipt.table()),
+            UpgradeOutcome::AlreadyCurrent(configuration) => Ok(configuration),
+            UpgradeOutcome::Refused(refusal) => Err(Diagnostic(format!(
+                "the configuration kept {kept:?} was refused: {refusal:?}"
+            ))),
+            UpgradeOutcome::Failed(failure) => Err(Diagnostic(format!(
+                "the configuration kept {kept:?} could not be upgraded: {failure:?}"
+            ))),
+        }
     }
 }
 
@@ -277,6 +425,8 @@ impl Remembering for Store {
                 choosing_option: None,
                 unthreaded_option: None,
                 renderer_option: None,
+                matrix_client_option: None,
+                output_limit_option: None,
             }),
             [stored] => Ok(stored.configuration.clone()),
             records => Err(Diagnostic(format!(

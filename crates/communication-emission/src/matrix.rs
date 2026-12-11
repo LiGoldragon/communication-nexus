@@ -1,144 +1,50 @@
-//! Matrix's client-server API as the translator calls it: blocking HTTPS,
-//! rustls with ring and the webpki roots, JSON both ways. A homeserver's
-//! error is `Refused` with its status and its `errcode`; a homeserver that
-//! cannot be reached is `Unreached`; an answer that cannot be read is
-//! `Unintelligible`. The access token travels in the Authorization header
-//! alone and is never written into a failure.
+//! Matrix as the translator reads it: the session written as the JSON
+//! the Matrix client reads, the filter a listen is made with, a room's
+//! state read as its audience, and a sync read as the words heard. The
+//! client program makes every call; the access token goes to it on its
+//! standard input alone and is never written into a failure.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-use communication_nexus::emission::{Access, Audience, Batch, Place, RoomId, Words, Writing};
+use meta_signal_communication_nexus::MatrixClient;
 use serde_json::{Value, json};
-use signal_communication_nexus::{
-    Diagnostic, ErrorCode, EventId, Failure, HttpStatus, Refused_Data, Text, UserId,
-};
-use ureq::tls::{TlsConfig, TlsProvider};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
+use translator_contract::Bounds;
 
-/// One homeserver, called within one deadline, with or without a session's
-/// token. Its token is never formatted.
-pub struct Client {
-    agent: ureq::Agent,
-    homeserver: String,
-    authorization: Option<String>,
+use crate::calling::{MatrixCalling as _, Request, Verb};
+use crate::{Access, Audience, Batch, Place, RoomId, Session, Words, Writing};
+
+/// The session as the Matrix client reads it: the homeserver, the access
+/// token, the account and its device.
+pub trait SessionWriting {
+    fn json(&self) -> Value;
 }
 
-impl Client {
-    /// A client of the homeserver at `homeserver`, its client API's base
-    /// URL, each call bounded by `within` whole.
-    pub fn new(homeserver: &str, token: Option<&str>, within: Duration) -> Self {
-        // rustls marks its ring provider deprecated for lacking post-quantum
-        // key exchange; ring is kept because its build needs only a C
-        // compiler, under Cargo and under the base's Nix alike.
-        #[allow(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(provider))
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(within))
-            .http_status_as_error(false)
-            .tls_config(tls)
-            .build()
-            .new_agent();
-        Self {
-            agent,
-            homeserver: homeserver.trim_end_matches('/').to_owned(),
-            authorization: token.map(|token| format!("Bearer {token}")),
-        }
+impl SessionWriting for Session {
+    fn json(&self) -> Value {
+        json!({
+            "homeserver": self.homeserver.0,
+            "access_token": self.access_token.0,
+            "user_id": self.user_id.0,
+            "device_id": self.device.0,
+        })
     }
 }
 
-/// The ways a call is made: a JSON body posted or put, a query, or a
-/// file's bytes posted as they are, of the media type named.
-pub trait Calling {
-    fn post(&self, path: &str, body: &Value) -> Result<Value, Failure>;
-    fn put(&self, path: &str, body: &Value) -> Result<Value, Failure>;
-    fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value, Failure>;
-    fn upload(&self, path: &str, media_type: &str, bytes: &[u8]) -> Result<Value, Failure>;
+/// One emission's calls in its session: the client each is made through,
+/// the session it acts in, and the bounds of each.
+pub struct InSession<'emission> {
+    pub client: &'emission MatrixClient,
+    pub session: &'emission Session,
+    pub bounds: Bounds,
 }
 
-impl Calling for Client {
-    fn post(&self, path: &str, body: &Value) -> Result<Value, Failure> {
-        let request = self
-            .agent
-            .post(format!("{}{path}", self.homeserver))
-            .content_type("application/json");
-        let request = match &self.authorization {
-            Some(authorization) => request.header("Authorization", authorization),
-            None => request,
-        };
-        request.send(body.to_string()).json()
-    }
-
-    fn put(&self, path: &str, body: &Value) -> Result<Value, Failure> {
-        let request = self
-            .agent
-            .put(format!("{}{path}", self.homeserver))
-            .content_type("application/json");
-        let request = match &self.authorization {
-            Some(authorization) => request.header("Authorization", authorization),
-            None => request,
-        };
-        request.send(body.to_string()).json()
-    }
-
-    fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value, Failure> {
-        let request = self.agent.get(format!("{}{path}", self.homeserver));
-        let request = match &self.authorization {
-            Some(authorization) => request.header("Authorization", authorization),
-            None => request,
-        };
-        request
-            .query_pairs(query.iter().map(|(key, value)| (*key, value.as_str())))
-            .call()
-            .json()
-    }
-
-    fn upload(&self, path: &str, media_type: &str, bytes: &[u8]) -> Result<Value, Failure> {
-        let request = self
-            .agent
-            .post(format!("{}{path}", self.homeserver))
-            .content_type(media_type);
-        let request = match &self.authorization {
-            Some(authorization) => request.header("Authorization", authorization),
-            None => request,
-        };
-        request.send(bytes).json()
+impl InSession<'_> {
+    /// The homeserver's answer to `verb`, the session written into
+    /// `request`.
+    pub fn call(&self, verb: Verb, mut request: Value) -> Result<Value, Failure> {
+        request["session"] = self.session.json();
+        self.client.matrix(verb, Request(request), &self.bounds)
     }
 }
-
-/// A call's answer read as the homeserver's JSON, or the failure it was.
-pub trait Answering {
-    fn json(self) -> Result<Value, Failure>;
-}
-
-impl Answering for Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-    fn json(self) -> Result<Value, Failure> {
-        let mut response =
-            self.map_err(|error| Failure::Unreached(Diagnostic(error.to_string())))?;
-        let status = response.status().as_u16();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|error| Failure::Unreached(Diagnostic(error.to_string())))?;
-        if !(200..300).contains(&status) {
-            let error_code = serde_json::from_str::<Value>(&text)
-                .ok()
-                .and_then(|body| body.get("errcode")?.as_str().map(str::to_owned))
-                .unwrap_or_default();
-            return Err(Failure::Refused(Refused_Data {
-                http_status: HttpStatus(i64::from(status)),
-                error_code: ErrorCode(error_code),
-            }));
-        }
-        serde_json::from_str(&text)
-            .map_err(|error| Failure::Unintelligible(Diagnostic(error.to_string())))
-    }
-}
-
 /// One string field of the homeserver's answer, or the answer is
 /// unintelligible.
 pub trait Fielded {
@@ -156,42 +62,11 @@ impl Fielded for Value {
     }
 }
 
-/// A path segment, every byte but the unreserved ones escaped: a room's id
-/// carries `!` and `:`.
-pub trait Escaping {
-    fn escaped(&self) -> String;
-}
+/// A room message, as Matrix names its event type.
+pub struct RoomMessage;
 
-impl Escaping for str {
-    fn escaped(&self) -> String {
-        self.bytes()
-            .map(|byte| match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                    char::from(byte).to_string()
-                }
-                byte => format!("%{byte:02X}"),
-            })
-            .collect()
-    }
-}
-
-/// A transaction id no other call of any run shares: the time, the process
-/// and a count within it.
-pub struct Transaction;
-
-static TRANSACTIONS: AtomicU64 = AtomicU64::new(0);
-
-impl Transaction {
-    pub fn fresh() -> String {
-        let nanoseconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos());
-        format!(
-            "communication.{nanoseconds}.{}.{}",
-            std::process::id(),
-            TRANSACTIONS.fetch_add(1, Ordering::Relaxed)
-        )
-    }
+impl RoomMessage {
+    pub const TYPE: &str = "m.room.message";
 }
 
 /// The filter every listen is made with: the one room, its messages alone.
@@ -206,7 +81,7 @@ impl Filtering for RoomId {
             "account_data": { "types": [] },
             "room": {
                 "rooms": [self.0],
-                "timeline": { "types": ["m.room.message"], "limit": 100 },
+                "timeline": { "types": [RoomMessage::TYPE], "limit": 100 },
                 "state": { "types": [] },
                 "ephemeral": { "types": [] },
                 "account_data": { "types": [] }
@@ -403,18 +278,14 @@ impl Editing for Value {
 /// the homeserver, and an edit of a message someone else wrote is no edit.
 /// What cannot be read is reported, and the edit is not heard.
 pub trait Resolving {
-    fn resolved(&self, client: &impl Calling, room: &RoomId) -> Option<Words>;
+    fn resolved(&self, matrix: &InSession, room: &RoomId) -> Option<Words>;
 }
 
 impl Resolving for Edit {
-    fn resolved(&self, client: &impl Calling, room: &RoomId) -> Option<Words> {
-        let original = match client.get(
-            &format!(
-                "/_matrix/client/v3/rooms/{}/event/{}",
-                room.0.escaped(),
-                self.original.0.escaped()
-            ),
-            &[],
+    fn resolved(&self, matrix: &InSession, room: &RoomId) -> Option<Words> {
+        let original = match matrix.call(
+            Verb::Event,
+            json!({ "room_id": room.0, "event_id": self.original.0 }),
         ) {
             Ok(original) => original,
             Err(failure) => {

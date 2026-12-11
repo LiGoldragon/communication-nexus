@@ -1,8 +1,8 @@
 use communication_translator::CommunicationTranslator;
-use translator_serving::{BootstrapReading, TranslatorBootstrap, TranslatorServing};
+use translator_serving::{TranslatorError, TranslatorRunning};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bootstrap = TranslatorBootstrap::read_standard_input()?;
-    CommunicationTranslator::from(&bootstrap).serve(&bootstrap)?;
-    Ok(())
+/// The bootstrap read from standard input, then both sockets served until
+/// the ordinary listener fails.
+fn main() -> Result<(), TranslatorError> {
+    match TranslatorRunning::run(CommunicationTranslator)? {}
 }

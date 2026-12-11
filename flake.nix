@@ -44,6 +44,17 @@
             hash = "sha256-GDJ773DZb7UF/nKH2fanNi6/B/9ldt36/7Ggbz4aKVQ=";
           };
           browser = pkgs.chromium;
+          # The Matrix client: one Matrix call a run, on mautrix-go, its verb
+          # the one argument and its request and answer JSON. One source at
+          # one version with the crates.
+          matrix = pkgs.buildGoModule {
+            pname = "communication-matrix";
+            version = (lib.importTOML ./crates/communication-emission/Cargo.toml).package.version;
+            src = ./matrix;
+            subPackages = [ "cmd/communication-matrix" ];
+            vendorHash = "sha256-5za1SlmLDzo1YbnQ+vlaMZRG4l/9dEavO9SYoyBBbFc=";
+            env.CGO_ENABLED = "0";
+          };
           cli = pkgs.runCommand "communication-nexus-cli" { } ''
             mkdir -p "$out/bin" "$out/libexec"
             for executable in communication communication-mcp communication-meta; do
@@ -76,11 +87,11 @@
           '';
           default = pkgs.symlinkJoin {
             name = "communication-nexus";
-            paths = [ daemon translator cli pair renderer ];
+            paths = [ daemon translator cli pair renderer matrix ];
           };
         in
         {
-          inherit daemon translator cli pair renderer default;
+          inherit daemon translator cli pair renderer matrix default;
           # The member's own package is its binaries with text, never with
           # default features alone.
           communication-translator = built;
@@ -94,6 +105,7 @@
           { check, ... }:
           {
             communication-translator = check "communication-translator" [ "default" "text" ];
+            communication-emission = check "communication-emission" [ "default" "emitting" ];
           };
         extraChecks =
           { pkgs, toolchain, ... }:
@@ -104,9 +116,11 @@
                 communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,naming,nexus,parting,store,unfolding}.rs \
                 communication-nexus/tests/{carrying,hearing,parting,unfolding,upgrading}.rs \
                 communication-nexus/tests/fake/mod.rs \
-                communication-translator/src/{lib,emitting,matrix,mcp,picturing,rendering,running,texting,translating}.rs \
+                communication-emission/src/{lib,calling,emitting,markdown,matrix,picturing,texting}.rs \
+                communication-emission/tests/{drawing,matrix,surveying,texting}.rs \
+                communication-translator/src/{lib,mcp,rendering,translating}.rs \
                 communication-translator/src/bin/{communication,communication-mcp,communication-meta,communication-translator,communication-pair,communication-render}.rs \
-                communication-translator/tests/{drawing,matrix,mcp,texting}.rs \
+                communication-translator/tests/mcp.rs \
                 communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
               touch "$out"
             '';
@@ -115,14 +129,17 @@
               nativeBuildInputs = [ ethos.packages.${pkgs.stdenv.hostPlatform.system}.ethos-zero ];
             } ''
               export XDG_CONFIG_HOME="$configuration"
+              emission=${./crates/communication-emission/ethos}
+              ethos-zero "Generate.{ [ $emission/emission.ethos ] $PWD/generated }"
+              diff -u ${./crates/communication-emission/src/generated}/emission.rs generated/emission.rs
+              ethos-zero "Generate.{ [ $emission/flow.ethos ] $PWD/generated }"
+              diff -u ${./crates/communication-emission/src/generated}/flow.rs generated/flow.rs
               core=${./crates/communication-nexus/ethos}
-              ethos-zero "Generate.{ [ $core/emission.ethos $core/matrix.ethos $core/library.ethos ] $PWD/generated }"
-              for file in emission matrix library; do
+              ethos-zero "Generate.{ [ $core/matrix.ethos $core/library.ethos ] $PWD/generated }"
+              for file in matrix library; do
                 diff -u ${./crates/communication-nexus/src/generated}/$file.rs generated/$file.rs
               done
               translator=${./crates/communication-translator/ethos}
-              ethos-zero "Generate.{ [ $translator/flow.ethos ] $PWD/generated }"
-              diff -u ${./crates/communication-translator/src/generated}/flow.rs generated/flow.rs
               ethos-zero "Generate.{ [ $translator/mcp.ethos ] $PWD/generated }"
               diff -u ${./crates/communication-translator/src/generated}/mcp.rs generated/mcp.rs
               ethos-zero "Generate.{ [ $translator/render.ethos ] $PWD/generated }"

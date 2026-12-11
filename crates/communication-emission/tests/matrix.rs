@@ -1,13 +1,20 @@
 //! A recorded sync read into words and edits, an edit placed where the
 //! message it edits was, and a reply's fallback taken off.
 
-use communication_nexus::emission::{Batch, Place, RoomId, Words, Writing};
-use communication_translator::{
-    Calling, Edit, Hearable as _, Message, Resolving as _, Syncing as _, Unquoting as _,
+#![cfg(feature = "emitting")]
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+
+use communication_emission::{
+    AccessToken, Batch, Edit, Hearable as _, Homeserver, InSession, Message, Place, Resolving as _,
+    RoomId, Session, Syncing as _, Unquoting as _, Words, Writing,
 };
+use meta_signal_communication_nexus::{Device, MatrixClient, Program};
 use serde_json::{Value, json};
 use signal_communication_nexus::UserId;
-use signal_communication_nexus::{Diagnostic, EventId, Failure, Text};
+use signal_communication_nexus::{EventId, Text};
+use translator_contract::{Bounds, OutputLimit, Timeout};
 
 const ROOM: &str = "!chat:example.org";
 
@@ -197,27 +204,66 @@ fn a_reply_loses_its_fallback_and_nothing_else() {
     );
 }
 
-/// A homeserver that answers every read with the one event it holds, or
-/// with a failure.
-struct Holding(Result<Value, Failure>);
+/// A Matrix client program that answers every call with the one answer it
+/// holds, in a directory of its own that is removed when it is dropped.
+struct Client {
+    directory: PathBuf,
+    program: PathBuf,
+}
 
-impl Calling for Holding {
-    fn post(&self, _: &str, _: &Value) -> Result<Value, Failure> {
-        unreachable!("an edit is placed by reading alone")
+impl Client {
+    fn answering(name: &str, answer: &Value) -> Self {
+        let answer = answer.to_string().replace('\'', r"'\''");
+        let directory = std::env::temp_dir().join(format!(
+            "communication-emission-matrix-{name}-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).expect("a directory for the client");
+        let program = directory.join("communication-matrix");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{answer}'\n"),
+        )
+        .expect("the client program");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("an executable client program");
+        Self { directory, program }
     }
-    fn put(&self, _: &str, _: &Value) -> Result<Value, Failure> {
-        unreachable!("an edit is placed by reading alone")
+
+    fn matrix_client(&self) -> MatrixClient {
+        MatrixClient(Program(self.program.to_string_lossy().into_owned()))
     }
-    fn get(&self, path: &str, _: &[(&str, String)]) -> Result<Value, Failure> {
-        assert_eq!(
-            path,
-            "/_matrix/client/v3/rooms/%21chat%3Aexample.org/event/%24said"
-        );
-        self.0.clone()
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.directory);
     }
-    fn upload(&self, _: &str, _: &str, _: &[u8]) -> Result<Value, Failure> {
-        unreachable!("an edit is placed by reading alone")
+}
+
+fn session() -> Session {
+    Session {
+        homeserver: Homeserver("https://matrix.example.org".into()),
+        user_id: UserId("@machine:example.org".into()),
+        access_token: AccessToken("unused".into()),
+        device: Device("CommunicationNexus".into()),
     }
+}
+
+/// The edit resolved through a client that answers with `answer`.
+fn resolved(name: &str, answer: Value) -> Option<Words> {
+    let client = Client::answering(name, &answer);
+    let matrix_client = client.matrix_client();
+    let session = session();
+    let matrix = InSession {
+        client: &matrix_client,
+        session: &session,
+        bounds: Bounds {
+            timeout: Timeout(30_000),
+            output_limit: OutputLimit(16_777_216),
+        },
+    };
+    his_edit().resolved(&matrix, &RoomId(ROOM.into()))
 }
 
 fn his_edit() -> Edit {
@@ -230,7 +276,7 @@ fn his_edit() -> Edit {
 
 #[test]
 fn an_edit_is_placed_where_the_message_it_edits_was() {
-    let original = json!({
+    let original = json!({ "answered": {
         "type": "m.room.message",
         "event_id": "$said",
         "sender": "@li:example.org",
@@ -240,9 +286,9 @@ fn an_edit_is_placed_where_the_message_it_edits_was() {
             "m.relates_to": { "rel_type": "m.thread", "event_id": "$root",
                               "m.in_reply_to": { "event_id": "$check" }, "is_falling_back": true }
         }
-    });
+    } });
     assert_eq!(
-        his_edit().resolved(&Holding(Ok(original)), &RoomId(ROOM.into())),
+        resolved("placed", original),
         Some(Words {
             event_id: EventId("$said".into()),
             user_id: UserId("@li:example.org".into()),
@@ -255,25 +301,17 @@ fn an_edit_is_placed_where_the_message_it_edits_was() {
 
 #[test]
 fn an_edit_of_what_another_account_wrote_is_no_edit() {
-    let original = json!({
+    let original = json!({ "answered": {
         "type": "m.room.message",
         "event_id": "$said",
         "sender": "@machine:example.org",
         "content": { "msgtype": "m.text", "body": "The reset rule" }
-    });
-    assert_eq!(
-        his_edit().resolved(&Holding(Ok(original)), &RoomId(ROOM.into())),
-        None
-    );
+    } });
+    assert_eq!(resolved("another", original), None);
 }
 
 #[test]
 fn an_edit_whose_message_cannot_be_read_is_not_heard() {
-    assert_eq!(
-        his_edit().resolved(
-            &Holding(Err(Failure::Unreached(Diagnostic("gone".into())))),
-            &RoomId(ROOM.into())
-        ),
-        None
-    );
+    let failed = json!({ "failed": { "refused": { "status": 404, "errcode": "M_NOT_FOUND" } } });
+    assert_eq!(resolved("unread", failed), None);
 }

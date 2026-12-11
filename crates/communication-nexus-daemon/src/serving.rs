@@ -107,7 +107,7 @@ impl DaemonStarting for Daemon {
         // Matrix, which matrix-engine keeps as `<name>.matrix`.
         let store = Store::open(
             &place
-                .memory_path::<CommunicationNexus>()
+                .memory_path(CommunicationNexus::name())
                 .with_extension("matrix"),
         )
         .map_err(|diagnostic| diagnostic.0)?;

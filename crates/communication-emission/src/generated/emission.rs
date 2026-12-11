@@ -162,10 +162,11 @@ pub struct Words {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct SignIn_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub secret_reader: meta_signal_communication_nexus::SecretReader,
     pub credential: meta_signal_communication_nexus::Credential,
     pub device: meta_signal_communication_nexus::Device,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -174,9 +175,10 @@ pub struct SignIn_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct OpenRoom_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub living: meta_signal_communication_nexus::Living,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -185,9 +187,10 @@ pub struct OpenRoom_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Survey_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -196,10 +199,11 @@ pub struct Survey_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Draw_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub renderer: meta_signal_communication_nexus::Renderer,
     pub chart: Chart,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -208,6 +212,7 @@ pub struct Draw_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Post_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
     pub living: meta_signal_communication_nexus::Living,
@@ -216,7 +221,7 @@ pub struct Post_Data {
     pub matrix_thread_option: core::option::Option<
         signal_communication_nexus::MatrixThread,
     >,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -225,6 +230,7 @@ pub struct Post_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Show_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
     pub picture: Picture,
@@ -232,7 +238,7 @@ pub struct Show_Data {
     pub matrix_thread_option: core::option::Option<
         signal_communication_nexus::MatrixThread,
     >,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -241,11 +247,12 @@ pub struct Show_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Listen_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
     pub batch_option: core::option::Option<Batch>,
     pub listening: meta_signal_communication_nexus::Listening,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -260,7 +267,7 @@ pub struct Deliver_Data {
     pub text: signal_communication_nexus::Text,
     pub matrix_thread: signal_communication_nexus::MatrixThread,
     pub writing: Writing,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -278,9 +285,10 @@ pub struct Load_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Upload_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub file_path: signal_communication_nexus::FilePath,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -289,11 +297,12 @@ pub struct Upload_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Extend_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
     pub text: signal_communication_nexus::Text,
     pub matrix_thread: signal_communication_nexus::MatrixThread,
-    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+    pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

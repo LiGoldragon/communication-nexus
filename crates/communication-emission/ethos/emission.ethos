@@ -1,18 +1,19 @@
 Emission
 [ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread FilePath ]
-  :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
-                                     Renderer ] ]
-[ SignIn.{ SecretReader Credential Device CallTimeout }
-  OpenRoom.{ Session Living CallTimeout }
-  Survey.{ Session RoomId CallTimeout }
-  Draw.{ Session Renderer Chart CallTimeout }
-  Post.{ Session RoomId Living Subject Text Option<MatrixThread> CallTimeout }
-  Show.{ Session RoomId Picture Caption Option<MatrixThread> CallTimeout }
-  Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
-  Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout }
+  :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening
+                                     Renderer MatrixClient ]
+  :translator_contract:[ Bounds ] ]
+[ SignIn.{ MatrixClient SecretReader Credential Device Bounds }
+  OpenRoom.{ MatrixClient Session Living Bounds }
+  Survey.{ MatrixClient Session RoomId Bounds }
+  Draw.{ MatrixClient Session Renderer Chart Bounds }
+  Post.{ MatrixClient Session RoomId Living Subject Text Option<MatrixThread> Bounds }
+  Show.{ MatrixClient Session RoomId Picture Caption Option<MatrixThread> Bounds }
+  Listen.{ MatrixClient Session RoomId Option<Batch> Listening Bounds }  ; the bounds of the call beyond its listening
+  Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing Bounds }
   Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
-  Upload.{ Session FilePath CallTimeout }                  ; a picture a file names, read and put on the homeserver
-  Extend.{ Session RoomId Text MatrixThread CallTimeout } ]  ; a part of a file, posted in its thread after the one before it
+  Upload.{ MatrixClient Session FilePath Bounds }          ; a picture a file names, read and put on the homeserver
+  Extend.{ MatrixClient Session RoomId Text MatrixThread Bounds } ]  ; a part of a file, posted in its thread after the one before it
 [ Signing.[ SignedIn.Session
             Unsigned.Failure ]
   Opening.[ Opened.RoomId

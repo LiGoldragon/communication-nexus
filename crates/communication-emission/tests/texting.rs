@@ -1,15 +1,31 @@
 //! The text the translator writes: the post the living reads, its Matrix
 //! thread relation, and the one argument his words reach Flow with.
 
-use communication_nexus::emission::{
-    AccessToken, Caption, ContentUri, Deliver_Data, Extend_Data, Height, Homeserver, Picture,
-    Post_Data, RoomId, Session, Show_Data, Size, Width, Writing,
+#![cfg(feature = "emitting")]
+
+use communication_emission::{
+    AccessToken, Caption, ContentUri, Deliver_Data, Extend_Data, FlowRequest as _, Height,
+    Homeserver, MessageContent as _, Picture, Post_Data, PostBody as _, RoomId, Session, Show_Data,
+    Size, Width, Writing,
 };
-use communication_translator::{FlowRequest as _, MessageContent as _, PostBody as _};
-use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
+use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
     Domain, Faculty, MatrixThread, ReplyTo, Role, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
+use translator_contract::{Bounds, OutputLimit, Timeout};
+
+fn matrix_client() -> MatrixClient {
+    MatrixClient(Program(
+        "/run/current-system/sw/bin/communication-matrix".into(),
+    ))
+}
+
+fn bounds() -> Bounds {
+    Bounds {
+        timeout: Timeout(30_000),
+        output_limit: OutputLimit(16_777_216),
+    }
+}
 
 fn faculty() -> Faculty {
     Faculty {
@@ -43,19 +59,20 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
         subject: Subject(subject.into()),
         text: Text(text.into()),
         writing: Writing::Written,
-        call_timeout: CallTimeout(30),
+        bounds: bounds(),
     }
 }
 
 fn post(matrix_thread_option: Option<MatrixThread>) -> Post_Data {
     Post_Data {
+        matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!destination:example.org".into()),
         living: Living("@li:example.org".into()),
         subject: Subject("The reset rule".into()),
         text: Text("Reset.2 is published; it holds one question for you.".into()),
         matrix_thread_option,
-        call_timeout: CallTimeout(30),
+        bounds: bounds(),
     }
 }
 
@@ -119,18 +136,18 @@ fn a_post_inside_a_thread_is_its_text_alone() {
 
 #[test]
 fn words_with_guillemets_are_quoted_so_they_read_back() {
-    use communication_translator::{Compacting as _, FlowLiving};
+    use communication_emission::{
+        Compacting as _, Context, FlowContext, FlowLiving, MatrixThread_Data,
+    };
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
-    let context = communication_translator::FlowContext::MatrixThread(
-        communication_translator::MatrixThread_Data {
-            matrix_thread: matrix_thread(),
-            subject: Subject("«Reset» rule".into()),
-        },
-    )
+    let context = FlowContext::MatrixThread(MatrixThread_Data {
+        matrix_thread: matrix_thread(),
+        subject: Subject("«Reset» rule".into()),
+    })
     .compact_text();
     let living = FlowLiving {
-        context: communication_translator::Context(context.clone()),
+        context: Context(context.clone()),
         text: Text("He said «go», then \\ and » alone.\nA second line.".into()),
     };
     let text = living.compact_text();
@@ -145,10 +162,10 @@ fn words_with_guillemets_are_quoted_so_they_read_back() {
         .expect("the words read back");
     assert_eq!(read, living, "{text}");
     assert!(text.contains("«MatrixThread."), "{text}");
-    let context = Potential::<communication_translator::FlowContext>::from(context.as_str())
+    let context = Potential::<FlowContext>::from(context.as_str())
         .actualize(&mut budget)
         .expect("the tagged Matrix thread reads back from Context");
-    let communication_translator::FlowContext::MatrixThread(context) = context else {
+    let FlowContext::MatrixThread(context) = context else {
         panic!("the MatrixThread variant")
     };
     assert_eq!(context.matrix_thread, matrix_thread());
@@ -185,6 +202,7 @@ fn a_root_post_has_no_matrix_relationship() {
 #[test]
 fn a_picture_in_an_existing_thread_has_the_same_relationship() {
     let show = Show_Data {
+        matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!chat:example.org".into()),
         picture: Picture {
@@ -195,7 +213,7 @@ fn a_picture_in_an_existing_thread_has_the_same_relationship() {
         },
         caption: Caption("The chart".into()),
         matrix_thread_option: Some(matrix_thread()),
-        call_timeout: CallTimeout(30),
+        bounds: bounds(),
     };
     assert_eq!(show.content()["m.relates_to"], relation());
 }
@@ -203,11 +221,12 @@ fn a_picture_in_an_existing_thread_has_the_same_relationship() {
 #[test]
 fn a_part_of_a_file_is_its_text_alone_mentioning_no_one_after_the_one_before_it() {
     let part = Extend_Data {
+        matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!chat:example.org".into()),
         text: Text("**Then** the second part.".into()),
         matrix_thread: matrix_thread(),
-        call_timeout: CallTimeout(30),
+        bounds: bounds(),
     };
     let content = part.content();
     assert_eq!(content["msgtype"], "m.text");
@@ -223,6 +242,7 @@ fn a_part_of_a_file_is_its_text_alone_mentioning_no_one_after_the_one_before_it(
 #[test]
 fn a_picture_is_shown_with_its_caption() {
     let show = Show_Data {
+        matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!chat:example.org".into()),
         picture: Picture {
@@ -233,7 +253,7 @@ fn a_picture_is_shown_with_its_caption() {
         },
         caption: Caption("An owl at dusk".into()),
         matrix_thread_option: None,
-        call_timeout: CallTimeout(30),
+        bounds: bounds(),
     };
     let content = show.content();
     assert_eq!(content["body"], "An owl at dusk");

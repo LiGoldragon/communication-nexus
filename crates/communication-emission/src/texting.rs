@@ -2,8 +2,8 @@
 //! body of a post, plain and as the HTML his client shows, and the request
 //! that carries his words to Flow.
 
-use communication_nexus::Markdown;
-use communication_nexus::emission::{Deliver_Data, Extend_Data, Post_Data, Show_Data, Writing};
+use crate::Markdown;
+use crate::{Deliver_Data, Extend_Data, Post_Data, Show_Data, Writing};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};

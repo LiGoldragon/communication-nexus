@@ -1,7 +1,8 @@
 //! A room's whole state, as a homeserver answers it, read as its audience.
 
-use communication_nexus::emission::{Access, Audience};
-use communication_translator::Surveyable as _;
+#![cfg(feature = "emitting")]
+
+use communication_emission::{Access, Audience, Surveyable as _};
 use serde_json::{Value, json};
 use signal_communication_nexus::{Failure, UserId};
 

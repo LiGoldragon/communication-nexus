@@ -25,8 +25,8 @@ pub struct Root {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Chat {
-    pub room_id: super::emission::RoomId,
-    pub batch_option: core::option::Option<super::emission::Batch>,
+    pub room_id: communication_emission::RoomId,
+    pub batch_option: core::option::Option<communication_emission::Batch>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
