@@ -1,6 +1,6 @@
 [package]
 name = "communication-translator"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -24,6 +24,7 @@ signal.workspace = true
 translator-client.workspace = true
 translator-serving.workspace = true
 rkyv.workspace = true
+pulldown-cmark.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 rustls.workspace = true
@@ -39,6 +40,11 @@ required-features = ["text"]
 [[bin]]
 name = "communication-mcp"
 path = "src/bin/communication-mcp.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "communication-render"
+path = "src/bin/communication-render.rs"
 required-features = ["text"]
 
 [[bin]]

@@ -3,8 +3,8 @@ members = ["crates/communication-nexus", "crates/communication-translator", "cra
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "6dd7c865378abfb753844e03a8592c8c181e6e54", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "7f8b038c8b74210e30ce501ce3db9777f2ef7cf8", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "5d226449e5b39612633b9a3811911f91685b7109", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "de80a2bf2e8db16bdcf74270f9b238424454ac61", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "d020a62", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
@@ -17,6 +17,9 @@ rkyv = { version = "0.8", default-features = false, features = ["std", "bytechec
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
 serde_json = "1"
+# Markdown read by the Nexus for its charts and written by the translator as
+# the HTML his client shows.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Matrix's client API over HTTPS, blocking: rustls with ring, whose build
 # needs only a C compiler, and the webpki roots.
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }

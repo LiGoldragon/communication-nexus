@@ -51,11 +51,13 @@ impl Client {
     }
 }
 
-/// The three ways a call is made: a JSON body posted or put, or a query.
+/// The ways a call is made: a JSON body posted or put, a query, or a
+/// file's bytes posted as they are, of the media type named.
 pub trait Calling {
     fn post(&self, path: &str, body: &Value) -> Result<Value, Failure>;
     fn put(&self, path: &str, body: &Value) -> Result<Value, Failure>;
     fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value, Failure>;
+    fn upload(&self, path: &str, media_type: &str, bytes: &[u8]) -> Result<Value, Failure>;
 }
 
 impl Calling for Client {
@@ -93,6 +95,18 @@ impl Calling for Client {
             .query_pairs(query.iter().map(|(key, value)| (*key, value.as_str())))
             .call()
             .json()
+    }
+
+    fn upload(&self, path: &str, media_type: &str, bytes: &[u8]) -> Result<Value, Failure> {
+        let request = self
+            .agent
+            .post(format!("{}{path}", self.homeserver))
+            .content_type(media_type);
+        let request = match &self.authorization {
+            Some(authorization) => request.header("Authorization", authorization),
+            None => request,
+        };
+        request.send(bytes).json()
     }
 }
 

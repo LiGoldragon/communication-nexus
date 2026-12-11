@@ -1,0 +1,14 @@
+Library
+[]
+[ Browser.String                  ; the Chromium program the chart is drawn with
+  BrowserFlag.String              ; one flag every Chromium run takes
+  Bundle.String                   ; the path of the Mermaid bundle, mermaid.min.js
+  WindowFloor.Integer             ; the shortest window the browser paints whole, in CSS pixels
+  Engine.{ Browser ⟦ BrowserFlag ⟧ Bundle WindowFloor }   ; what draws: the browser, its flags, the bundle and its floor
+  Theme.String                    ; the Mermaid theme name: default, neutral, dark, base
+  Background.String               ; the CSS colour under the chart
+  Scale.Integer                   ; device pixels per CSS pixel
+  Margin.Integer                  ; the margin around the chart, in CSS pixels
+  Look.{ Theme Background Scale Margin } ]   ; how the chart is drawn
+[]
+[]

@@ -347,7 +347,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -394,6 +394,12 @@ rec {
             optional = true;
           }
           {
+            name = "pulldown-cmark";
+            packageId = "pulldown-cmark";
+            usesDefaultFeatures = false;
+            features = [ "html" ];
+          }
+          {
             name = "rkyv";
             packageId = "rkyv";
             usesDefaultFeatures = false;
@@ -430,7 +436,7 @@ rec {
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         crateBin = [
           {
@@ -494,7 +500,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         crateBin = [
           {
@@ -515,6 +521,11 @@ rec {
           {
             name = "communication-pair";
             path = "src/bin/communication-pair.rs";
+            requiredFeatures = [ "text" ];
+          }
+          {
+            name = "communication-render";
+            path = "src/bin/communication-render.rs";
             requiredFeatures = [ "text" ];
           }
           {
@@ -549,6 +560,12 @@ rec {
             name = "protos";
             packageId = "protos";
             optional = true;
+          }
+          {
+            name = "pulldown-cmark";
+            packageId = "pulldown-cmark";
+            usesDefaultFeatures = false;
+            features = [ "html" ];
           }
           {
             name = "rkyv";
@@ -1340,13 +1357,13 @@ rec {
       };
       "meta-signal-communication-nexus" = rec {
         crateName = "meta-signal-communication-nexus";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-communication-nexus";
-          rev = "7f8b038c8b74210e30ce501ce3db9777f2ef7cf8";
-          sha256 = "0cz3rv4rjl21ilhq72cfylsbk1sc8iv9vksafwnn6ym0fkf5mra5";
+          rev = "de80a2bf2e8db16bdcf74270f9b238424454ac61";
+          sha256 = "0gmavq9nzwv7cnwh4arkn3xy237zsdr0kd5qxzbnbvg3xpmv0xw7";
         };
         libName = "meta_signal_communication_nexus";
         dependencies = [
@@ -1846,6 +1863,59 @@ rec {
           }
         ];
 
+      };
+      "pulldown-cmark" = rec {
+        crateName = "pulldown-cmark";
+        version = "0.13.6";
+        edition = "2021";
+        crateBin = [];
+        sha256 = "0yxvd4k7xpdvjhmzxdpbaixphdy509s5yzzsyk9ks0azhd3bxcix";
+        libName = "pulldown_cmark";
+        authors = [
+          "Raph Levien <raph.levien@gmail.com>"
+          "Marcus Klaas de Vries <mail@marcusklaas.nl>"
+        ];
+        dependencies = [
+          {
+            name = "bitflags";
+            packageId = "bitflags";
+          }
+          {
+            name = "memchr";
+            packageId = "memchr";
+          }
+          {
+            name = "pulldown-cmark-escape";
+            packageId = "pulldown-cmark-escape";
+            optional = true;
+          }
+          {
+            name = "unicase";
+            packageId = "unicase";
+          }
+        ];
+        features = {
+          "default" = [ "getopts" "html" ];
+          "getopts" = [ "dep:getopts" ];
+          "html" = [ "pulldown-cmark-escape" ];
+          "pulldown-cmark-escape" = [ "dep:pulldown-cmark-escape" ];
+          "serde" = [ "dep:serde" ];
+          "simd" = [ "pulldown-cmark-escape?/simd" ];
+        };
+        resolvedDefaultFeatures = [ "html" "pulldown-cmark-escape" ];
+      };
+      "pulldown-cmark-escape" = rec {
+        crateName = "pulldown-cmark-escape";
+        version = "0.11.0";
+        edition = "2021";
+        sha256 = "1bp13akkz52p43vh2ffpgv604l3xd9b67b4iykizidnsbpdqlz80";
+        libName = "pulldown_cmark_escape";
+        authors = [
+          "Raph Levien <raph.levien@gmail.com>"
+          "Marcus Klaas de Vries <mail@marcusklaas.nl>"
+        ];
+        features = {
+        };
       };
       "quote" = rec {
         crateName = "quote";
@@ -2582,13 +2652,13 @@ rec {
       };
       "signal-communication-nexus" = rec {
         crateName = "signal-communication-nexus";
-        version = "0.2.0";
+        version = "0.3.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-communication-nexus";
-          rev = "6dd7c865378abfb753844e03a8592c8c181e6e54";
-          sha256 = "1vn74wcryqyam3v3yhbfjn5788zlz3sh3wkazsdl9rh7gzcjbbm8";
+          rev = "5d226449e5b39612633b9a3811911f91685b7109";
+          sha256 = "12pq5g3fnpxaby333zjappjii4b2vpkv546sgqn3b1bldyzan9qm";
         };
         libName = "signal_communication_nexus";
         dependencies = [
@@ -3271,6 +3341,17 @@ rec {
           "text" = [ "datom" "shared-translator/text" ];
         };
         resolvedDefaultFeatures = [ "datom" "text" ];
+      };
+      "unicase" = rec {
+        crateName = "unicase";
+        version = "2.10.0";
+        edition = "2018";
+        sha256 = "13x2h9s4jhch7rknqkqb1pb35irpj00fswy9ssgh0dm0qsnc6z1m";
+        authors = [
+          "Sean McArthur <sean@seanmonstar.com>"
+        ];
+        features = {
+        };
       };
       "unicode-ident" = rec {
         crateName = "unicode-ident";

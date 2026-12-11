@@ -21,4 +21,5 @@ pub struct ReadyConfiguration {
     pub pause: meta_signal_communication_nexus::Pause,
     pub choosing: meta_signal_communication_nexus::Choosing,
     pub unthreaded: meta_signal_communication_nexus::Unthreaded,
+    pub renderer: meta_signal_communication_nexus::Renderer,
 }

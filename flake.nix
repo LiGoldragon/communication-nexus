@@ -18,6 +18,12 @@
         textNodeLimit = 1048576;
         textDepthLimit = 64;
       };
+      # How the renderer's browser is driven: the shortest window it paints
+      # whole, in CSS pixels; headless Chromium leaves a shorter window's
+      # lower rows blank.
+      rendering = {
+        windowFloor = 150;
+      };
       workspaces = lib.genAttrs base.lib.systems (
         system:
         let
@@ -31,12 +37,20 @@
             mkdir -p "$out/bin"
             cp ${built}/bin/communication-translator "$out/bin/communication-translator"
           '';
+          # The Mermaid bundle the book tools draw with, and the browser that
+          # runs it.
+          mermaid = pkgs.fetchurl {
+            url = "https://cdn.jsdelivr.net/npm/mermaid@11.16.1/dist/mermaid.min.js";
+            hash = "sha256-GDJ773DZb7UF/nKH2fanNi6/B/9ldt36/7Ggbz4aKVQ=";
+          };
+          browser = pkgs.chromium;
           cli = pkgs.runCommand "communication-nexus-cli" { } ''
             mkdir -p "$out/bin" "$out/libexec"
             for executable in communication communication-mcp communication-meta; do
               cp ${built}/bin/$executable "$out/bin/$executable"
             done
             cp ${built}/bin/communication-pair "$out/libexec/communication-pair-launcher"
+            cp ${built}/bin/communication-render "$out/libexec/communication-render-launcher"
           '';
           pair = pkgs.writeShellScriptBin "communication-pair" ''
             if [[ $# -ne 1 ]]; then
@@ -52,13 +66,21 @@
               ${toString pairing.textNodeLimit} \
               ${toString pairing.textDepthLimit}
           '';
+          # The chart renderer: the Engine datom is the browser, the flags
+          # every run of it takes, the bundle and the window floor; its one
+          # argument is the Look, the Nexus's configuration.
+          renderer = pkgs.writeShellScriptBin "communication-render" ''
+            exec ${cli}/libexec/communication-render-launcher \
+              '{ «${browser}/bin/chromium» [ «--headless=new» «--no-sandbox» «--disable-gpu» «--disable-dev-shm-usage» «--no-first-run» «--no-default-browser-check» «--disable-background-networking» «--disable-component-update» «--disable-extensions» «--disable-sync» «--host-resolver-rules=MAP * ~NOTFOUND» «--virtual-time-budget=15000» ] «${mermaid}» ${toString rendering.windowFloor} }' \
+              "$@"
+          '';
           default = pkgs.symlinkJoin {
             name = "communication-nexus";
-            paths = [ daemon translator cli pair ];
+            paths = [ daemon translator cli pair renderer ];
           };
         in
         {
-          inherit daemon translator cli pair default;
+          inherit daemon translator cli pair renderer default;
           # The member's own package is its binaries with text, never with
           # default features alone.
           communication-translator = built;
@@ -79,12 +101,12 @@
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \
-                communication-nexus/src/{lib,carrying,configuring,diagnosing,failing,hearing,naming,nexus,store}.rs \
-                communication-nexus/tests/{carrying,hearing}.rs \
+                communication-nexus/src/{lib,carrying,configuring,diagnosing,failing,figuring,hearing,naming,nexus,store}.rs \
+                communication-nexus/tests/{carrying,hearing,upgrading}.rs \
                 communication-nexus/tests/fake/mod.rs \
-                communication-translator/src/{lib,emitting,matrix,mcp,running,texting,translating}.rs \
-                communication-translator/src/bin/{communication,communication-mcp,communication-meta,communication-translator,communication-pair}.rs \
-                communication-translator/tests/{matrix,mcp,texting}.rs \
+                communication-translator/src/{lib,emitting,matrix,mcp,picturing,rendering,running,texting,translating}.rs \
+                communication-translator/src/bin/{communication,communication-mcp,communication-meta,communication-translator,communication-pair,communication-render}.rs \
+                communication-translator/tests/{drawing,matrix,mcp,texting}.rs \
                 communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
               touch "$out"
             '';
@@ -101,6 +123,8 @@
               diff -u ${./crates/communication-translator/src/generated}/flow.rs generated/flow.rs
               ethos-zero "Generate.{ [ $translator/mcp.ethos ] $PWD/generated }"
               diff -u ${./crates/communication-translator/src/generated}/mcp.rs generated/mcp.rs
+              ethos-zero "Generate.{ [ $translator/render.ethos ] $PWD/generated }"
+              diff -u ${./crates/communication-translator/src/generated}/render.rs generated/render.rs
               touch "$out"
             '';
           };

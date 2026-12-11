@@ -1,6 +1,6 @@
 [package]
 name = "communication-nexus"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -19,6 +19,7 @@ nexus-exchange.workspace = true
 shared-translator.workspace = true
 matrix-engine.workspace = true
 rkyv.workspace = true
+pulldown-cmark.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
 futures-channel.workspace = true

@@ -1,5 +1,25 @@
 # Upgrades
 
+## 0.4.0 — Markdown and charts (a subversion)
+
+The text is Markdown (mg88): a post carries it as the formatted body his
+client shows, under the subject in bold and the faculty in code. Each fenced
+`mermaid` block is drawn as a picture by the configured renderer, put on the
+homeserver, and posted after the text as an image captioned with the
+subject; a chart that does not draw refuses the Communicate, `Undrawn`,
+before anything is posted. Two emissions, `Draw` and `Show`, and the
+renderer `communication-render`, Mermaid 11.16.1 in headless Chromium. On
+Signal Communication 0.3.0 (5d22644) and Meta Signal Communication 0.4.0
+(de80a2b).
+
+The Matrix format changed: the stored configuration holds the renderer, and
+the Nexus is not ready until one is set. A 0.3 store is upgraded on open,
+every value kept and the renderer unset; set it once:
+
+```sh
+communication-meta 'Configure.Renderer.{ «<package>/bin/communication-render» [ «{ default white 2 16 }» ] }'
+```
+
 ## 0.3.0 — a password or an access token (a subversion)
 
 The credential says which secret its entry keeps (ifb9: the machine's

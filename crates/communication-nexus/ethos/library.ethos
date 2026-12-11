@@ -1,6 +1,6 @@
 Library
 [ meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram
-                                    Listening CallTimeout Pause Choosing Unthreaded ] ]
+                                    Listening CallTimeout Pause Choosing Unthreaded Renderer ] ]
 [ ReadyConfiguration.{ Credential
                        SecretReader
                        Living
@@ -10,6 +10,7 @@ Library
                        CallTimeout
                        Pause
                        Choosing
-                       Unthreaded } ]
+                       Unthreaded
+                       Renderer } ]
 []
 []

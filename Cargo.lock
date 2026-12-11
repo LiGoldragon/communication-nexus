@@ -98,7 +98,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "communication-nexus"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "datom-codec",
  "futures-channel",
@@ -108,6 +108,7 @@ dependencies = [
  "mio",
  "nexus-exchange",
  "protos",
+ "pulldown-cmark",
  "rkyv",
  "signal",
  "signal-communication-nexus",
@@ -117,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus-daemon"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "communication-nexus",
  "meta-signal-communication-nexus",
@@ -132,13 +133,14 @@ dependencies = [
 
 [[package]]
 name = "communication-translator"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "communication-nexus",
  "datom-codec",
  "meta-signal-communication-nexus",
  "nix",
  "protos",
+ "pulldown-cmark",
  "rkyv",
  "rustls",
  "serde_json",
@@ -403,8 +405,8 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-communication-nexus"
-version = "0.3.0"
-source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=7f8b038c8b74210e30ce501ce3db9777f2ef7cf8#7f8b038c8b74210e30ce501ce3db9777f2ef7cf8"
+version = "0.4.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=de80a2bf2e8db16bdcf74270f9b238424454ac61#de80a2bf2e8db16bdcf74270f9b238424454ac61"
 dependencies = [
  "datom-codec",
  "protos",
@@ -559,6 +561,24 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags",
+ "memchr",
+ "pulldown-cmark-escape",
+ "unicase",
+]
+
+[[package]]
+name = "pulldown-cmark-escape"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "quote"
@@ -757,8 +777,8 @@ dependencies = [
 
 [[package]]
 name = "signal-communication-nexus"
-version = "0.2.0"
-source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=6dd7c865378abfb753844e03a8592c8c181e6e54#6dd7c865378abfb753844e03a8592c8c181e6e54"
+version = "0.3.0"
+source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=5d226449e5b39612633b9a3811911f91685b7109#5d226449e5b39612633b9a3811911f91685b7109"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
@@ -953,6 +973,12 @@ dependencies = [
  "tokio",
  "translator",
 ]
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-ident"

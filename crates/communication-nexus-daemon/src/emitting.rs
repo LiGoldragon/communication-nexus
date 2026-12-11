@@ -6,8 +6,9 @@
 //! failure: it is named by its kind alone.
 
 use communication_nexus::emission::{
-    Deliver_Data, Delivering_Data, Emission, Emittable, Hearing_Data, Listen_Data, OpenRoom_Data,
-    Opening_Data, Outcome, Post_Data, Posting_Data, SignIn_Data, Signing_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Emittable, Hearing_Data,
+    Listen_Data, OpenRoom_Data, Opening_Data, Outcome, Post_Data, Posting_Data, Show_Data,
+    Showing_Data, SignIn_Data, Signing_Data,
 };
 use nexus_exchange::ValidAdmission;
 use nexus_serving::{EmissionLane, Emitting as _, LaneFailing, LaneFailure, LaneFault};
@@ -41,6 +42,26 @@ impl Answered for Opening_Data {
     fn answered(outcome: Outcome) -> Result<Self, Outcome> {
         match outcome {
             Outcome::Opening(opening) => Ok(opening),
+            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
+            other => Err(other),
+        }
+    }
+}
+
+impl Answered for Drawing_Data {
+    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+        match outcome {
+            Outcome::Drawing(drawing) => Ok(drawing),
+            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
+            other => Err(other),
+        }
+    }
+}
+
+impl Answered for Showing_Data {
+    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+        match outcome {
+            Outcome::Showing(showing) => Ok(showing),
             Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
             other => Err(other),
         }
@@ -88,7 +109,9 @@ impl Naming for Emission {
         match self {
             Emission::SignIn(_) => "SignIn",
             Emission::OpenRoom(_) => "OpenRoom",
+            Emission::Draw(_) => "Draw",
             Emission::Post(_) => "Post",
+            Emission::Show(_) => "Show",
             Emission::Listen(_) => "Listen",
             Emission::Deliver(_) => "Deliver",
         }
@@ -100,7 +123,9 @@ impl Naming for Outcome {
         match self {
             Outcome::Signing(_) => "Signing",
             Outcome::Opening(_) => "Opening",
+            Outcome::Drawing(_) => "Drawing",
             Outcome::Posting(_) => "Posting",
+            Outcome::Showing(_) => "Showing",
             Outcome::Hearing(_) => "Hearing",
             Outcome::Delivering(_) => "Delivering",
             Outcome::LaneFailed(_) => "LaneFailed",
@@ -145,6 +170,18 @@ impl Emittable<PairedTranslator> for SignIn_Data {
 impl Emittable<PairedTranslator> for OpenRoom_Data {
     fn emit(&self, translator: &PairedTranslator) -> Opening_Data {
         translator.carry(Emission::OpenRoom(self.clone()))
+    }
+}
+
+impl Emittable<PairedTranslator> for Draw_Data {
+    fn emit(&self, translator: &PairedTranslator) -> Drawing_Data {
+        translator.carry(Emission::Draw(self.clone()))
+    }
+}
+
+impl Emittable<PairedTranslator> for Show_Data {
+    fn emit(&self, translator: &PairedTranslator) -> Showing_Data {
+        translator.carry(Emission::Show(self.clone()))
     }
 }
 

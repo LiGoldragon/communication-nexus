@@ -84,3 +84,27 @@ fn words_with_guillemets_are_quoted_so_they_read_back() {
         .expect("the words read back");
     assert_eq!(read, living, "{text}");
 }
+
+#[test]
+fn a_post_is_shown_as_html_its_heading_escaped() {
+    let post = Post_Data {
+        session: Session {
+            homeserver: Homeserver("https://matrix.example.org".into()),
+            user_id: UserId("@machine:example.org".into()),
+            access_token: AccessToken("unused".into()),
+            device: Device("CommunicationNexus".into()),
+        },
+        room_id: RoomId("!chat:example.org".into()),
+        living: Living("@li:example.org".into()),
+        faculty: faculty(),
+        subject: Subject("The <reset> rule".into()),
+        text: Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into()),
+        call_timeout: CallTimeout(30),
+    };
+    assert_eq!(
+        post.formatted_body(),
+        "<p><strong>The &lt;reset&gt; rule</strong><br />\n<code>{ Code Communication }</code></p>\n\
+         <p><strong>Reset.2</strong> is published:</p>\n\
+         <ul>\n<li>one question</li>\n<li><code>one</code> answer</li>\n</ul>\n"
+    );
+}

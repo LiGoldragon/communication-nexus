@@ -2,15 +2,22 @@
 //! the room the living is reached in with how far it is heard, and the
 //! configuration. The engine has one owner, so every reading and writing
 //! goes through one lock.
+//!
+//! The configuration as 0.3 kept it, before the renderer, is upgraded on
+//! open: every value kept, the renderer unset.
 
 use std::path::Path;
 use std::sync::Mutex;
 
 use matrix_engine::{
-    Engine, EngineOpen, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash, SchemaVersion,
-    TableDescriptor, TableName, TableReference,
+    Decision, Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
+    MatrixVersion, QueryPlan, RecordKey, SchemaHash, SchemaVersion, TableDescriptor, TableName,
+    TableReference, UpgradeFrom, UpgradeOutcome,
 };
-use meta_signal_communication_nexus::{Configuration, Set};
+use meta_signal_communication_nexus::{
+    CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
+    Pause, SecretReader, Set, TextBudget, Unthreaded,
+};
 use signal_communication_nexus::{Diagnostic, EventId};
 
 use crate::configuring::Applying as _;
@@ -45,6 +52,81 @@ impl EngineRecord for StoredConfiguration {
     }
 }
 
+/// The configuration since 0.4, with the renderer.
+impl MatrixDefinition for StoredConfiguration {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(2)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("communication-configuration-v2")
+    }
+}
+
+/// `Configuration` as Meta Signal Communication 0.3 laid it out, before the
+/// renderer.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ConfigurationBeforeRenderer {
+    pub text_budget_option: Option<TextBudget>,
+    pub credential_option: Option<Credential>,
+    pub secret_reader_option: Option<SecretReader>,
+    pub living_option: Option<Living>,
+    pub device_option: Option<Device>,
+    pub flow_program_option: Option<FlowProgram>,
+    pub listening_option: Option<Listening>,
+    pub call_timeout_option: Option<CallTimeout>,
+    pub pause_option: Option<Pause>,
+    pub choosing_option: Option<Choosing>,
+    pub unthreaded_option: Option<Unthreaded>,
+}
+
+/// The configuration as 0.3 kept it.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct StoredConfigurationBeforeRenderer {
+    pub configuration: ConfigurationBeforeRenderer,
+}
+
+impl EngineRecord for StoredConfigurationBeforeRenderer {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(CONFIGURATION_KEY)
+    }
+}
+
+impl MatrixDefinition for StoredConfigurationBeforeRenderer {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(1)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("communication-configuration-v1")
+    }
+}
+
+/// Every value kept; the renderer is set afterwards.
+impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
+    type Refusal = std::convert::Infallible;
+
+    fn upgrade_from(before: StoredConfigurationBeforeRenderer) -> Decision<Self, Self::Refusal> {
+        let before = before.configuration;
+        Decision::Ready(Self {
+            configuration: Configuration {
+                text_budget_option: before.text_budget_option,
+                credential_option: before.credential_option,
+                secret_reader_option: before.secret_reader_option,
+                living_option: before.living_option,
+                device_option: before.device_option,
+                flow_program_option: before.flow_program_option,
+                listening_option: before.listening_option,
+                call_timeout_option: before.call_timeout_option,
+                pause_option: before.pause_option,
+                choosing_option: before.choosing_option,
+                unthreaded_option: before.unthreaded_option,
+                renderer_option: None,
+            },
+        })
+    }
+}
+
 /// A family names itself once, so it is declared and registered alike.
 pub trait Familial: Sized {
     fn descriptor() -> TableDescriptor<Self>;
@@ -75,7 +157,20 @@ impl Familial for StoredConfiguration {
         TableDescriptor::new(
             CONFIGURATION,
             FamilyName::new("communication-configuration"),
-            SchemaHash::for_label("communication-configuration-v1"),
+            Self::schema_hash(),
+        )
+        .with_predecessor::<StoredConfigurationBeforeRenderer>()
+    }
+}
+
+/// The family `CONFIGURATION` also named before the renderer, for a store
+/// written before it and for the test that writes one.
+impl Familial for StoredConfigurationBeforeRenderer {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            CONFIGURATION,
+            FamilyName::new("communication-configuration"),
+            Self::schema_hash(),
         )
     }
 }
@@ -111,9 +206,23 @@ impl Opening for Store {
         let chat = engine
             .register_table(Chat::descriptor())
             .map_err(|error| error.diagnostic())?;
-        let configuration = engine
-            .register_table(StoredConfiguration::descriptor())
-            .map_err(|error| error.diagnostic())?;
+        let configuration =
+            match engine.upgrade_table::<StoredConfigurationBeforeRenderer, _>(
+                StoredConfiguration::descriptor(),
+            ) {
+                UpgradeOutcome::Upgraded(receipt) => receipt.table(),
+                UpgradeOutcome::AlreadyCurrent(configuration) => configuration,
+                UpgradeOutcome::Refused(refusal) => {
+                    return Err(Diagnostic(format!(
+                        "the configuration kept before the renderer was refused: {refusal:?}"
+                    )));
+                }
+                UpgradeOutcome::Failed(failure) => {
+                    return Err(Diagnostic(format!(
+                        "the configuration kept before the renderer could not be upgraded: {failure:?}"
+                    )));
+                }
+            };
         Ok(Self {
             engine: Mutex::new(engine),
             roots,
@@ -163,6 +272,7 @@ impl Remembering for Store {
                 pause_option: None,
                 choosing_option: None,
                 unthreaded_option: None,
+                renderer_option: None,
             }),
             [stored] => Ok(stored.configuration.clone()),
             records => Err(Diagnostic(format!(

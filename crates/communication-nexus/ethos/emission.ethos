@@ -1,10 +1,13 @@
 Emission
 [ nexus_exchange:[ LaneFailure ]
   signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic ]
-  meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout ] ]
+  meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
+                                    Renderer ] ]
 [ SignIn.{ SecretReader Credential Device CallTimeout }
   OpenRoom.{ Session Living CallTimeout }
+  Draw.{ Session Renderer Chart CallTimeout }
   Post.{ Session RoomId Living Faculty Subject Text CallTimeout }
+  Show.{ Session RoomId Picture Subject CallTimeout }
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
   Deliver.{ FlowProgram Faculty Subject Text CallTimeout } ]
 [ Signing.[ SignedIn.Session
@@ -13,8 +16,14 @@ Emission
   Opening.[ Opened.RoomId
             Unopened.Failure
             LaneFailed.LaneFailure ]
+  Drawing.[ Drawn.Picture                    ; the chart drawn and put on the homeserver
+            Undrawn.Failure
+            LaneFailed.LaneFailure ]
   Posting.[ Posted.EventId
             Unposted.Failure
+            LaneFailed.LaneFailure ]
+  Showing.[ Shown.EventId
+            Unshown.Failure
             LaneFailed.LaneFailure ]
   Hearing.[ Heard.{ ⟦ Words ⟧ Batch }
             Unheard.Failure
@@ -28,6 +37,12 @@ Emission
   AccessToken.String
   RoomId.String
   Batch.String                               ; how far the room is heard
+  Chart.String                               ; a Mermaid chart, as written
+  ContentUri.String                          ; the homeserver's name for an uploaded file
+  Width.Integer                              ; in pixels
+  Height.Integer                             ; in pixels
+  Size.Integer                               ; in bytes
+  Picture.{ ContentUri Width Height Size }   ; a drawn chart, a PNG on the homeserver
   Session.{ Homeserver UserId AccessToken Device }
   Place.[ InThread.EventId                   ; in the thread whose root this is
           Replying.EventId                   ; a reply to this post, in no thread

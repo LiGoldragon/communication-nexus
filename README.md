@@ -18,6 +18,12 @@ communication 'Communicate.{ { Code Communication } «The reset rule» «Reset.2
 Communicated.«$Yb8cR…»
 ```
 
+The text is Markdown. His client shows it formatted, under the subject in
+bold and the faculty in code; its plain body is the text as written. Each
+fenced block whose language is `mermaid` is a chart: it is taken out of the
+text, drawn as a picture by the configured renderer, and posted after the
+text as an image whose caption is the subject.
+
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver, carrying its event id. His reply
@@ -60,7 +66,7 @@ allows it.
 |---|---|
 | `communication-nexus` | the Nexus: its Emission, its Matrix and its Library in Ethos, the store, the carrying and the hearing |
 | `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
-| `communication-translator` | the translator `communication-translator`, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher |
+| `communication-translator` | the translator `communication-translator`, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher, and the chart renderer `communication-render` |
 
 The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
 translator makes, and everything the call needs is in it:
@@ -69,7 +75,9 @@ translator makes, and everything the call needs is in it:
 |---|---|---|
 | `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `SignedIn.Session` |
 | `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
-| `Post` | posts a thing communicated as a thread root that mentions him | `Posted.EventId` |
+| `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
+| `Post` | posts a thing communicated as a thread root that mentions him, its Markdown as the HTML his client shows | `Posted.EventId` |
+| `Show` | posts a picture as an image, its caption the subject | `Shown.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <subject> <words> } }` | `Delivered` |
 
@@ -89,8 +97,15 @@ A Communicate, one at a time:
    keeps it. The first thing communicated reaches him as the room's invite;
    a homeserver counts no post made before he joined, so every root after
    his joining pings him, and the first does not.
-5. Posts (`Unposted` on failure), keeps the root, its faculty and subject
-   (`Unrecorded` on failure), and answers `Communicated.<event id>`.
+5. Draws each chart of the text, in order, and puts it on the homeserver;
+   the first that fails refuses the whole, `Undrawn`, before anything is
+   posted.
+6. Posts the text without its charts (`Unposted` on failure), keeps the
+   root, its faculty and subject (`Unrecorded` on failure), shows each
+   picture after it, keeping each as a root of the same faculty and subject,
+   so that a reply to a picture goes back alike, and answers
+   `Communicated.<event id>` of the text. A picture that fails to post is
+   reported; the text is already posted.
 
 The hearing, a thread of its own, waits until the configuration is ready and
 a room is kept, then listens, one listen after another. The first listen of a
@@ -125,8 +140,19 @@ communication-meta 'Configure.Choosing.Everyone'
 communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
 communication-meta 'Configure.Unthreaded.None'
 communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
+communication-meta 'Configure.Renderer.{ «/nix/store/…-communication-nexus/bin/communication-render» [ «{ default white 2 16 }» ] }'
 communication-meta 'Show'
 ```
+
+The renderer is any program that reads a Mermaid chart on its standard input
+and writes a PNG on its standard output, run with the configured arguments
+within the call timeout; a failure is its exit status and its last line on
+standard error. The package's `communication-render` draws with the Mermaid
+bundle the book tools use (11.16.1) in headless Chromium: the package gives
+it its Engine, `{ «browser» [ «flag» … ] «bundle» window-floor }`, and its one
+argument is the Look, `{ theme background scale margin }`: the Mermaid theme,
+the CSS colour under the chart, the device pixels per CSS pixel, and the
+margin in CSS pixels.
 
 The credential says which secret its entry's first line is. A `Password`
 entry holds the password on its first line, the Matrix user id in its field

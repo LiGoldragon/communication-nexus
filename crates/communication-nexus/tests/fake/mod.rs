@@ -10,14 +10,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use communication_nexus::emission::{
-    AccessToken, Deliver_Data, Delivering_Data, Emission, Emittable, Hearing_Data, Homeserver,
-    Listen_Data, OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, RoomId, Session,
-    SignIn_Data, Signing_Data, UserId,
+    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
+    Emittable, Hearing_Data, Height, Homeserver, Listen_Data, OpenRoom_Data, Opening_Data, Picture,
+    Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data,
+    Size, UserId, Width,
 };
 use communication_nexus::{Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
-    Living, Pause, SecretReader, Set, Unthreaded,
+    Living, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
 };
 use signal_communication_nexus::{Domain, EventId, Faculty, Role};
 
@@ -28,11 +29,15 @@ pub const ROOM: &str = "!chat:example.org";
 #[derive(Default)]
 pub struct Fake {
     pub signings: Mutex<VecDeque<Signing_Data>>,
+    pub draws: Mutex<VecDeque<Drawing_Data>>,
     pub posts: Mutex<VecDeque<Posting_Data>>,
+    pub shows: Mutex<VecDeque<Showing_Data>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub deliveries: Mutex<VecDeque<Delivering_Data>>,
     pub emitted: Mutex<Vec<Emission>>,
     pub posted: AtomicU64,
+    pub drawn: AtomicU64,
+    pub shown: AtomicU64,
 }
 
 pub fn session() -> Session {
@@ -79,6 +84,35 @@ impl Emittable<Fake> for OpenRoom_Data {
     fn emit(&self, fake: &Fake) -> Opening_Data {
         fake.emitted(Emission::OpenRoom(self.clone()));
         Opening_Data::Opened(RoomId(ROOM.into()))
+    }
+}
+
+impl Emittable<Fake> for Draw_Data {
+    fn emit(&self, fake: &Fake) -> Drawing_Data {
+        fake.emitted(Emission::Draw(self.clone()));
+        fake.draws.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Drawing_Data::Drawn(Picture {
+                content_uri: ContentUri(format!(
+                    "mxc://example.org/picture{}",
+                    fake.drawn.fetch_add(1, Ordering::Relaxed)
+                )),
+                width: Width(640),
+                height: Height(480),
+                size: Size(12_345),
+            })
+        })
+    }
+}
+
+impl Emittable<Fake> for Show_Data {
+    fn emit(&self, fake: &Fake) -> Showing_Data {
+        fake.emitted(Emission::Show(self.clone()));
+        fake.shows.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Showing_Data::Shown(EventId(format!(
+                "$shown{}",
+                fake.shown.fetch_add(1, Ordering::Relaxed)
+            )))
+        })
     }
 }
 
@@ -152,6 +186,13 @@ pub fn faculty(domain: &str) -> Faculty {
     }
 }
 
+pub fn renderer() -> Renderer {
+    Renderer {
+        program: Program("/run/current-system/sw/bin/communication-render".into()),
+        argument_vector: vec![],
+    }
+}
+
 /// Every value set but `Unthreaded`, which is ready.
 pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     for set in [
@@ -164,6 +205,7 @@ pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
         Set::CallTimeout(CallTimeout(30)),
         Set::Pause(Pause(10)),
         Set::Choosing(choosing),
+        Set::Renderer(renderer()),
     ] {
         nexus.configure(&set).expect("a value kept");
     }

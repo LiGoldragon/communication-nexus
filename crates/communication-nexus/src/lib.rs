@@ -18,6 +18,7 @@ mod carrying;
 mod configuring;
 mod diagnosing;
 mod failing;
+mod figuring;
 mod hearing;
 mod naming;
 mod nexus;
@@ -26,10 +27,14 @@ mod store;
 pub use carrying::{Carrying, Letting, Signing, TokenRefusing};
 pub use configuring::{Applying, Readying};
 pub use diagnosing::Diagnosing;
+pub use figuring::{Figures, Figuring, Markdown};
 pub use generated::emission::*;
 pub use generated::library::*;
 pub use generated::matrix::*;
 pub use hearing::{Heard, Hearing, HearingFailure, Placing};
 pub use naming::CommunicationNexus;
 pub use nexus::{Changes, Locking, Nexus, Waking};
-pub use store::{Familial, Opening, Remembering, Store};
+pub use store::{
+    ConfigurationBeforeRenderer, Familial, Opening, Remembering, Store,
+    StoredConfigurationBeforeRenderer,
+};

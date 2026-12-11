@@ -58,6 +58,10 @@ impl Applying for Configuration {
                 unthreaded_option: Some(value),
                 ..self
             },
+            Set::Renderer(value) => Self {
+                renderer_option: Some(value),
+                ..self
+            },
         }
     }
 }
@@ -80,6 +84,7 @@ impl Readying for Configuration {
             pause: self.pause_option?,
             choosing: self.choosing_option.clone()?,
             unthreaded: self.unthreaded_option.clone().unwrap_or(Unthreaded(None)),
+            renderer: self.renderer_option.clone()?,
         })
     }
 }

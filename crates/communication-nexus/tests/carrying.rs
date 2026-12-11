@@ -2,9 +2,12 @@
 
 mod fake;
 
-use communication_nexus::emission::{Emission, Posting_Data};
-use communication_nexus::{Remembering as _, Root};
-use fake::{Scratch, configure, faculty, nexus, session};
+use communication_nexus::emission::{
+    Batch, ContentUri, Drawing_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Height,
+    Picture, Place, Posting_Data, Showing_Data, Size, UserId, Width, Words,
+};
+use communication_nexus::{Heard, Hearing as _, Remembering as _, Root};
+use fake::{LIVING, ROOM, Scratch, configure, faculty, nexus, session};
 use meta_signal_communication_nexus::Choosing;
 use signal_communication_nexus::{
     Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, Output, Refusal,
@@ -69,7 +72,9 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
         .map(|emission| match emission {
             Emission::SignIn(_) => "SignIn",
             Emission::OpenRoom(_) => "OpenRoom",
+            Emission::Draw(_) => "Draw",
             Emission::Post(_) => "Post",
+            Emission::Show(_) => "Show",
             Emission::Listen(_) => "Listen",
             Emission::Deliver(_) => "Deliver",
         })
@@ -125,4 +130,262 @@ fn a_refused_token_is_forgotten_and_the_next_communicate_signs_in_again() {
         .count();
     assert_eq!(signings, 2);
     assert_eq!(*nexus.session.lock().unwrap(), Some(session()));
+}
+
+const CHART: &str = "graph TD\n  A[Question] --> B[Answer]\n";
+
+fn charted(subject: &str) -> Communication {
+    Communication {
+        faculty: faculty("Communication"),
+        subject: Subject(subject.into()),
+        text: Text(format!(
+            "The first paragraph.\n\n```mermaid\n{CHART}```\n\nThe second paragraph.\n"
+        )),
+    }
+}
+
+fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
+    emissions
+        .iter()
+        .map(|emission| match emission {
+            Emission::SignIn(_) => "SignIn",
+            Emission::OpenRoom(_) => "OpenRoom",
+            Emission::Draw(_) => "Draw",
+            Emission::Post(_) => "Post",
+            Emission::Show(_) => "Show",
+            Emission::Listen(_) => "Listen",
+            Emission::Deliver(_) => "Deliver",
+        })
+        .collect()
+}
+
+fn unreached() -> Failure {
+    Failure::Refused(Refused_Data {
+        http_status: HttpStatus(500),
+        error_code: ErrorCode("M_UNKNOWN".into()),
+    })
+}
+
+#[test]
+fn a_chart_is_drawn_before_the_text_without_it_is_posted_and_the_picture_shown_after() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let event_id = nexus
+        .communicate(&charted("The reset rule"))
+        .expect("posted");
+    assert_eq!(event_id, EventId("$post0".into()));
+    let sent = nexus.translator.sent();
+    assert_eq!(kinds(&sent), ["SignIn", "OpenRoom", "Draw", "Post", "Show"]);
+    let Emission::Draw(draw) = &sent[2] else {
+        panic!("a draw");
+    };
+    assert_eq!(draw.chart.0, CHART);
+    assert_eq!(draw.session, session());
+    assert_eq!(draw.renderer, fake::renderer());
+    let Emission::Post(post) = &sent[3] else {
+        panic!("a post");
+    };
+    assert!(post.text.0.contains("The first paragraph."));
+    assert!(post.text.0.contains("The second paragraph."));
+    assert!(!post.text.0.contains("mermaid"));
+    assert!(!post.text.0.contains("A[Question]"));
+    let Emission::Show(show) = &sent[4] else {
+        panic!("a show");
+    };
+    assert_eq!(
+        show.picture,
+        Picture {
+            content_uri: ContentUri("mxc://example.org/picture0".into()),
+            width: Width(640),
+            height: Height(480),
+            size: Size(12_345),
+        }
+    );
+    assert_eq!(show.subject, Subject("The reset rule".into()));
+    assert_eq!(show.room_id.0, ROOM);
+    assert_eq!(
+        nexus
+            .store
+            .root(&EventId("$shown0".into()))
+            .expect("readable"),
+        Some(Root {
+            event_id: EventId("$shown0".into()),
+            faculty: faculty("Communication"),
+            subject: Subject("The reset rule".into()),
+        })
+    );
+}
+
+#[test]
+fn several_charts_are_drawn_in_order_then_shown_in_order() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let communication = Communication {
+        faculty: faculty("Communication"),
+        subject: Subject("Two charts".into()),
+        text: Text(
+            "One.\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nTwo.\n\n```mermaid\ngraph TD\n  C-->D\n```\n"
+                .into(),
+        ),
+    };
+    nexus.communicate(&communication).expect("posted");
+    let sent = nexus.translator.sent();
+    assert_eq!(
+        kinds(&sent),
+        ["SignIn", "OpenRoom", "Draw", "Draw", "Post", "Show", "Show"]
+    );
+    let sources: Vec<String> = sent
+        .iter()
+        .filter_map(|emission| match emission {
+            Emission::Draw(draw) => Some(draw.chart.0.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources, ["graph TD\n  A-->B\n", "graph TD\n  C-->D\n"]);
+    let uris: Vec<String> = sent
+        .iter()
+        .filter_map(|emission| match emission {
+            Emission::Show(show) => Some(show.picture.content_uri.0.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        uris,
+        ["mxc://example.org/picture0", "mxc://example.org/picture1"]
+    );
+}
+
+#[test]
+fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .communicate(&charted("The reset rule"))
+        .expect("posted");
+    nexus.translator.listens.lock().unwrap().extend([
+        Hearing_Data::Heard(Hearing_Data_Heard_Data {
+            words_vector: vec![],
+            batch: Batch("b1".into()),
+        }),
+        Hearing_Data::Heard(Hearing_Data_Heard_Data {
+            words_vector: vec![Words {
+                event_id: EventId("$reply".into()),
+                user_id: UserId(LIVING.into()),
+                place: Place::InThread(EventId("$shown0".into())),
+                text: Text("The chart is clear.".into()),
+            }],
+            batch: Batch("b2".into()),
+        }),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].faculty, faculty("Communication"));
+    assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
+    assert_eq!(delivered[0].text, Text("The chart is clear.".into()));
+}
+
+#[test]
+fn an_undrawn_chart_refuses_the_whole_communicate_before_anything_is_posted() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let failure = unreached();
+    nexus
+        .translator
+        .draws
+        .lock()
+        .unwrap()
+        .push_back(Drawing_Data::Undrawn(failure.clone()));
+    assert_eq!(
+        nexus.communicate(&charted("The reset rule")),
+        Err(Output::CommunicateRefused(Refusal::Undrawn(failure)))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Draw"]
+    );
+}
+
+#[test]
+fn a_second_chart_undrawn_refuses_without_a_post_or_a_show() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let failure = unreached();
+    nexus.translator.draws.lock().unwrap().extend([
+        Drawing_Data::Drawn(Picture {
+            content_uri: ContentUri("mxc://example.org/first".into()),
+            width: Width(1),
+            height: Height(1),
+            size: Size(1),
+        }),
+        Drawing_Data::Undrawn(failure.clone()),
+    ]);
+    let communication = Communication {
+        faculty: faculty("Communication"),
+        subject: Subject("Two charts".into()),
+        text: Text(
+            "```mermaid\ngraph TD\n  A-->B\n```\n\n```mermaid\ngraph TD\n  C-->D\n```\n".into(),
+        ),
+    };
+    assert_eq!(
+        nexus.communicate(&communication),
+        Err(Output::CommunicateRefused(Refusal::Undrawn(failure)))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Draw", "Draw"]
+    );
+}
+
+#[test]
+fn a_text_without_a_chart_emits_no_draw_and_no_show() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let communication = Communication {
+        faculty: faculty("Communication"),
+        subject: Subject("The reset rule".into()),
+        text: Text("Plain words.\n\n```rust\nfn main() {}\n```\n".into()),
+    };
+    nexus.communicate(&communication).expect("posted");
+    let sent = nexus.translator.sent();
+    assert_eq!(kinds(&sent), ["SignIn", "OpenRoom", "Post"]);
+    let Emission::Post(post) = &sent[2] else {
+        panic!("a post");
+    };
+    assert_eq!(post.text, communication.text);
+}
+
+#[test]
+fn a_failed_show_still_answers_with_the_posts_event_id() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .translator
+        .shows
+        .lock()
+        .unwrap()
+        .push_back(Showing_Data::Unshown(unreached()));
+    assert_eq!(
+        nexus.communicate(&charted("The reset rule")),
+        Ok(EventId("$post0".into()))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Draw", "Post", "Show"]
+    );
+    assert!(
+        nexus
+            .store
+            .root(&EventId("$post0".into()))
+            .expect("readable")
+            .is_some()
+    );
 }

@@ -10,8 +10,9 @@ use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
 use signal_communication_nexus::{Communication, EventId, Output};
 
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Listen_Data, OpenRoom_Data,
-    Opening_Data, Post_Data, Posting_Data, Session, SignIn_Data, Signing_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
+    OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data,
 };
 use crate::store::{Remembering as _, Store};
 
@@ -108,7 +109,9 @@ impl<Translator> signal_communication_nexus::Answering for Nexus<Translator>
 where
     SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
     OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
+    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
     Post_Data: Emittable<Translator, Outcome = Posting_Data>,
+    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
     Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
 {

@@ -1,7 +1,8 @@
 //! A Communicate carried: refused until the configuration is ready, refused
 //! a faculty the choosing lets not through, then signed in when no session
-//! is held, the room opened when the Matrix holds none, the thing posted as
-//! a thread root, and its root kept.
+//! is held, the room opened when the Matrix holds none, each chart drawn and
+//! put on the homeserver, the text posted as a thread root, each picture
+//! posted after it, and every post kept as a root of the thing's faculty.
 
 use meta_signal_communication_nexus::Choosing;
 use nexus_exchange::LaneFailure;
@@ -9,9 +10,11 @@ use signal_communication_nexus::{Communication, EventId, Faculty, Failure, Refus
 
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Listen_Data, OpenRoom_Data,
-    Opening_Data, Post_Data, Posting_Data, RoomId, Session, SignIn_Data, Signing_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
+    OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
+    Showing_Data, SignIn_Data, Signing_Data,
 };
+use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
@@ -47,7 +50,10 @@ impl TokenRefusing for Failure {
                         "M_UNKNOWN_TOKEN" | "M_MISSING_TOKEN"
                     )
             }
-            Failure::Unread(_) | Failure::Unreached(_) | Failure::Unintelligible(_) => false,
+            Failure::Unread(_)
+            | Failure::Unreached(_)
+            | Failure::Unintelligible(_)
+            | Failure::Unrendered(_) => false,
         }
     }
 }
@@ -144,11 +150,95 @@ where
     }
 }
 
+impl<Translator> Nexus<Translator>
+where
+    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
+    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
+    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
+{
+    /// Each chart drawn and put on the homeserver, in order; the first that
+    /// fails refuses the whole, before anything is posted.
+    fn pictures(
+        &self,
+        ready: &ReadyConfiguration,
+        session: &Session,
+        charts: Vec<crate::emission::Chart>,
+    ) -> Result<Vec<Picture>, Refusal> {
+        let mut pictures = Vec::with_capacity(charts.len());
+        for chart in charts {
+            match (Draw_Data {
+                session: session.clone(),
+                renderer: ready.renderer.clone(),
+                chart,
+                call_timeout: ready.call_timeout,
+            })
+            .emit(&self.translator)
+            {
+                Drawing_Data::Drawn(picture) => pictures.push(picture),
+                Drawing_Data::Undrawn(failure) => {
+                    self.forget_refused(session, &failure);
+                    return Err(Refusal::Undrawn(failure));
+                }
+                Drawing_Data::LaneFailed(lane_failure) => {
+                    return Err(Refusal::LaneFailed(lane_failure));
+                }
+            }
+        }
+        Ok(pictures)
+    }
+
+    /// Each picture posted after the text and kept as a root of the same
+    /// faculty and subject, so that a reply to it goes back alike. The text
+    /// is posted already, so a picture that fails is reported and the rest
+    /// go on.
+    fn show(
+        &self,
+        ready: &ReadyConfiguration,
+        session: &Session,
+        room_id: &RoomId,
+        communication: &Communication,
+        pictures: Vec<Picture>,
+    ) {
+        for picture in pictures {
+            match (Show_Data {
+                session: session.clone(),
+                room_id: room_id.clone(),
+                picture,
+                subject: communication.subject.clone(),
+                call_timeout: ready.call_timeout,
+            })
+            .emit(&self.translator)
+            {
+                Showing_Data::Shown(event_id) => {
+                    if let Err(diagnostic) = self.store.keep_root(Root {
+                        event_id,
+                        faculty: communication.faculty.clone(),
+                        subject: communication.subject.clone(),
+                    }) {
+                        eprintln!(
+                            "Communication Nexus could not keep a picture's root: {diagnostic:?}"
+                        );
+                    }
+                }
+                Showing_Data::Unshown(failure) => {
+                    self.forget_refused(session, &failure);
+                    eprintln!("Communication Nexus could not post a picture: {failure:?}");
+                }
+                Showing_Data::LaneFailed(lane_failure) => {
+                    eprintln!("Communication Nexus could not post a picture: {lane_failure:?}");
+                }
+            }
+        }
+    }
+}
+
 impl<Translator> Carrying for Nexus<Translator>
 where
     SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
     OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
+    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
     Post_Data: Emittable<Translator, Outcome = Posting_Data>,
+    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
     Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
 {
@@ -178,13 +268,15 @@ where
             }
             Err(Step::LaneFailed(lane_failure)) => return Err(Refusal::LaneFailed(lane_failure)),
         };
+        let figures = communication.text.figures();
+        let pictures = self.pictures(&ready, &session, figures.charts)?;
         match (Post_Data {
             session: session.clone(),
-            room_id,
+            room_id: room_id.clone(),
             living: ready.living.clone(),
             faculty: communication.faculty.clone(),
             subject: communication.subject.clone(),
-            text: communication.text.clone(),
+            text: figures.text,
             call_timeout: ready.call_timeout,
         })
         .emit(&self.translator)
@@ -197,6 +289,7 @@ where
                         subject: communication.subject.clone(),
                     })
                     .map_err(Refusal::Unrecorded)?;
+                self.show(&ready, &session, &room_id, communication, pictures);
                 Ok(event_id)
             }
             Posting_Data::Unposted(failure) => {

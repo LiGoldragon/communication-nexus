@@ -1,17 +1,19 @@
 //! Each emission of the Communication Nexus, carried into the world by its
 //! translator process: the account read with the secret reader and signed
 //! in, with its password or with an access token of it, the private chat
-//! opened, a thing communicated posted as a thread
-//! root, the room listened to, and his words delivered through the Flow
-//! program. The password and the access token are never written: not in a
-//! failure, not in a log.
+//! opened, a chart drawn by the renderer and put on the homeserver, a thing
+//! communicated posted as a thread root, a picture posted, the room
+//! listened to, and his words delivered through the Flow program. The
+//! password and the access token are never written: not in a failure, not
+//! in a log.
 
 use std::process::Command;
 
 use communication_nexus::emission::{
-    AccessToken, Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Hearing_Data_Heard_Data,
-    Homeserver, Listen_Data, OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, RoomId, Session,
-    SignIn_Data, Signing_Data, UserId,
+    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable,
+    Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver, Listen_Data, OpenRoom_Data,
+    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Size, UserId, Width,
 };
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use serde_json::json;
@@ -20,7 +22,9 @@ use signal_communication_nexus::{Diagnostic, EventId, Failure};
 use crate::matrix::{
     Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Syncing as _, Transaction,
 };
-use crate::running::{Run, Running as _, Seconds as _};
+use crate::picturing::Png;
+use crate::rendering::LastWord as _;
+use crate::running::{Run, Running as _, Seconds as _, StandardInput};
 use crate::texting::{FlowRequest as _, PostBody as _};
 use crate::translating::CommunicationTranslator;
 
@@ -73,7 +77,7 @@ impl Reading for SecretReading<'_> {
                 field.name()
             )))
         };
-        let output = match command.run_within(self.within) {
+        let output = match command.run_within(StandardInput::Nothing, self.within) {
             Run::Finished(output) => output,
             Run::Overdue => return Err(unread("did not finish in time".into())),
             Run::Unstarted(error) => return Err(unread(format!("could not be started ({error})"))),
@@ -221,6 +225,8 @@ impl Emittable<CommunicationTranslator> for Post_Data {
                 &json!({
                     "msgtype": "m.text",
                     "body": self.body(),
+                    "format": "org.matrix.custom.html",
+                    "formatted_body": self.formatted_body(),
                     "m.mentions": { "user_ids": [self.living.0] },
                 }),
             )
@@ -228,6 +234,111 @@ impl Emittable<CommunicationTranslator> for Post_Data {
         match posted {
             Ok(event_id) => Posting_Data::Posted(EventId(event_id)),
             Err(failure) => Posting_Data::Unposted(failure),
+        }
+    }
+}
+
+/// A chart drawn by the renderer program, the chart on its standard input
+/// and a PNG on its standard output, then put on the homeserver.
+trait Rendering {
+    fn drawn(&self) -> Result<Png, Failure>;
+    fn uploaded(&self, png: Png) -> Result<Picture, Failure>;
+}
+
+impl Rendering for Draw_Data {
+    fn drawn(&self) -> Result<Png, Failure> {
+        let within = self.call_timeout.0.seconds();
+        let unrendered = |what: String| Failure::Unrendered(Diagnostic(what));
+        let output = match Command::new(&self.renderer.program.0)
+            .args(
+                self.renderer
+                    .argument_vector
+                    .iter()
+                    .map(|argument| &argument.0),
+            )
+            .run_within(
+                StandardInput::Bytes(self.chart.0.clone().into_bytes()),
+                within,
+            ) {
+            Run::Finished(output) => output,
+            Run::Overdue => {
+                return Err(unrendered(format!(
+                    "the renderer did not finish within {} seconds",
+                    within.as_secs()
+                )));
+            }
+            Run::Unstarted(error) => {
+                return Err(unrendered(format!(
+                    "the renderer could not be started: {error}"
+                )));
+            }
+        };
+        if !output.status.success() {
+            return Err(unrendered(format!(
+                "the renderer ended with {}: {}",
+                output.status,
+                output.stderr.last_word()
+            )));
+        }
+        Png::try_from(output.stdout)
+            .map_err(|refusal| unrendered(format!("the renderer's output is not a PNG: {refusal}")))
+    }
+
+    fn uploaded(&self, png: Png) -> Result<Picture, Failure> {
+        let content_uri = self
+            .session
+            .client(self.call_timeout.0.seconds())
+            .upload("/_matrix/media/v3/upload", Png::MIME_TYPE, png.bytes())?
+            .field("content_uri")?;
+        Ok(Picture {
+            content_uri: ContentUri(content_uri),
+            width: Width(i64::from(png.width())),
+            height: Height(i64::from(png.height())),
+            size: Size(i64::try_from(png.bytes().len()).unwrap_or(i64::MAX)),
+        })
+    }
+}
+
+impl Emittable<CommunicationTranslator> for Draw_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Drawing_Data {
+        match self.drawn().and_then(|png| self.uploaded(png)) {
+            Ok(picture) => Drawing_Data::Drawn(picture),
+            Err(failure) => Drawing_Data::Undrawn(failure),
+        }
+    }
+}
+
+/// A picture posted as an image whose caption is the subject: Matrix reads
+/// the body as a caption when the file name differs from it.
+impl Emittable<CommunicationTranslator> for Show_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Showing_Data {
+        let shown = self
+            .session
+            .client(self.call_timeout.0.seconds())
+            .put(
+                &format!(
+                    "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
+                    self.room_id.0.escaped(),
+                    Transaction::fresh().escaped()
+                ),
+                &json!({
+                    "msgtype": "m.image",
+                    "body": self.subject.0,
+                    "filename": format!("{}.{}", self.subject.0, Png::EXTENSION),
+                    "url": self.picture.content_uri.0,
+                    "info": {
+                        "mimetype": Png::MIME_TYPE,
+                        "w": self.picture.width.0,
+                        "h": self.picture.height.0,
+                        "size": self.picture.size.0,
+                    },
+                    "m.mentions": {},
+                }),
+            )
+            .and_then(|answer| answer.field("event_id"));
+        match shown {
+            Ok(event_id) => Showing_Data::Shown(EventId(event_id)),
+            Err(failure) => Showing_Data::Unshown(failure),
         }
     }
 }
@@ -266,7 +377,7 @@ impl Emittable<CommunicationTranslator> for Deliver_Data {
         let within = self.call_timeout.0.seconds();
         let output = match Command::new(&self.flow_program.0)
             .arg(self.flow_request())
-            .run_within(within)
+            .run_within(StandardInput::Nothing, within)
         {
             Run::Finished(output) => output,
             Run::Overdue => {

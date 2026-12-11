@@ -8,7 +8,8 @@
 use nexus_exchange::{LaneFailing, LaneFailure};
 
 use crate::emission::{
-    Delivering_Data, Hearing_Data, Opening_Data, Outcome, Posting_Data, Signing_Data,
+    Delivering_Data, Drawing_Data, Hearing_Data, Opening_Data, Outcome, Posting_Data, Showing_Data,
+    Signing_Data,
 };
 
 impl LaneFailing for Outcome {
@@ -24,6 +25,18 @@ impl LaneFailing for Signing_Data {
 }
 
 impl LaneFailing for Opening_Data {
+    fn lane_failed(lane_failure: LaneFailure) -> Self {
+        Self::LaneFailed(lane_failure)
+    }
+}
+
+impl LaneFailing for Drawing_Data {
+    fn lane_failed(lane_failure: LaneFailure) -> Self {
+        Self::LaneFailed(lane_failure)
+    }
+}
+
+impl LaneFailing for Showing_Data {
     fn lane_failed(lane_failure: LaneFailure) -> Self {
         Self::LaneFailed(lane_failure)
     }
