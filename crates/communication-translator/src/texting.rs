@@ -26,39 +26,39 @@ impl<Value: Datomizable> Compacting for Value {
     }
 }
 
-/// A thing communicated as the living reads it: its subject, the thread it
-/// came from, then its text.
+/// A thing communicated as the living reads it. The root of a thread is
+/// headed by its subject; a post inside a thread is its text alone. No post
+/// names the faculty: his reply goes back to the faculty the Nexus records.
 pub trait PostBody {
-    /// The plain body: the text as it was written, Markdown and all.
+    /// The plain body: for a root its subject, then the text as it was
+    /// written, Markdown and all.
     fn body(&self) -> String;
 
-    /// The body his client shows: the subject in bold and the thread in
-    /// code, then the text's Markdown as HTML. The subject and the thread
-    /// are written as Markdown's own events, so they are escaped as any
-    /// text is.
+    /// The body his client shows: for a root its subject in bold, then the
+    /// text's Markdown as HTML. The subject is written as Markdown's own
+    /// events, so it is escaped as any text is.
     fn formatted_body(&self) -> String;
 }
 
 impl PostBody for Post_Data {
     fn body(&self) -> String {
-        format!(
-            "{}\n{}\n\n{}",
-            self.subject.0,
-            self.faculty.compact_text(),
-            self.text.0
-        )
+        match self.matrix_thread_option {
+            None => format!("{}\n\n{}", self.subject.0, self.text.0),
+            Some(_) => self.text.0.clone(),
+        }
     }
 
     fn formatted_body(&self) -> String {
-        let heading = [
-            Event::Start(Tag::Paragraph),
-            Event::Start(Tag::Strong),
-            Event::Text(self.subject.0.as_str().into()),
-            Event::End(TagEnd::Strong),
-            Event::HardBreak,
-            Event::Code(self.faculty.compact_text().into()),
-            Event::End(TagEnd::Paragraph),
-        ];
+        let heading = match self.matrix_thread_option {
+            None => vec![
+                Event::Start(Tag::Paragraph),
+                Event::Start(Tag::Strong),
+                Event::Text(self.subject.0.as_str().into()),
+                Event::End(TagEnd::Strong),
+                Event::End(TagEnd::Paragraph),
+            ],
+            Some(_) => Vec::new(),
+        };
         let mut html = String::new();
         pulldown_cmark::html::push_html(
             &mut html,
@@ -70,9 +70,10 @@ impl PostBody for Post_Data {
     }
 }
 
-/// The Matrix relationship of a message sent in an existing thread. Every
-/// event in a thread names its canonical root, while its reply metadata names
-/// the event this particular message answers.
+/// The Matrix relationship of a message sent in an existing thread: the
+/// thread alone. Every event in a thread names its canonical root; the event
+/// it answers is named only as the reply fallback for a client that shows no
+/// threads, marked as a fallback, so a client with threads draws no quote.
 pub trait ThreadRelation {
     fn relation(&self) -> Value;
 }
@@ -82,6 +83,7 @@ impl ThreadRelation for SignalMatrixThread {
         json!({
             "rel_type": "m.thread",
             "event_id": self.thread_root.0,
+            "is_falling_back": true,
             "m.in_reply_to": { "event_id": self.reply_to.0 },
         })
     }

@@ -310,7 +310,6 @@ where
             session: session.clone(),
             room_id: room_id.clone(),
             living: ready.living.clone(),
-            faculty: communication.faculty.clone(),
             subject: communication.subject.clone(),
             text: figures.text,
             matrix_thread_option: thread.cloned(),

@@ -19,7 +19,8 @@ Communicated.«$Yb8cR…»
 ```
 
 The text is Markdown. His client shows it formatted, under the subject in
-bold and the faculty in code; its plain body is the text as written. Each
+bold; its plain body is the subject, then the text as written. No post names
+the faculty: his reply goes back to the faculty the Nexus records. Each
 fenced block whose language is `mermaid` is a chart: it is taken out of the
 text, drawn as a picture by the configured renderer, and posted after the
 text as an image whose caption is the subject.
@@ -52,7 +53,10 @@ communication 'CommunicateInThread.{ { !room:example.org $root $question } { { C
 A thread with **only Flow** can send Code Communication a Question containing
 that same request and ask it to relay it. With `communication-mcp`, pass it as
 the tool's `request`. `CommunicatedInThread.<event id>` identifies the new
-reply. The text and any pictures go in the named thread. The room must match
+post. The text and any pictures go in the named thread, the text alone, with
+no subject heading. Each carries the thread relation alone: the event it
+answers is named only as the reply fallback (`is_falling_back: true`), so his
+client draws no quote. The room must match
 the current kept chat; no thread reply opens a room, and each send still
 checks the single-account audience. If he wrote in the room timeline rather
 than a thread, his event is the root of the thread the reply starts.
@@ -101,7 +105,7 @@ translator makes, and everything the call needs is in it:
 | `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
 | `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Surveyed.Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
-| `Post` | posts a thing communicated as a thread root that mentions him, its Markdown as the HTML his client shows | `Posted.EventId` |
+| `Post` | posts a thing communicated that mentions him, its Markdown as the HTML his client shows: as a thread root under its subject, or inside a named thread as its text alone | `Posted.EventId` |
 | `Show` | posts a picture as an image, its caption the subject | `Shown.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |

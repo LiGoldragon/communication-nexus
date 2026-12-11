@@ -204,7 +204,6 @@ pub struct Post_Data {
     pub session: Session,
     pub room_id: RoomId,
     pub living: meta_signal_communication_nexus::Living,
-    pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub matrix_thread_option: core::option::Option<

@@ -6,7 +6,7 @@ Emission
   OpenRoom.{ Session Living CallTimeout }
   Survey.{ Session RoomId CallTimeout }
   Draw.{ Session Renderer Chart CallTimeout }
-  Post.{ Session RoomId Living Faculty Subject Text Option<MatrixThread> CallTimeout }
+  Post.{ Session RoomId Living Subject Text Option<MatrixThread> CallTimeout }
   Show.{ Session RoomId Picture Subject Option<MatrixThread> CallTimeout }
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
   Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout } ]

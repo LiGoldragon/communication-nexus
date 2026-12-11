@@ -52,7 +52,6 @@ fn post(matrix_thread_option: Option<MatrixThread>) -> Post_Data {
         session: session(),
         room_id: RoomId("!destination:example.org".into()),
         living: Living("@li:example.org".into()),
-        faculty: faculty(),
         subject: Subject("The reset rule".into()),
         text: Text("Reset.2 is published; it holds one question for you.".into()),
         matrix_thread_option,
@@ -64,6 +63,7 @@ fn relation() -> serde_json::Value {
     serde_json::json!({
         "rel_type": "m.thread",
         "event_id": "$root",
+        "is_falling_back": true,
         "m.in_reply_to": { "event_id": "$reply" },
     })
 }
@@ -97,10 +97,23 @@ fn empty_subject_does_not_change_the_verbatim_words() {
 }
 
 #[test]
-fn a_post_reads_subject_faculty_then_text() {
+fn a_root_reads_its_subject_then_its_text() {
     assert_eq!(
         post(None).body(),
-        "The reset rule\n{ Code Communication }\n\nReset.2 is published; it holds one question for you."
+        "The reset rule\n\nReset.2 is published; it holds one question for you."
+    );
+}
+
+#[test]
+fn a_post_inside_a_thread_is_its_text_alone() {
+    let post = post(Some(matrix_thread()));
+    assert_eq!(
+        post.body(),
+        "Reset.2 is published; it holds one question for you."
+    );
+    assert_eq!(
+        post.formatted_body(),
+        "<p>Reset.2 is published; it holds one question for you.</p>\n"
     );
 }
 
@@ -149,14 +162,14 @@ fn a_post_is_shown_as_html_its_heading_escaped() {
     post.text = Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into());
     assert_eq!(
         post.formatted_body(),
-        "<p><strong>The &lt;reset&gt; rule</strong><br />\n<code>{ Code Communication }</code></p>\n\
+        "<p><strong>The &lt;reset&gt; rule</strong></p>\n\
          <p><strong>Reset.2</strong> is published:</p>\n\
          <ul>\n<li>one question</li>\n<li><code>one</code> answer</li>\n</ul>\n"
     );
 }
 
 #[test]
-fn a_post_in_an_existing_thread_names_its_root_and_reply() {
+fn a_post_in_an_existing_thread_names_its_root_and_its_reply_only_as_fallback() {
     let post = post(Some(matrix_thread()));
     assert_eq!(post.content()["m.relates_to"], relation());
     // The context's room is not used as a replacement for the request's

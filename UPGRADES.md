@@ -1,5 +1,22 @@
 # Upgrades
 
+## 0.4.5 — plain posts in a thread (46yt, 5kec, jao6; a revision)
+
+No post names the faculty. A thread's root reads its subject, in bold in his
+client, then its text; a post inside a thread is its text alone, with no
+heading. His reply still goes back to the faculty the Nexus records, so the
+`Post` emission no longer carries the faculty.
+
+A post or picture inside a thread carries the thread relation alone: the
+event it answers stays in `m.in_reply_to` only as the reply fallback for a
+client without threads, marked `is_falling_back: true`, so his client draws
+no quote. Until now it was a real reply, and his client quoted the event
+answered above every post.
+
+The emission's wire form changed, so the Nexus and its translator are
+deployed together. The Matrix format is unchanged: no upgrade, and no
+setting to add.
+
 ## 0.4.4 — an emission that goes unobserved (a revision)
 
 The Nexus tells an emission that went unobserved apart from every answer the
