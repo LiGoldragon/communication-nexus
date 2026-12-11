@@ -4,10 +4,11 @@
 use std::sync::RwLock;
 
 use communication_nexus::emission::{
-    AccessToken, Chart, Draw_Data, Drawing_Data, Emittable as _, Homeserver, Session, UserId,
+    AccessToken, Chart, Draw_Data, Drawing_Data, Emittable as _, Homeserver, Session,
 };
 use communication_translator::{CommunicationTranslator, Png, PngRefusal, TranslatorSettings};
 use meta_signal_communication_nexus::{Argument, CallTimeout, Device, Program, Renderer};
+use signal_communication_nexus::UserId;
 use signal_communication_nexus::{Diagnostic, Failure};
 use translator_serving::{DepthLimit, NodeLimit, TextLimits, ValidTextBudget};
 

@@ -5,6 +5,9 @@
 //!
 //! The configuration as 0.3 kept it, before the renderer, is upgraded on
 //! open: every value kept, the renderer unset.
+//!
+//! A value set that changes who the living is forgets the room kept, in the
+//! same commit: the room was his who was the living before.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -20,7 +23,7 @@ use meta_signal_communication_nexus::{
 };
 use signal_communication_nexus::{Diagnostic, EventId};
 
-use crate::configuring::Applying as _;
+use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{Chat, Root, StoredConfiguration};
 use crate::nexus::Locking as _;
@@ -237,7 +240,8 @@ pub trait Remembering {
     /// The configuration as it is kept; nothing set before the first value.
     fn configuration(&self) -> Result<Configuration, Diagnostic>;
 
-    /// Keeps one value set, and answers the configuration after it.
+    /// Keeps one value set, and answers the configuration after it; a
+    /// value that changes who the living is forgets the room kept.
     fn configure(&self, set: Set) -> Result<Configuration, Diagnostic>;
 
     /// The room he is reached in, once one is opened.
@@ -284,6 +288,7 @@ impl Remembering for Store {
 
     fn configure(&self, set: Set) -> Result<Configuration, Diagnostic> {
         let before = self.configuration()?;
+        let forgotten = before.forgets_room(&set) && self.chat()?.is_some();
         let engine = self.engine.locked();
         let present = !engine
             .match_records(QueryPlan::all(self.configuration))
@@ -299,6 +304,11 @@ impl Remembering for Store {
             commit.mutate(self.configuration, stored)
         } else {
             commit.assert(self.configuration, stored)
+        };
+        let commit = if forgotten {
+            commit.retract(self.chat, RecordKey::new(CHAT_KEY))
+        } else {
+            commit
         };
         engine
             .commit_atomic(commit)

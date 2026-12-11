@@ -8,18 +8,20 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
-    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
-    Emittable, Hearing_Data, Height, Homeserver, Listen_Data, OpenRoom_Data, Opening_Data, Picture,
-    Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data,
-    Size, UserId, Width,
+    Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
+    Drawing_Data, Emission, Emittable, Hearing_Data, Height, Homeserver, Listen_Data,
+    OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
+    Showing_Data, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
 };
 use communication_nexus::{Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
     Living, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
 };
+use signal_communication_nexus::UserId;
 use signal_communication_nexus::{Domain, EventId, Faculty, Role};
 
 pub const LIVING: &str = "@li:example.org";
@@ -29,10 +31,12 @@ pub const ROOM: &str = "!chat:example.org";
 #[derive(Default)]
 pub struct Fake {
     pub signings: Mutex<VecDeque<Signing_Data>>,
+    pub surveys: Mutex<VecDeque<Surveying_Data>>,
     pub draws: Mutex<VecDeque<Drawing_Data>>,
     pub posts: Mutex<VecDeque<Posting_Data>>,
     pub shows: Mutex<VecDeque<Showing_Data>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
+    pub listen_gate: Mutex<Option<ListenGate>>,
     pub deliveries: Mutex<VecDeque<Delivering_Data>>,
     pub emitted: Mutex<Vec<Emission>>,
     pub posted: AtomicU64,
@@ -87,6 +91,26 @@ impl Emittable<Fake> for OpenRoom_Data {
     }
 }
 
+/// The room as the Nexus opens it: the machine and the living alone, closed
+/// to the rest.
+pub fn private() -> Audience {
+    Audience {
+        user_id_vector: vec![UserId(MACHINE.into()), UserId(LIVING.into())],
+        access: Access::Closed,
+    }
+}
+
+impl Emittable<Fake> for Survey_Data {
+    fn emit(&self, fake: &Fake) -> Surveying_Data {
+        fake.emitted(Emission::Survey(self.clone()));
+        fake.surveys
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| Surveying_Data::Surveyed(private()))
+    }
+}
+
 impl Emittable<Fake> for Draw_Data {
     fn emit(&self, fake: &Fake) -> Drawing_Data {
         fake.emitted(Emission::Draw(self.clone()));
@@ -128,9 +152,21 @@ impl Emittable<Fake> for Post_Data {
     }
 }
 
+/// A listen held open: it tells the test it has begun, and answers once the
+/// test lets it.
+pub struct ListenGate {
+    pub begun: Sender<()>,
+    pub answer: Receiver<()>,
+}
+
 impl Emittable<Fake> for Listen_Data {
     fn emit(&self, fake: &Fake) -> Hearing_Data {
         fake.emitted(Emission::Listen(self.clone()));
+        let gate = fake.listen_gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.begun.send(()).unwrap();
+            gate.answer.recv().unwrap();
+        }
         fake.listens
             .lock()
             .unwrap()

@@ -3,6 +3,8 @@
 //! is held, the room opened when the Matrix holds none, each chart drawn and
 //! put on the homeserver, the text posted as a thread root, each picture
 //! posted after it, and every post kept as a root of the thing's faculty.
+//! Before each post, the text and every picture, the room is surveyed: the
+//! machine posts into it only while no one but the living could read it.
 
 use meta_signal_communication_nexus::Choosing;
 use nexus_exchange::LaneFailure;
@@ -12,13 +14,14 @@ use crate::configuring::Readying as _;
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
-    Showing_Data, SignIn_Data, Signing_Data,
+    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
 use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::store::Remembering as _;
+use crate::surveying::Surveying as _;
 
 /// Whether the configured choosing lets a faculty through.
 pub trait Letting {
@@ -153,6 +156,7 @@ where
 impl<Translator> Nexus<Translator>
 where
     SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
+    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
     Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
     Show_Data: Emittable<Translator, Outcome = Showing_Data>,
 {
@@ -190,7 +194,7 @@ where
     /// Each picture posted after the text and kept as a root of the same
     /// faculty and subject, so that a reply to it goes back alike. The text
     /// is posted already, so a picture that fails is reported and the rest
-    /// go on.
+    /// go on; a room overheard, or not surveyed, takes none of the rest.
     fn show(
         &self,
         ready: &ReadyConfiguration,
@@ -200,6 +204,10 @@ where
         pictures: Vec<Picture>,
     ) {
         for picture in pictures {
+            if let Err(refusal) = self.surveyed(ready, session, room_id) {
+                eprintln!("Communication Nexus posts no more pictures: {refusal:?}");
+                return;
+            }
             match (Show_Data {
                 session: session.clone(),
                 room_id: room_id.clone(),
@@ -236,6 +244,7 @@ impl<Translator> Carrying for Nexus<Translator>
 where
     SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
     OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
+    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
     Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
     Post_Data: Emittable<Translator, Outcome = Posting_Data>,
     Show_Data: Emittable<Translator, Outcome = Showing_Data>,
@@ -270,6 +279,7 @@ where
         };
         let figures = communication.text.figures();
         let pictures = self.pictures(&ready, &session, figures.charts)?;
+        self.surveyed(&ready, &session, &room_id)?;
         match (Post_Data {
             session: session.clone(),
             room_id: room_id.clone(),

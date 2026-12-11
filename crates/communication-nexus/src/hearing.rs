@@ -3,6 +3,14 @@
 //! first listen of a room only learns how far the room is. Each message of
 //! the living's is placed by its thread's root, delivered to the thread the
 //! root names, and how far the room is heard is kept after each listen.
+//!
+//! The machine acts on the living alone: a message whose sender, as the
+//! homeserver names it, is not the configured living reaches no thread, and
+//! one from an account that is not the machine's own is reported. What a
+//! listen heard is judged against the configuration and the room as they
+//! are when it answers, under the serial lock, so no value set falls between
+//! the judging and the delivery; a listen that answers after the living or
+//! the room changed is dropped, delivered nowhere and kept nowhere.
 
 use std::time::Duration;
 
@@ -18,7 +26,7 @@ use crate::emission::{
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::Chat;
-use crate::nexus::{Nexus, Waking as _};
+use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::store::Remembering as _;
 
 /// What one turn of the hearing came to.
@@ -32,6 +40,9 @@ pub enum Heard {
     /// A listen's words placed and delivered, and how far the room is
     /// heard, kept; how many were delivered.
     Kept(usize),
+    /// The configuration or the room changed while the listen waited:
+    /// nothing delivered, nothing kept, and the next listen is made anew.
+    Stale,
     /// Nothing kept: tried again after the pause.
     Failed(HearingFailure, Pause),
 }
@@ -142,14 +153,32 @@ where
                 return failed(HearingFailure::LaneFailed(lane_failure));
             }
         };
+        let _serial = self.serial.locked();
+        let ready = match (
+            self.store
+                .configuration()
+                .map(|configuration| configuration.ready()),
+            self.store.chat(),
+        ) {
+            (Ok(Some(now)), Ok(Some(kept))) if now.living == ready.living && kept == chat => now,
+            (Err(diagnostic), _) | (_, Err(diagnostic)) => {
+                return failed(HearingFailure::Unrecorded(diagnostic));
+            }
+            (Ok(_), Ok(_)) => return Heard::Stale,
+        };
         let first = chat.batch_option.is_none();
         let mut delivered = 0;
         if !first {
-            for words in heard
-                .words_vector
-                .iter()
-                .filter(|words| words.user_id.0 == ready.living.0)
-            {
+            for words in &heard.words_vector {
+                if words.user_id.0 != ready.living.0 {
+                    if words.user_id != session.user_id {
+                        eprintln!(
+                            "Communication Nexus heard {} from {}, who is not the living: it reaches no thread",
+                            words.event_id.0, words.user_id.0
+                        );
+                    }
+                    continue;
+                }
                 let (faculty, subject) = match self.placed(words, &ready) {
                     Ok(Some(placed)) => placed,
                     Ok(None) => {
@@ -208,7 +237,7 @@ where
                         Duration::from_secs(u64::try_from(pause.0).unwrap_or(0)),
                     );
                 }
-                Heard::Learned | Heard::Kept(_) => {}
+                Heard::Learned | Heard::Kept(_) | Heard::Stale => {}
             }
         }
     }

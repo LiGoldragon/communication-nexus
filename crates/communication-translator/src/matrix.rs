@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use communication_nexus::emission::{Batch, Place, RoomId, UserId, Words};
+use communication_nexus::emission::{Access, Audience, Batch, Place, RoomId, Words};
 use serde_json::{Value, json};
 use signal_communication_nexus::{
-    Diagnostic, ErrorCode, EventId, Failure, HttpStatus, Refused_Data, Text,
+    Diagnostic, ErrorCode, EventId, Failure, HttpStatus, Refused_Data, Text, UserId,
 };
 use ureq::tls::{TlsConfig, TlsProvider};
 
@@ -211,6 +211,115 @@ impl Filtering for RoomId {
                 "ephemeral": { "types": [] },
                 "account_data": { "types": [] }
             }
+        })
+    }
+}
+
+/// The words of a room's state its audience is read from, as Matrix names
+/// them.
+pub struct RoomState;
+
+impl RoomState {
+    pub const MEMBER: &str = "m.room.member";
+    pub const JOIN_RULES: &str = "m.room.join_rules";
+    pub const HISTORY_VISIBILITY: &str = "m.room.history_visibility";
+    /// The state key of a room's one join rule and one history visibility.
+    pub const OF_THE_ROOM: &str = "";
+    pub const JOINED: &str = "join";
+    pub const INVITED: &str = "invite";
+    /// The join rules under which an account enters only when a member
+    /// invites it.
+    pub const CLOSED_JOIN_RULES: [&str; 2] = ["invite", "knock"];
+    /// The history visibilities under which only a member reads the room.
+    pub const CLOSED_HISTORY_VISIBILITIES: [&str; 3] = ["shared", "invited", "joined"];
+}
+
+/// A room's whole state, as `GET /rooms/{room}/state` answers it, read as
+/// its audience: every account joined or invited, named by its member
+/// event's state key and ordered by it, and whether the room is closed to
+/// the rest. State is keyed by its type and its state key: the join rule and
+/// the history visibility are the room's own under the empty key, and any
+/// other key is not theirs. The room is closed only when both are among the
+/// values known to keep the rest out. An answer holding no join of the
+/// machine's own account, no join rule or history visibility, or two events
+/// under one key, is not read as an audience; nothing in it depends on the
+/// order of its events.
+pub trait Surveyable {
+    fn audience(&self, machine: &UserId) -> Result<Audience, Failure>;
+}
+
+impl Surveyable for Value {
+    fn audience(&self, machine: &UserId) -> Result<Audience, Failure> {
+        let unintelligible =
+            |what: &str| Failure::Unintelligible(Diagnostic(format!("the room's state {what}")));
+        let events = self
+            .as_array()
+            .ok_or_else(|| unintelligible("is not a list of events"))?;
+        let mut members = std::collections::BTreeMap::new();
+        let mut join_rule = None;
+        let mut history_visibility = None;
+        for event in events {
+            let kind = event
+                .get("type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| unintelligible("holds an event with no type"))?;
+            let state_key = event.get("state_key").and_then(Value::as_str);
+            let content = |field: &str| {
+                event
+                    .pointer(&format!("/content/{field}"))
+                    .and_then(Value::as_str)
+            };
+            match (kind, state_key) {
+                (RoomState::MEMBER, Some(user_id)) => {
+                    let membership = content("membership")
+                        .ok_or_else(|| unintelligible("holds a member event with no membership"))?;
+                    if members.insert(user_id, membership).is_some() {
+                        return Err(unintelligible("holds two member events for one account"));
+                    }
+                }
+                (RoomState::MEMBER, None) => {
+                    return Err(unintelligible("holds a member event with no state key"));
+                }
+                (RoomState::JOIN_RULES, Some(RoomState::OF_THE_ROOM)) => {
+                    let value = content("join_rule")
+                        .ok_or_else(|| unintelligible("holds a join rule with no value"))?;
+                    if join_rule.replace(value).is_some() {
+                        return Err(unintelligible("holds two join rules"));
+                    }
+                }
+                (RoomState::HISTORY_VISIBILITY, Some(RoomState::OF_THE_ROOM)) => {
+                    let value = content("history_visibility").ok_or_else(|| {
+                        unintelligible("holds a history visibility with no value")
+                    })?;
+                    if history_visibility.replace(value).is_some() {
+                        return Err(unintelligible("holds two history visibilities"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if members.get(machine.0.as_str()) != Some(&RoomState::JOINED) {
+            return Err(unintelligible("holds no join of the machine's own account"));
+        }
+        let join_rule = join_rule.ok_or_else(|| unintelligible("holds no join rule"))?;
+        let history_visibility =
+            history_visibility.ok_or_else(|| unintelligible("holds no history visibility"))?;
+        let access = if RoomState::CLOSED_JOIN_RULES.contains(&join_rule)
+            && RoomState::CLOSED_HISTORY_VISIBILITIES.contains(&history_visibility)
+        {
+            Access::Closed
+        } else {
+            Access::Open
+        };
+        Ok(Audience {
+            user_id_vector: members
+                .into_iter()
+                .filter(|(_, membership)| {
+                    *membership == RoomState::JOINED || *membership == RoomState::INVITED
+                })
+                .map(|(user_id, _)| UserId(user_id.to_owned()))
+                .collect(),
+            access,
         })
     }
 }

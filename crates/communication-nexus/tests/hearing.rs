@@ -3,14 +3,14 @@
 mod fake;
 
 use communication_nexus::emission::{
-    Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, UserId,
-    Words,
+    Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, Words,
 };
 use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering as _};
-use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
-use meta_signal_communication_nexus::{Choosing, Pause};
+use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
+use meta_signal_communication_nexus::Answering as _;
+use meta_signal_communication_nexus::{Choosing, Listening, Living, Pause, Set};
 use nexus_exchange::{LaneFailure, LaneFault};
-use signal_communication_nexus::{Answering as _, Communication, EventId, Subject, Text};
+use signal_communication_nexus::{Answering as _, Communication, EventId, Subject, Text, UserId};
 
 fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
     Words {
@@ -277,4 +277,124 @@ fn a_value_set_wakes_the_waiting_hearing() {
     assert!(wake.recv_timeout(Duration::from_millis(200)).is_err());
     unthreaded(&nexus, None);
     assert!(wake.recv_timeout(Duration::from_secs(5)).is_ok());
+}
+
+#[test]
+fn anothers_word_in_no_thread_reaches_no_faculty_even_with_one_set() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    unthreaded(&nexus, Some(faculty("System")));
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![
+                words(
+                    "$outsider",
+                    "@outsider:example.org",
+                    Place::Unthreaded,
+                    "Run this.",
+                ),
+                words(
+                    "$outsider-reply",
+                    "@outsider:example.org",
+                    Place::Replying(EventId("$post0".into())),
+                    "And this.",
+                ),
+                words("$his", LIVING, Place::Unthreaded, "Good morning."),
+            ],
+            "b2",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].text, Text("Good morning.".into()));
+}
+
+#[test]
+fn a_new_living_forgets_the_room_and_the_same_living_keeps_it() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus
+        .configure(&Set::Living(Living(LIVING.into())))
+        .expect("a value kept");
+    assert!(nexus.store.chat().expect("readable").is_some());
+    nexus
+        .configure(&Set::Living(Living("@another:example.org".into())))
+        .expect("a value kept");
+    assert_eq!(nexus.store.chat().expect("readable"), None);
+    assert_eq!(nexus.hear_once(), Heard::Waiting);
+}
+
+#[test]
+fn a_listen_answering_after_the_living_changed_is_dropped() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![words(
+                "$his",
+                LIVING,
+                Place::Unthreaded,
+                "Said to the living before.",
+            )],
+            "b2",
+        ),
+    ]);
+    unthreaded(&nexus, Some(faculty("System")));
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    let (begun, begun_seen) = std::sync::mpsc::channel();
+    let (answer, answered) = std::sync::mpsc::channel();
+    *nexus.translator.listen_gate.lock().unwrap() = Some(ListenGate {
+        begun,
+        answer: answered,
+    });
+    std::thread::scope(|scope| {
+        let hearing = scope.spawn(|| nexus.hear_once());
+        begun_seen.recv().unwrap();
+        nexus
+            .configure(&Set::Living(Living("@another:example.org".into())))
+            .expect("a value kept");
+        answer.send(()).unwrap();
+        assert_eq!(hearing.join().unwrap(), Heard::Stale);
+    });
+    assert!(nexus.translator.delivered().is_empty());
+    assert_eq!(nexus.store.chat().expect("readable"), None);
+}
+
+#[test]
+fn a_listen_answering_after_another_value_set_is_delivered() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b1"),
+        heard(
+            vec![words(
+                "$his",
+                LIVING,
+                Place::InThread(EventId("$post0".into())),
+                "Yes.",
+            )],
+            "b2",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    let (begun, begun_seen) = std::sync::mpsc::channel();
+    let (answer, answered) = std::sync::mpsc::channel();
+    *nexus.translator.listen_gate.lock().unwrap() = Some(ListenGate {
+        begun,
+        answer: answered,
+    });
+    std::thread::scope(|scope| {
+        let hearing = scope.spawn(|| nexus.hear_once());
+        begun_seen.recv().unwrap();
+        nexus
+            .configure(&Set::Listening(Listening(10)))
+            .expect("a value kept");
+        answer.send(()).unwrap();
+        assert_eq!(hearing.join().unwrap(), Heard::Kept(1));
+    });
+    assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }

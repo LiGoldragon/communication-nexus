@@ -1,7 +1,9 @@
 //! The running Nexus: its Matrix, its translator, the session it holds in
 //! memory alone, and the word the hearing waits on. A Communicate and a
-//! value set are carried one at a time, under the serial lock; the hearing
-//! takes no serial lock, so a listen never holds a Communicate back.
+//! value set are carried one at a time, under the serial lock. The hearing
+//! takes it only to judge and deliver what a listen heard, never while it
+//! listens, so a listen never holds a Communicate back and no value set
+//! falls between what is heard and where it is delivered.
 
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -12,7 +14,7 @@ use signal_communication_nexus::{Communication, EventId, Output};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
     OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data,
+    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
 use crate::store::{Remembering as _, Store};
 
@@ -109,6 +111,7 @@ impl<Translator> signal_communication_nexus::Answering for Nexus<Translator>
 where
     SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
     OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
+    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
     Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
     Post_Data: Emittable<Translator, Outcome = Posting_Data>,
     Show_Data: Emittable<Translator, Outcome = Showing_Data>,

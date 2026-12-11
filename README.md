@@ -75,6 +75,7 @@ translator makes, and everything the call needs is in it:
 |---|---|---|
 | `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `SignedIn.Session` |
 | `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
+| `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Surveyed.Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
 | `Post` | posts a thing communicated as a thread root that mentions him, its Markdown as the HTML his client shows | `Posted.EventId` |
 | `Show` | posts a picture as an image, its caption the subject | `Shown.EventId` |
@@ -100,17 +101,39 @@ A Communicate, one at a time:
 5. Draws each chart of the text, in order, and puts it on the homeserver;
    the first that fails refuses the whole, `Undrawn`, before anything is
    posted.
-6. Posts the text without its charts (`Unposted` on failure), keeps the
+6. Surveys the room before the text and again before each picture. The
+   machine posts to the living alone: when anyone besides the machine and
+   the living is joined or invited, or the room lets anyone join it or read
+   its history, the Communicate is refused `Overheard`, naming them
+   (`Account.<user id>`, or `Anyone`), and nothing is posted; when the
+   members cannot be read it is refused `Unsurveyed`. A survey reads the
+   room as it was a moment before the send: Matrix has no send that holds
+   only while the room is unchanged.
+7. Posts the text without its charts (`Unposted` on failure), keeps the
    root, its faculty and subject (`Unrecorded` on failure), shows each
    picture after it, keeping each as a root of the same faculty and subject,
    so that a reply to a picture goes back alike, and answers
    `Communicated.<event id>` of the text. A picture that fails to post is
-   reported; the text is already posted.
+   reported; the text is already posted. A survey before a picture that
+   refuses stops the pictures left, reported.
 
 The hearing, a thread of its own, waits until the configuration is ready and
 a room is kept, then listens, one listen after another. The first listen of a
 room only learns how far the room is: nothing said before it is delivered.
-Each message of his (the configured `Living`) is placed:
+The machine acts on the living alone. A message is his when its sender, as
+the homeserver names it, is the configured `Living`; any other message
+reaches no thread, and one from an account that is not the machine's own is
+reported with its event id and sender. The listen hears the kept room and
+its messages alone, so an invite, a reaction, a membership change and every
+other room reach nothing, and the Nexus joins no room it is invited to. What
+a listen heard is judged against the configuration and the room as they are
+when it answers, under the serial lock that a value set also takes: a listen
+that answers after the living or the room changed is dropped, delivered
+nowhere and kept nowhere, and the next listen is made anew. A value that
+changes who the living is forgets the kept room in the same commit, so the
+next Communicate opens a room inviting the new living alone.
+
+Each message of his is placed:
 
 - in a thread whose root the Matrix keeps: delivered to that root's faculty,
   with its subject;

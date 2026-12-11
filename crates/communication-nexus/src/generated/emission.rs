@@ -14,10 +14,6 @@ pub struct Homeserver(pub alloc::string::String);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub struct UserId(pub alloc::string::String);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct AccessToken(pub alloc::string::String);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -61,9 +57,23 @@ pub struct Picture {
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Session {
     pub homeserver: Homeserver,
-    pub user_id: UserId,
+    pub user_id: signal_communication_nexus::UserId,
     pub access_token: AccessToken,
     pub device: meta_signal_communication_nexus::Device,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub enum Access {
+    Closed,
+    Open,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub struct Audience {
+    pub user_id_vector: alloc::vec::Vec<signal_communication_nexus::UserId>,
+    pub access: Access,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -78,7 +88,7 @@ pub enum Place {
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Words {
     pub event_id: signal_communication_nexus::EventId,
-    pub user_id: UserId,
+    pub user_id: signal_communication_nexus::UserId,
     pub place: Place,
     pub text: signal_communication_nexus::Text,
 }
@@ -97,6 +107,14 @@ pub struct SignIn_Data {
 pub struct OpenRoom_Data {
     pub session: Session,
     pub living: meta_signal_communication_nexus::Living,
+    pub call_timeout: meta_signal_communication_nexus::CallTimeout,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub struct Survey_Data {
+    pub session: Session,
+    pub room_id: RoomId,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
 }
 #[rustfmt::skip]
@@ -156,6 +174,7 @@ pub struct Deliver_Data {
 pub enum Emission {
     SignIn(SignIn_Data),
     OpenRoom(OpenRoom_Data),
+    Survey(Survey_Data),
     Draw(Draw_Data),
     Post(Post_Data),
     Show(Show_Data),
@@ -176,6 +195,14 @@ pub enum Signing_Data {
 pub enum Opening_Data {
     Opened(RoomId),
     Unopened(signal_communication_nexus::Failure),
+    LaneFailed(nexus_exchange::LaneFailure),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub enum Surveying_Data {
+    Surveyed(Audience),
+    Unsurveyed(signal_communication_nexus::Failure),
     LaneFailed(nexus_exchange::LaneFailure),
 }
 #[rustfmt::skip]
@@ -231,6 +258,7 @@ pub enum Delivering_Data {
 pub enum Outcome {
     Signing(Signing_Data),
     Opening(Opening_Data),
+    Surveying(Surveying_Data),
     Drawing(Drawing_Data),
     Posting(Posting_Data),
     Showing(Showing_Data),
@@ -253,6 +281,10 @@ impl Emitted for SignIn_Data {
 #[rustfmt::skip]
 impl Emitted for OpenRoom_Data {
     type Outcome = Opening_Data;
+}
+#[rustfmt::skip]
+impl Emitted for Survey_Data {
+    type Outcome = Surveying_Data;
 }
 #[rustfmt::skip]
 impl Emitted for Draw_Data {

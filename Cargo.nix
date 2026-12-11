@@ -347,7 +347,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.4.0";
+        version = "0.4.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -436,7 +436,7 @@ rec {
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.4.0";
+        version = "0.4.1";
         edition = "2024";
         crateBin = [
           {
@@ -500,7 +500,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.4.0";
+        version = "0.4.1";
         edition = "2024";
         crateBin = [
           {
@@ -1357,13 +1357,13 @@ rec {
       };
       "meta-signal-communication-nexus" = rec {
         crateName = "meta-signal-communication-nexus";
-        version = "0.4.0";
+        version = "0.4.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-communication-nexus";
-          rev = "de80a2bf2e8db16bdcf74270f9b238424454ac61";
-          sha256 = "0gmavq9nzwv7cnwh4arkn3xy237zsdr0kd5qxzbnbvg3xpmv0xw7";
+          rev = "8ec48f088cfd6323043e7ddbac02e3571c8491de";
+          sha256 = "0fdgqc6gybmxhbbaj8n7ik87yg2i29vgwbrd4kwk230vb82y5ydk";
         };
         libName = "meta_signal_communication_nexus";
         dependencies = [
@@ -2652,13 +2652,13 @@ rec {
       };
       "signal-communication-nexus" = rec {
         crateName = "signal-communication-nexus";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-communication-nexus";
-          rev = "5d226449e5b39612633b9a3811911f91685b7109";
-          sha256 = "12pq5g3fnpxaby333zjappjii4b2vpkv546sgqn3b1bldyzan9qm";
+          rev = "4c18109d50eb38cd61c1f1b3ec3525a77675e782";
+          sha256 = "1bqm9lh91xsdyr246irj8g9jlazm9p6nzd89m5cc89zl31a2r4r5";
         };
         libName = "signal_communication_nexus";
         dependencies = [

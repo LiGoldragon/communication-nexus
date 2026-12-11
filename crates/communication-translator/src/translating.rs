@@ -214,6 +214,7 @@ impl EmissionAnswering for CommunicationTranslator {
         match emission {
             Emission::SignIn(signing) => Outcome::Signing(signing.emit(self)),
             Emission::OpenRoom(opening) => Outcome::Opening(opening.emit(self)),
+            Emission::Survey(surveying) => Outcome::Surveying(surveying.emit(self)),
             Emission::Draw(drawing) => Outcome::Drawing(drawing.emit(self)),
             Emission::Post(posting) => Outcome::Posting(posting.emit(self)),
             Emission::Show(showing) => Outcome::Showing(showing.emit(self)),

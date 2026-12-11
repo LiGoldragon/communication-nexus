@@ -1,10 +1,11 @@
 Emission
 [ nexus_exchange:[ LaneFailure ]
-  signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic ]
+  signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId ]
   meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
                                     Renderer ] ]
 [ SignIn.{ SecretReader Credential Device CallTimeout }
   OpenRoom.{ Session Living CallTimeout }
+  Survey.{ Session RoomId CallTimeout }
   Draw.{ Session Renderer Chart CallTimeout }
   Post.{ Session RoomId Living Faculty Subject Text CallTimeout }
   Show.{ Session RoomId Picture Subject CallTimeout }
@@ -16,6 +17,9 @@ Emission
   Opening.[ Opened.RoomId
             Unopened.Failure
             LaneFailed.LaneFailure ]
+  Surveying.[ Surveyed.Audience              ; who can read what the room is sent
+              Unsurveyed.Failure
+              LaneFailed.LaneFailure ]
   Drawing.[ Drawn.Picture                    ; the chart drawn and put on the homeserver
             Undrawn.Failure
             LaneFailed.LaneFailure ]
@@ -33,7 +37,6 @@ Emission
                LaneFailed.LaneFailure ]
   LaneFailed.LaneFailure ]
 [ Homeserver.String
-  UserId.String
   AccessToken.String
   RoomId.String
   Batch.String                               ; how far the room is heard
@@ -44,6 +47,9 @@ Emission
   Size.Integer                               ; in bytes
   Picture.{ ContentUri Width Height Size }   ; a drawn chart, a PNG on the homeserver
   Session.{ Homeserver UserId AccessToken Device }
+  Access.[ Closed                            ; only an invited account joins, and only a member reads its history
+           Open ]                            ; anyone may join it, or read its history
+  Audience.{ ⟦ UserId ⟧ Access }             ; the accounts joined or invited, and whether the room is closed to the rest
   Place.[ InThread.EventId                   ; in the thread whose root this is
           Replying.EventId                   ; a reply to this post, in no thread
           Unthreaded ]

@@ -13,14 +13,15 @@ use communication_nexus::emission::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable,
     Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver, Listen_Data, OpenRoom_Data,
     Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Size, UserId, Width,
+    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
 };
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use serde_json::json;
-use signal_communication_nexus::{Diagnostic, EventId, Failure};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, UserId};
 
 use crate::matrix::{
-    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Syncing as _, Transaction,
+    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Surveyable as _,
+    Syncing as _, Transaction,
 };
 use crate::picturing::Png;
 use crate::rendering::LastWord as _;
@@ -207,6 +208,27 @@ impl Emittable<CommunicationTranslator> for OpenRoom_Data {
         match opened {
             Ok(room_id) => Opening_Data::Opened(RoomId(room_id)),
             Err(failure) => Opening_Data::Unopened(failure),
+        }
+    }
+}
+
+/// Who can read the room, from its whole state: the Nexus judges it.
+impl Emittable<CommunicationTranslator> for Survey_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Surveying_Data {
+        let surveyed = self
+            .session
+            .client(self.call_timeout.0.seconds())
+            .get(
+                &format!(
+                    "/_matrix/client/v3/rooms/{}/state",
+                    self.room_id.0.escaped()
+                ),
+                &[],
+            )
+            .and_then(|state| state.audience(&self.session.user_id));
+        match surveyed {
+            Ok(audience) => Surveying_Data::Surveyed(audience),
+            Err(failure) => Surveying_Data::Unsurveyed(failure),
         }
     }
 }

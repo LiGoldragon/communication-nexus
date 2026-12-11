@@ -3,15 +3,17 @@
 mod fake;
 
 use communication_nexus::emission::{
-    Batch, ContentUri, Drawing_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Height,
-    Picture, Place, Posting_Data, Showing_Data, Size, UserId, Width, Words,
+    Access, Audience, Batch, ContentUri, Drawing_Data, Emission, Hearing_Data,
+    Hearing_Data_Heard_Data, Height, Picture, Place, Posting_Data, Showing_Data, Size,
+    Surveying_Data, Width, Words,
 };
 use communication_nexus::{Heard, Hearing as _, Remembering as _, Root};
-use fake::{LIVING, ROOM, Scratch, configure, faculty, nexus, session};
+use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private, session};
 use meta_signal_communication_nexus::Choosing;
+use signal_communication_nexus::UserId;
 use signal_communication_nexus::{
-    Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, Output, Refusal,
-    Refused_Data, Subject, Text,
+    Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, Output, Overhearer,
+    Refusal, Refused_Data, Subject, Text,
 };
 
 fn communication(domain: &str, subject: &str) -> Communication {
@@ -72,6 +74,7 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
         .map(|emission| match emission {
             Emission::SignIn(_) => "SignIn",
             Emission::OpenRoom(_) => "OpenRoom",
+            Emission::Survey(_) => "Survey",
             Emission::Draw(_) => "Draw",
             Emission::Post(_) => "Post",
             Emission::Show(_) => "Show",
@@ -79,7 +82,10 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
             Emission::Deliver(_) => "Deliver",
         })
         .collect();
-    assert_eq!(kinds, ["SignIn", "OpenRoom", "Post", "Post"]);
+    assert_eq!(
+        kinds,
+        ["SignIn", "OpenRoom", "Survey", "Post", "Survey", "Post"]
+    );
     assert_eq!(
         nexus.store.root(&first).expect("readable"),
         Some(Root {
@@ -150,6 +156,7 @@ fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
         .map(|emission| match emission {
             Emission::SignIn(_) => "SignIn",
             Emission::OpenRoom(_) => "OpenRoom",
+            Emission::Survey(_) => "Survey",
             Emission::Draw(_) => "Draw",
             Emission::Post(_) => "Post",
             Emission::Show(_) => "Show",
@@ -176,21 +183,26 @@ fn a_chart_is_drawn_before_the_text_without_it_is_posted_and_the_picture_shown_a
         .expect("posted");
     assert_eq!(event_id, EventId("$post0".into()));
     let sent = nexus.translator.sent();
-    assert_eq!(kinds(&sent), ["SignIn", "OpenRoom", "Draw", "Post", "Show"]);
+    assert_eq!(
+        kinds(&sent),
+        [
+            "SignIn", "OpenRoom", "Draw", "Survey", "Post", "Survey", "Show"
+        ]
+    );
     let Emission::Draw(draw) = &sent[2] else {
         panic!("a draw");
     };
     assert_eq!(draw.chart.0, CHART);
     assert_eq!(draw.session, session());
     assert_eq!(draw.renderer, fake::renderer());
-    let Emission::Post(post) = &sent[3] else {
+    let Emission::Post(post) = &sent[4] else {
         panic!("a post");
     };
     assert!(post.text.0.contains("The first paragraph."));
     assert!(post.text.0.contains("The second paragraph."));
     assert!(!post.text.0.contains("mermaid"));
     assert!(!post.text.0.contains("A[Question]"));
-    let Emission::Show(show) = &sent[4] else {
+    let Emission::Show(show) = &sent[6] else {
         panic!("a show");
     };
     assert_eq!(
@@ -234,7 +246,10 @@ fn several_charts_are_drawn_in_order_then_shown_in_order() {
     let sent = nexus.translator.sent();
     assert_eq!(
         kinds(&sent),
-        ["SignIn", "OpenRoom", "Draw", "Draw", "Post", "Show", "Show"]
+        [
+            "SignIn", "OpenRoom", "Draw", "Draw", "Survey", "Post", "Survey", "Show", "Survey",
+            "Show"
+        ]
     );
     let sources: Vec<String> = sent
         .iter()
@@ -355,8 +370,8 @@ fn a_text_without_a_chart_emits_no_draw_and_no_show() {
     };
     nexus.communicate(&communication).expect("posted");
     let sent = nexus.translator.sent();
-    assert_eq!(kinds(&sent), ["SignIn", "OpenRoom", "Post"]);
-    let Emission::Post(post) = &sent[2] else {
+    assert_eq!(kinds(&sent), ["SignIn", "OpenRoom", "Survey", "Post"]);
+    let Emission::Post(post) = &sent[3] else {
         panic!("a post");
     };
     assert_eq!(post.text, communication.text);
@@ -379,7 +394,9 @@ fn a_failed_show_still_answers_with_the_posts_event_id() {
     );
     assert_eq!(
         kinds(&nexus.translator.sent()),
-        ["SignIn", "OpenRoom", "Draw", "Post", "Show"]
+        [
+            "SignIn", "OpenRoom", "Draw", "Survey", "Post", "Survey", "Show"
+        ]
     );
     assert!(
         nexus
@@ -388,4 +405,138 @@ fn a_failed_show_still_answers_with_the_posts_event_id() {
             .expect("readable")
             .is_some()
     );
+}
+
+fn overheard_by(outsider: &str) -> Audience {
+    Audience {
+        user_id_vector: vec![
+            UserId(MACHINE.into()),
+            UserId(LIVING.into()),
+            UserId(outsider.into()),
+        ],
+        access: Access::Closed,
+    }
+}
+
+#[test]
+fn a_room_holding_another_account_is_overheard_and_nothing_is_posted() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .translator
+        .surveys
+        .lock()
+        .unwrap()
+        .push_back(Surveying_Data::Surveyed(overheard_by(
+            "@outsider:example.org",
+        )));
+    assert_eq!(
+        nexus.communicate(&charted("The reset rule")),
+        Err(Output::CommunicateRefused(Refusal::Overheard(vec![
+            Overhearer::Account(UserId("@outsider:example.org".into()))
+        ])))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Draw", "Survey"]
+    );
+}
+
+#[test]
+fn a_room_open_to_anyone_is_overheard_and_nothing_is_posted() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .translator
+        .surveys
+        .lock()
+        .unwrap()
+        .push_back(Surveying_Data::Surveyed(Audience {
+            access: Access::Open,
+            ..private()
+        }));
+    assert_eq!(
+        nexus.communicate(&communication("Communication", "The reset rule")),
+        Err(Output::CommunicateRefused(Refusal::Overheard(vec![
+            Overhearer::Anyone
+        ])))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Survey"]
+    );
+}
+
+#[test]
+fn a_room_whose_members_cannot_be_read_is_unsurveyed_and_nothing_is_posted() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .translator
+        .surveys
+        .lock()
+        .unwrap()
+        .push_back(Surveying_Data::Unsurveyed(unreached()));
+    assert_eq!(
+        nexus.communicate(&communication("Communication", "The reset rule")),
+        Err(Output::CommunicateRefused(Refusal::Unsurveyed(unreached())))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        ["SignIn", "OpenRoom", "Survey"]
+    );
+}
+
+#[test]
+fn an_account_entering_after_the_text_stops_the_pictures() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus.translator.surveys.lock().unwrap().extend([
+        Surveying_Data::Surveyed(private()),
+        Surveying_Data::Surveyed(overheard_by("@outsider:example.org")),
+    ]);
+    let communication = Communication {
+        faculty: faculty("Communication"),
+        subject: Subject("Two charts".into()),
+        text: Text(
+            "One.\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nTwo.\n\n```mermaid\ngraph TD\n  C-->D\n```\n"
+                .into(),
+        ),
+    };
+    assert_eq!(
+        nexus.communicate(&communication),
+        Ok(EventId("$post0".into()))
+    );
+    assert_eq!(
+        kinds(&nexus.translator.sent()),
+        [
+            "SignIn", "OpenRoom", "Draw", "Draw", "Survey", "Post", "Survey"
+        ]
+    );
+}
+
+#[test]
+fn the_survey_is_of_the_kept_room_with_the_session() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .communicate(&communication("Communication", "The reset rule"))
+        .expect("posted");
+    let surveys: Vec<_> = nexus
+        .translator
+        .sent()
+        .into_iter()
+        .filter_map(|emission| match emission {
+            Emission::Survey(survey) => Some(survey),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(surveys.len(), 1);
+    assert_eq!(surveys[0].room_id.0, ROOM);
+    assert_eq!(surveys[0].session, session());
 }

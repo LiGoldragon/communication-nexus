@@ -2,10 +2,11 @@
 //! argument his words reach Flow with.
 
 use communication_nexus::emission::{
-    AccessToken, Deliver_Data, Homeserver, Post_Data, RoomId, Session, UserId,
+    AccessToken, Deliver_Data, Homeserver, Post_Data, RoomId, Session,
 };
 use communication_translator::{FlowRequest as _, PostBody as _};
 use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
+use signal_communication_nexus::UserId;
 use signal_communication_nexus::{Domain, Faculty, Role, Subject, Text};
 
 fn faculty() -> Faculty {

@@ -1,5 +1,29 @@
 # Upgrades
 
+## 0.4.1 — the machine acts on the living alone (a revision)
+
+His word (szc8): the machine answers no account but his. It has heard only
+the configured `Living` since 0.1.0; this revision makes the rest of it hold
+and shows it:
+
+- Before the text and before each picture the room is surveyed, a new
+  emission `Survey` reading its whole state. When anyone besides the machine
+  and the living is joined or invited, or the room lets anyone join it or
+  read its history, the Communicate is refused `Overheard`, naming them, and
+  nothing is posted; members that cannot be read refuse it `Unsurveyed`.
+- A value that changes who the living is forgets the kept room in the same
+  commit; the next Communicate opens a room inviting the new living alone.
+- What a listen heard is judged against the configuration and the room as
+  they are when it answers, under the serial lock: a listen that answers
+  after the living or the room changed delivers nothing and keeps nothing.
+- A message heard from an account that is neither the living nor the machine
+  is reported with its event id and sender.
+
+On Signal Communication 0.4.0 (4c18109), which adds `Overheard` and
+`Unsurveyed`, and Meta Signal Communication 0.4.1 (8ec48f0). The emission's
+`UserId` is the contract's. The Matrix format is unchanged: no upgrade, and
+no setting to add.
+
 ## 0.4.0 — Markdown and charts (a subversion)
 
 The text is Markdown (mg88): a post carries it as the formatted body his

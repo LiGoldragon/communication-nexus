@@ -1,7 +1,8 @@
 //! A recorded sync read into words, and a reply's fallback taken off.
 
-use communication_nexus::emission::{Batch, Place, RoomId, UserId, Words};
+use communication_nexus::emission::{Batch, Place, RoomId, Words};
 use communication_translator::{Hearable as _, Syncing as _, Unquoting as _};
+use signal_communication_nexus::UserId;
 use signal_communication_nexus::{EventId, Text};
 
 const ROOM: &str = "!chat:example.org";

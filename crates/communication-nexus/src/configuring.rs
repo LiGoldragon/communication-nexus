@@ -6,6 +6,22 @@ use meta_signal_communication_nexus::{Configuration, Set, Unthreaded};
 
 use crate::generated::library::ReadyConfiguration;
 
+/// Whether a value set ends the room kept: the room was opened for the
+/// living, inviting him alone, so another living is reached in a room of
+/// his own and never in the room of the one before.
+pub trait Rebinding {
+    fn forgets_room(&self, set: &Set) -> bool;
+}
+
+impl Rebinding for Configuration {
+    fn forgets_room(&self, set: &Set) -> bool {
+        match set {
+            Set::Living(living) => self.living_option.as_ref() != Some(living),
+            _ => false,
+        }
+    }
+}
+
 /// The configuration after one value is set; every other value stays.
 pub trait Applying {
     fn applied(self, set: Set) -> Self;
