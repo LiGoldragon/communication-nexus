@@ -1,5 +1,29 @@
 # Upgrades
 
+## 0.5.2 — the ordinary and meta greetings include their imports (fyy5)
+
+The translator and daemon now greet with the `DIGEST` emitted by Ethos Zero
+41.0.1 for each Signal contract. The old digest hashed the authored file's
+bytes, comments and all; the new digest covers its canonical Ethos and the
+digests of the namespaces it uses, in first-use order.
+
+| Binary lane | 0.5.1 digest | 0.5.2 digest | Imported digests |
+|---|---:|---:|---|
+| Ordinary | 5394480868522169780 | -5795954317717250526 | nexus |
+| Meta | -7090783598654747280 | -2302633821695613921 | signal-communication-nexus, nexus |
+
+Replace the daemon, translator and clients as one package. An old and a new
+binary peer on either lane return `ContractMismatch` before a query opens.
+The CLIs still send text to the translator; neither the Matrix HTTP client
+nor the emission lane acquires a greeting. The Matrix format and settings
+are unchanged; no data migration is needed. The pair launcher now returns
+success on an intentional TERM or INT, as the shared serving specifies.
+
+All four workspace crates take the Signal 16 cohort. The Emission projection
+keeps the type-to-outcome mapping (`Emitted`); the only `Emittable` is the
+one from translator-contract. All eight Ethos files, including both contracts,
+were regenerated. There were no omitted edges to hand-written namespaces.
+
 ## 0.5.1 — a stopped pair starts again over its old sockets (vtdy; a revision)
 
 On nexus aaf1949, whose nexus-serving 0.10.1 reopens a socket a stopped

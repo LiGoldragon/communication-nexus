@@ -39,7 +39,16 @@ pub use calling::{Called, Calling, LastWord, MatrixCalling, Request, Verb, Waiti
 #[cfg(feature = "emitting")]
 pub use emitting::{Field, Reading, SecretReading};
 #[cfg(feature = "emitting")]
-pub use generated::flow::*;
+pub use generated::flow;
+// Flow's digest belongs to its Library, not to the Emission at this root.
+// Keep the existing Flow types, archives and resolvers at their public paths.
+#[cfg(feature = "emitting")]
+pub use flow::{
+    ArchivedContext, ArchivedFlowContext, ArchivedFlowLiving, ArchivedMatrixEdit_Data,
+    ArchivedMatrixThread_Data, Context, ContextResolver, FlowContext, FlowContextResolver,
+    FlowLiving, FlowLivingResolver, MatrixEdit_Data, MatrixEdit_DataResolver, MatrixThread_Data,
+    MatrixThread_DataResolver,
+};
 #[cfg(feature = "emitting")]
 pub use matrix::{
     Edit, Editing, Fielded, Filtering, Hearable, InSession, Listenable, Message, Resolving,

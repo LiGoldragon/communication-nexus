@@ -1,7 +1,7 @@
 //! The Nexus's end of an emission: the value sent to its translator, and
 //! the outcome it is answered with, or that the emission went unobserved.
 //!
-//! Hand-written: the generated `Emittable` is the world's end, the
+//! The shared adapter's `Emittable` is the world's end, the
 //! translator's, and cannot fail; the Nexus's end can, and tells an emission
 //! that was not observed apart from every answer the translator gives.
 

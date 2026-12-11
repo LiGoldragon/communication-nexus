@@ -1,7 +1,7 @@
 {
   description = "The Communication Nexus: the channel between the living and the flows, over Matrix, one thread per thing communicated.";
   inputs.base.url = "git+https://github.com/LiGoldragon/build-base?ref=refs/heads/main&rev=a019d3d7daedec5f799fbd11ec85b432a36eb15a";
-  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=e6081fccf52a60b8facd8f66b79f733f5e093689";
+  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=f7c5925d594e424126fdd999a4c3e02fd92c9671";
   inputs.ethos.inputs.base.follows = "base";
   outputs =
     { self, base, ethos }:
