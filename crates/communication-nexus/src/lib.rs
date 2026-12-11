@@ -38,7 +38,7 @@ pub use generated::matrix::*;
 pub use hearing::{Heard, Hearing, HearingFailure, Placing};
 pub use naming::CommunicationNexus;
 pub use nexus::{Changes, Locking, Nexus, Waking};
-pub use parting::{Part, Parting};
+pub use parting::{FrontMatter, Part, Parting};
 pub use store::{
     ConfigurationBeforeRenderer, Familial, Opening, Remembering, Store,
     StoredConfigurationBeforeRenderer,

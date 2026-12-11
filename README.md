@@ -76,7 +76,10 @@ its text alone, mentioning no one. A ```mermaid block is a picture drawn by
 the renderer and captioned with the subject. A Markdown image whose
 destination is a path, relative to the file's directory or absolute, is
 that PNG, captioned with its alternative text. An image at a URL stays in
-the text as written. Each message follows the one before it.
+the text as written. Each message follows the one before it. The YAML
+front matter a file opens with, from a first line `---` to its closing
+`---` or `...`, is the file's record of itself and is not posted; a rule
+anywhere else stays in the text.
 
 Everything is read, drawn and put on the homeserver before anything is
 posted. A file that cannot be read, or a picture that is not a readable

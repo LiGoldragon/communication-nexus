@@ -22,6 +22,13 @@ impl Markdown {
     pub fn options() -> Options {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
     }
+
+    /// What the Nexus reads a text with: the options, and the YAML front
+    /// matter a file may open with, which holds no figure and which a file
+    /// communicated leaves out.
+    pub fn reading_options() -> Options {
+        Self::options() | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+    }
 }
 
 /// Where a Markdown image says its picture is: a URL, or a path on this
@@ -104,7 +111,9 @@ impl Figuring for Text {
     fn placed(&self) -> Vec<Placed> {
         let mut placed = Vec::new();
         let mut open: Option<Placed> = None;
-        for (event, span) in Parser::new_ext(&self.0, Markdown::options()).into_offset_iter() {
+        for (event, span) in
+            Parser::new_ext(&self.0, Markdown::reading_options()).into_offset_iter()
+        {
             match event {
                 Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
                     if info.split_whitespace().next() == Some(Markdown::CHART_LANGUAGE) =>

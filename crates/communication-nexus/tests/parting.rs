@@ -2,7 +2,7 @@
 
 use communication_nexus::Figuring as _;
 use communication_nexus::emission::{Caption, Chart};
-use communication_nexus::{Part, Parting as _};
+use communication_nexus::{FrontMatter as _, Part, Parting as _};
 use signal_communication_nexus::{FilePath, Text};
 
 fn file() -> FilePath {
@@ -97,5 +97,59 @@ fn a_communication_keeps_its_images_and_loses_its_charts() {
     assert_eq!(
         figures.charts,
         vec![Chart("flowchart LR\n  a --> b\n".into())]
+    );
+}
+
+#[test]
+fn a_file_opening_with_front_matter_leaves_it_out() {
+    let text = Text(
+        "---\nmodule: vision:messaging-nexus:0\ndescription: So that a thread and he reach each other.\n---\n\n```mermaid\nflowchart TB\n  a --> b\n```\n\nThe sketch.\n"
+            .into(),
+    );
+    assert_eq!(
+        text.parts(&file()),
+        vec![
+            Part::Charted(Chart("flowchart TB\n  a --> b\n".into())),
+            written("The sketch."),
+        ]
+    );
+}
+
+#[test]
+fn front_matter_may_close_with_three_dots() {
+    let text = Text("---\ntitle: Steps\n...\nRead them.\n".into());
+    assert!(text.front_matter().is_some());
+    assert_eq!(text.parts(&file()), vec![written("Read them.")]);
+}
+
+#[test]
+fn a_rule_after_the_opening_stays_in_the_text() {
+    let text = Text("Before.\n\n---\n\nAfter.\n---\n".into());
+    assert_eq!(text.front_matter(), None);
+    assert_eq!(
+        text.parts(&file()),
+        vec![written("Before.\n\n---\n\nAfter.\n---")]
+    );
+}
+
+#[test]
+fn an_opening_rule_with_no_closing_line_is_no_front_matter() {
+    let text = Text("---\nmodule: vision:steps:0\n\nRead them.\n".into());
+    assert_eq!(text.front_matter(), None);
+    assert_eq!(
+        text.parts(&file()),
+        vec![written("---\nmodule: vision:steps:0\n\nRead them.")]
+    );
+}
+
+#[test]
+fn front_matter_holds_no_figure() {
+    let text = Text("---\npicture: ![a](a.png)\n---\n![b](b.png)\n".into());
+    assert_eq!(
+        text.parts(&file()),
+        vec![Part::Pictured(
+            FilePath("/home/li/notes/b.png".into()),
+            Caption("b".into())
+        )]
     );
 }

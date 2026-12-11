@@ -1,5 +1,16 @@
 # Upgrades
 
+## 0.4.7 — a file's front matter is not posted (apyz; a revision)
+
+`CommunicateFile` leaves out the YAML front matter a file opens with, as
+Markdown reads a YAML-style metadata block: a first line `---`, a line
+that is not blank after it, and a closing line `---` or `...`. The parts
+begin after it. A rule anywhere else stays in the text, and a file that
+opens with a rule and no closing line is posted as written. The front
+matter holds no figure. `Communicate` and the translator's rendering are
+unchanged. The Matrix format is unchanged: no upgrade, and no setting to
+add.
+
 ## 0.4.6 — a file posted as a thread of its own (ip6l; a revision)
 
 `CommunicateFile.{ Communication FilePath }`, from Signal Communication
