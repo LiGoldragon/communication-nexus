@@ -1,6 +1,7 @@
 //! Each emission of the Communication Nexus, carried into the world by its
 //! translator process: the account read with the secret reader and signed
-//! in, the private chat opened, a thing communicated posted as a thread
+//! in, with its password or with an access token of it, the private chat
+//! opened, a thing communicated posted as a thread
 //! root, the room listened to, and his words delivered through the Flow
 //! program. The password and the access token are never written: not in a
 //! failure, not in a log.
@@ -12,6 +13,7 @@ use communication_nexus::emission::{
     Homeserver, Listen_Data, OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, RoomId, Session,
     SignIn_Data, Signing_Data, UserId,
 };
+use meta_signal_communication_nexus::{Credential, Device, Entry};
 use serde_json::json;
 use signal_communication_nexus::{Diagnostic, EventId, Failure};
 
@@ -22,11 +24,13 @@ use crate::running::{Run, Running as _, Seconds as _};
 use crate::texting::{FlowRequest as _, PostBody as _};
 use crate::translating::CommunicationTranslator;
 
-/// One field of the credential entry: the password on its first line, the
-/// Matrix user id in `login`, the homeserver's URL in `homeserver`.
+/// One field of the credential entry: the password or the access token on
+/// its first line, the Matrix user id in `login`, the homeserver's URL in
+/// `homeserver`.
 #[derive(Clone, Copy)]
 pub enum Field {
     Password,
+    AccessToken,
     Login,
     Homeserver,
 }
@@ -35,6 +39,7 @@ impl Field {
     fn name(self) -> &'static str {
         match self {
             Field::Password => "password",
+            Field::AccessToken => "access token",
             Field::Login => "login",
             Field::Homeserver => "homeserver",
         }
@@ -49,7 +54,7 @@ pub struct SecretReading<'reading> {
 }
 
 pub trait Reading {
-    /// One field, read with `<reader> show -o <entry>` for the password and
+    /// One field, read with `<reader> show -o <entry>` for the first line and
     /// `<reader> show <entry> <field>` for the others. A failure names the
     /// field and the reader's exit alone; nothing it printed is kept.
     fn read(&self, field: Field) -> Result<String, Failure>;
@@ -59,7 +64,7 @@ impl Reading for SecretReading<'_> {
     fn read(&self, field: Field) -> Result<String, Failure> {
         let mut command = Command::new(self.reader);
         match field {
-            Field::Password => command.args(["show", "-o", self.entry]),
+            Field::Password | Field::AccessToken => command.args(["show", "-o", self.entry]),
             Field::Login | Field::Homeserver => command.args(["show", self.entry, field.name()]),
         };
         let unread = |what: String| {
@@ -79,7 +84,9 @@ impl Reading for SecretReading<'_> {
         let text = String::from_utf8(output.stdout)
             .map_err(|_| unread("answered what is not UTF-8".into()))?;
         let value = match field {
-            Field::Password => text.lines().next().unwrap_or_default().to_owned(),
+            Field::Password | Field::AccessToken => {
+                text.lines().next().unwrap_or_default().to_owned()
+            }
             Field::Login | Field::Homeserver => text.trim().to_owned(),
         };
         if value.is_empty() {
@@ -89,27 +96,34 @@ impl Reading for SecretReading<'_> {
     }
 }
 
-impl Emittable<CommunicationTranslator> for SignIn_Data {
-    fn emit(&self, _translator: &CommunicationTranslator) -> Signing_Data {
-        let within = self.call_timeout.0.seconds();
-        let reading = SecretReading {
+/// The account signed in by the secret its entry keeps.
+trait SigningIn {
+    /// The entry read within the call timeout.
+    fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading>;
+
+    /// The Matrix login with the password, which gives the Nexus's own
+    /// device a token.
+    fn with_password(&self, reading: &SecretReading) -> Result<Session, Failure>;
+
+    /// The access token as it is kept: the homeserver names the account
+    /// and the device it belongs to.
+    fn with_access_token(&self, reading: &SecretReading) -> Result<Session, Failure>;
+}
+
+impl SigningIn for SignIn_Data {
+    fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading> {
+        SecretReading {
             reader: &self.secret_reader.0,
-            entry: &self.credential.0,
-            within,
-        };
-        let account = reading.read(Field::Password).and_then(|password| {
-            Ok((
-                password,
-                reading.read(Field::Login)?,
-                reading.read(Field::Homeserver)?,
-            ))
-        });
-        let (password, login, homeserver) = match account {
-            Ok(account) => account,
-            Err(failure) => return Signing_Data::Unsigned(failure),
-        };
-        let client = Client::new(&homeserver, None, within);
-        let answer = client.post(
+            entry: &entry.0,
+            within: self.call_timeout.0.seconds(),
+        }
+    }
+
+    fn with_password(&self, reading: &SecretReading) -> Result<Session, Failure> {
+        let password = reading.read(Field::Password)?;
+        let login = reading.read(Field::Login)?;
+        let homeserver = reading.read(Field::Homeserver)?;
+        let answer = Client::new(&homeserver, None, reading.within).post(
             "/_matrix/client/v3/login",
             &json!({
                 "type": "m.login.password",
@@ -120,14 +134,40 @@ impl Emittable<CommunicationTranslator> for SignIn_Data {
             }),
         );
         drop(password);
-        let signed_in = answer.and_then(|answer| {
-            Ok(Session {
-                homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
-                user_id: UserId(answer.field("user_id").unwrap_or(login)),
-                access_token: AccessToken(answer.field("access_token")?),
-                device: self.device.clone(),
-            })
-        });
+        let answer = answer?;
+        Ok(Session {
+            homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
+            user_id: UserId(answer.field("user_id").unwrap_or(login)),
+            access_token: AccessToken(answer.field("access_token")?),
+            device: self.device.clone(),
+        })
+    }
+
+    fn with_access_token(&self, reading: &SecretReading) -> Result<Session, Failure> {
+        let token = reading.read(Field::AccessToken)?;
+        let homeserver = reading.read(Field::Homeserver)?;
+        let answer = Client::new(&homeserver, Some(&token), reading.within)
+            .get("/_matrix/client/v3/account/whoami", &[])?;
+        Ok(Session {
+            homeserver: Homeserver(homeserver.trim_end_matches('/').to_owned()),
+            user_id: UserId(answer.field("user_id")?),
+            // The token's own device; a token the homeserver names no
+            // device for keeps the configured name.
+            device: answer
+                .field("device_id")
+                .map(Device)
+                .unwrap_or_else(|_| self.device.clone()),
+            access_token: AccessToken(token),
+        })
+    }
+}
+
+impl Emittable<CommunicationTranslator> for SignIn_Data {
+    fn emit(&self, _translator: &CommunicationTranslator) -> Signing_Data {
+        let signed_in = match &self.credential {
+            Credential::Password(entry) => self.with_password(&self.reading(entry)),
+            Credential::AccessToken(entry) => self.with_access_token(&self.reading(entry)),
+        };
         match signed_in {
             Ok(session) => Signing_Data::SignedIn(session),
             Err(failure) => Signing_Data::Unsigned(failure),

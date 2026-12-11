@@ -80,8 +80,11 @@ A Communicate, one at a time:
 1. Refused `Unconfigured` until every setting but `Unthreaded` is set.
 2. Refused `Unchosen` unless the configured choosing lets the faculty through:
    `Everyone`, or `Listed` with the faculty in the list.
-3. Signs in when it holds no session (`Unsigned` on failure). The session is
-   held in memory alone; a refusal of its token forgets it.
+3. Signs in when it holds no session (`Unsigned` on failure): with the
+   password, by the Matrix login, as the configured device; or with an
+   access token, as it is kept, the homeserver naming its account and its
+   device. The session is held in memory alone; a refusal of its token
+   forgets it.
 4. Opens the room when the Matrix holds none (`Unopened` on failure), and
    keeps it. The first thing communicated reaches him as the room's invite;
    a homeserver counts no post made before he joined, so every root after
@@ -109,7 +112,8 @@ unkept, and it is tried again after the configured pause.
 Set one value at a time on the meta socket, kept in the Matrix:
 
 ```sh
-communication-meta 'Configure.Credential.«matrix.org/machine»'
+communication-meta 'Configure.Credential.Password.«matrix.org/machine»'
+communication-meta 'Configure.Credential.AccessToken.«matrix.org/machine»'
 communication-meta 'Configure.SecretReader.«/run/current-system/sw/bin/gopass»'
 communication-meta 'Configure.Living.«@li:matrix.org»'
 communication-meta 'Configure.Device.CommunicationNexus'
@@ -124,10 +128,14 @@ communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
 communication-meta 'Show'
 ```
 
-The credential entry holds the password on its first line, the Matrix user id
-in its field `login` and the homeserver's URL in its field `homeserver`. The
-translator reads it with `<reader> show -o <entry>` and `<reader> show <entry>
-<field>`, holds it only for the sign-in, and never writes it anywhere.
+The credential says which secret its entry's first line is. A `Password`
+entry holds the password on its first line, the Matrix user id in its field
+`login` and the homeserver's URL in its field `homeserver`. An `AccessToken`
+entry holds the token on its first line and the homeserver's URL in its field
+`homeserver`; the homeserver's `whoami` names the account and the device. The
+translator reads the entry with `<reader> show -o <entry>` and `<reader> show
+<entry> <field>`, holds the password only for the sign-in and the token only
+in memory, and never writes either anywhere.
 
 ## Departure from the vision
 

@@ -16,8 +16,8 @@ use communication_nexus::emission::{
 };
 use communication_nexus::{Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
-    Answering as _, CallTimeout, Choosing, Credential, Device, FlowProgram, Listening, Living,
-    Pause, SecretReader, Set, Unthreaded,
+    Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
+    Living, Pause, SecretReader, Set, Unthreaded,
 };
 use signal_communication_nexus::{Domain, EventId, Faculty, Role};
 
@@ -155,7 +155,7 @@ pub fn faculty(domain: &str) -> Faculty {
 /// Every value set but `Unthreaded`, which is ready.
 pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     for set in [
-        Set::Credential(Credential("matrix.org/machine".into())),
+        Set::Credential(Credential::Password(Entry("matrix.org/machine".into()))),
         Set::SecretReader(SecretReader("/run/current-system/sw/bin/gopass".into())),
         Set::Living(Living(LIVING.into())),
         Set::Device(Device("CommunicationNexus".into())),

@@ -1,5 +1,19 @@
 # Upgrades
 
+## 0.3.0 — a password or an access token (a subversion)
+
+The credential says which secret its entry keeps (ifb9: the machine's
+matrix.org account, made through single sign-on, has no password):
+`Configure.Credential.Password.«entry»` signs in with the Matrix login as
+before, and `Configure.Credential.AccessToken.«entry»` takes the token as it
+is kept, its account and device named by the homeserver's `whoami`. On Meta
+Signal Communication 0.3.0.
+
+The Matrix format changed: the stored configuration's credential holds the
+kind of its secret. No 0.2 store was kept anywhere (the Home unit was never
+activated, and every check and rehearsal store was thrown away), so 0.3.0
+carries no upgrade.
+
 ## 0.2.1 — the MCP (a revision)
 
 `communication-mcp`, an MCP server beside the CLI `communication`, built from
