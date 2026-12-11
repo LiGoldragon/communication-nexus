@@ -3,7 +3,7 @@
 
 use communication_nexus::emission::{
     AccessToken, ContentUri, Deliver_Data, Height, Homeserver, Picture, Post_Data, RoomId, Session,
-    Show_Data, Size, Width,
+    Show_Data, Size, Width, Writing,
 };
 use communication_translator::{FlowRequest as _, MessageContent as _, PostBody as _};
 use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
@@ -42,6 +42,7 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
         matrix_thread: matrix_thread(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
+        writing: Writing::Written,
         call_timeout: CallTimeout(30),
     }
 }
@@ -72,6 +73,18 @@ fn his_words_reach_a_faculty_with_the_matrix_thread_as_context() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
         "Send.{ { Code Communication } Living.{ «MatrixThread.{ { !chat:example.org $root $reply } «The reset rule» }» «Yes, publish it.» } }"
+    );
+}
+
+#[test]
+fn his_edit_reaches_a_faculty_marked_as_an_edit_of_the_message_replied_to() {
+    let edit = Deliver_Data {
+        writing: Writing::Edited,
+        ..delivery(faculty(), "The reset rule", "Yes, publish it now.")
+    };
+    assert_eq!(
+        edit.flow_request(),
+        "Send.{ { Code Communication } Living.{ «MatrixEdit.{ { !chat:example.org $root $reply } «The reset rule» }» «Yes, publish it now.» } }"
     );
 }
 

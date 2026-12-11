@@ -10,7 +10,7 @@ Emission
   Post.{ Session RoomId Living Faculty Subject Text Option<MatrixThread> CallTimeout }
   Show.{ Session RoomId Picture Subject Option<MatrixThread> CallTimeout }
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
-  Deliver.{ FlowProgram Faculty Subject Text MatrixThread CallTimeout } ]
+  Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout } ]
 [ Signing.[ SignedIn.Session
             Unsigned.Failure
             LaneFailed.LaneFailure ]
@@ -53,4 +53,6 @@ Emission
   Place.[ InThread.EventId                   ; in the thread whose root this is
           Replying.EventId                   ; a reply to this post, in no thread
           Unthreaded ]
-  Words.{ EventId UserId Place Text } ]      ; one message heard in the room
+  Writing.[ Written                          ; the message as he first wrote it
+            Edited ]                         ; his edit of it, its new text whole
+  Words.{ EventId UserId Place Text Writing } ]  ; one message heard in the room: an edit carries the message it edits, and that message's place

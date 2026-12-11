@@ -4,6 +4,7 @@ mod fake;
 
 use communication_nexus::emission::{
     Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, Words,
+    Writing,
 };
 use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
@@ -21,6 +22,7 @@ fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
         user_id: UserId(sender.into()),
         place,
         text: Text(text.into()),
+        writing: Writing::Written,
     }
 }
 
@@ -416,4 +418,109 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
         assert_eq!(hearing.join().unwrap(), Heard::Kept(1));
     });
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
+}
+
+fn edited(event: &str, place: Place, text: &str) -> Words {
+    Words {
+        writing: Writing::Edited,
+        ..words(event, LIVING, place, text)
+    }
+}
+
+#[test]
+fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    unthreaded(&nexus, Some(faculty("Inbox")));
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b0"),
+        heard(
+            vec![words(
+                "$said",
+                LIVING,
+                Place::Unthreaded,
+                "It's in a thread appaj",
+            )],
+            "b1",
+        ),
+        heard(
+            vec![edited(
+                "$said",
+                Place::Unthreaded,
+                "It's in a thread apparently",
+            )],
+            "b2",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    unthreaded(&nexus, Some(faculty("System")));
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 2);
+    assert_eq!(delivered[0].writing, Writing::Written);
+    let edit = &delivered[1];
+    assert_eq!(edit.faculty, faculty("Inbox"));
+    assert_eq!(edit.subject, Subject(String::new()));
+    assert_eq!(edit.text, Text("It's in a thread apparently".into()));
+    assert_eq!(edit.writing, Writing::Edited);
+    assert_eq!(
+        edit.matrix_thread,
+        MatrixThread {
+            thread_room: ThreadRoom(ROOM.into()),
+            thread_root: ThreadRoot("$said".into()),
+            reply_to: ReplyTo("$said".into()),
+        }
+    );
+}
+
+#[test]
+fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    let in_thread = || Place::InThread(EventId("$post0".into()));
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b0"),
+        heard(vec![words("$yes", LIVING, in_thread(), "Yes.")], "b1"),
+        heard(vec![edited("$yes", in_thread(), "Yes, ship it.")], "b2"),
+    ]);
+    nexus.hear_once();
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    let delivered = nexus.translator.delivered();
+    let edit = &delivered[1];
+    assert_eq!(edit.faculty, faculty("Communication"));
+    assert_eq!(edit.subject, Subject("The reset rule".into()));
+    assert_eq!(edit.writing, Writing::Edited);
+    assert_eq!(
+        edit.matrix_thread,
+        MatrixThread {
+            thread_room: ThreadRoom(ROOM.into()),
+            thread_root: ThreadRoot("$post0".into()),
+            reply_to: ReplyTo("$yes".into()),
+        }
+    );
+}
+
+#[test]
+fn an_edit_of_words_that_reached_no_thread_reaches_none() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    unthreaded(&nexus, None);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(vec![], "b0"),
+        heard(
+            vec![words("$plain", LIVING, Place::Unthreaded, "Good morning.")],
+            "b1",
+        ),
+        heard(
+            vec![edited("$plain", Place::Unthreaded, "Good morning!")],
+            "b2",
+        ),
+    ]);
+    nexus.hear_once();
+    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    unthreaded(&nexus, Some(faculty("Inbox")));
+    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert!(nexus.translator.delivered().is_empty());
 }

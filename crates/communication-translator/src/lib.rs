@@ -27,8 +27,8 @@ pub use generated::render::{
     Background, Browser, BrowserFlag, Bundle, Engine, Look, Margin, Scale, Theme, WindowFloor,
 };
 pub use matrix::{
-    Answering, Calling, Client, Escaping, Fielded, Filtering, Hearable, RoomState, Surveyable,
-    Syncing, Transaction, Unquoting,
+    Answering, Calling, Client, Edit, Editing, Escaping, Fielded, Filtering, Hearable, Listenable,
+    Message, Resolving, RoomState, Surveyable, Syncing, Transaction, Unquoting,
 };
 pub use mcp::{
     Exchanging, FileSending, McpServer, Method, ProcessSending, Protocol, Replying, RequestSending,

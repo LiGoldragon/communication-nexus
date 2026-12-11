@@ -3,14 +3,16 @@
 //! that carries his words to Flow.
 
 use communication_nexus::Markdown;
-use communication_nexus::emission::{Deliver_Data, Post_Data, Show_Data};
+use communication_nexus::emission::{Deliver_Data, Post_Data, Show_Data, Writing};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 use signal_communication_nexus::MatrixThread as SignalMatrixThread;
 
-use crate::generated::flow::{Context, FlowContext, FlowLiving, MatrixThread_Data};
+use crate::generated::flow::{
+    Context, FlowContext, FlowLiving, MatrixEdit_Data, MatrixThread_Data,
+};
 use crate::picturing::Png;
 
 /// A value as Datom text on one line, quoted as the codec quotes it.
@@ -132,19 +134,27 @@ impl MessageContent for Show_Data {
 }
 
 /// The one argument the Flow program is run with:
-/// `Send.{ <faculty> Living.{ <MatrixThread context as a string> <words> } }`.
+/// `Send.{ <faculty> Living.{ <MatrixThread context as a string> <words> } }`,
+/// or for his edit `MatrixEdit` in place of `MatrixThread`, the reply naming
+/// the message he edited.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
 
 impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
-        let matrix_thread = FlowContext::MatrixThread(MatrixThread_Data {
-            matrix_thread: self.matrix_thread.clone(),
-            subject: self.subject.clone(),
-        });
+        let context = match self.writing {
+            Writing::Written => FlowContext::MatrixThread(MatrixThread_Data {
+                matrix_thread: self.matrix_thread.clone(),
+                subject: self.subject.clone(),
+            }),
+            Writing::Edited => FlowContext::MatrixEdit(MatrixEdit_Data {
+                matrix_thread: self.matrix_thread.clone(),
+                subject: self.subject.clone(),
+            }),
+        };
         let living = FlowLiving {
-            context: Context(matrix_thread.compact_text()),
+            context: Context(context.compact_text()),
             text: self.text.clone(),
         };
         format!(

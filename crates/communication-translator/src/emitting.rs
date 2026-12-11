@@ -20,8 +20,8 @@ use serde_json::json;
 use signal_communication_nexus::{Diagnostic, EventId, Failure, UserId};
 
 use crate::matrix::{
-    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Surveyable as _,
-    Syncing as _, Transaction,
+    Calling as _, Client, Escaping as _, Fielded as _, Filtering as _, Message, Resolving as _,
+    Surveyable as _, Syncing as _, Transaction,
 };
 use crate::picturing::Png;
 use crate::rendering::LastWord as _;
@@ -359,14 +359,21 @@ impl Emittable<CommunicationTranslator> for Listen_Data {
         if let Some(batch) = &self.batch_option {
             query.push(("since", batch.0.clone()));
         }
-        let heard = self
+        let client = self
             .session
-            .client(listening + self.call_timeout.0.seconds())
+            .client(listening + self.call_timeout.0.seconds());
+        let heard = client
             .get("/_matrix/client/v3/sync", &query)
             .and_then(|answer| answer.heard(&self.room_id));
         match heard {
-            Ok((words_vector, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
-                words_vector,
+            Ok((messages, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
+                words_vector: messages
+                    .into_iter()
+                    .filter_map(|message| match message {
+                        Message::Written(words) => Some(words),
+                        Message::Edit(edit) => edit.resolved(&client, &self.room_id),
+                    })
+                    .collect(),
                 batch,
             }),
             Err(failure) => Hearing_Data::Unheard(failure),

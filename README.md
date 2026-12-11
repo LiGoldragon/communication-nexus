@@ -36,6 +36,13 @@ keep both IDs, including for a thread he started.
 Living.{ «MatrixThread.{ { !room:example.org $root $question } «The reset rule» }» «Is this ready?» }
 ```
 
+When he edits a message, the edit reaches the faculty that got the message,
+marked as an edit of it, his new text whole:
+
+```datom
+Living.{ «MatrixEdit.{ { !room:example.org $root $question } «The reset rule» }» «Is this ready now?» }
+```
+
 To answer there rather than open a new thread, copy the three identifiers:
 
 ```sh
@@ -156,7 +163,18 @@ Each message of his is placed:
   with its subject;
 - a reply to a post whose root the Matrix keeps: the same;
 - anywhere else: delivered to the configured `Unthreaded` faculty with an
-  empty subject, or reported and left where none is configured.
+  empty subject, or reported and left where none is configured;
+- an edit of a message of his (`m.replace`): delivered where that message
+  was delivered, with its subject, whatever is configured now, his new text
+  whole, its context `MatrixEdit` in place of `MatrixThread`, the message
+  he edited named as the one replied to. The translator reads the edited
+  message from the homeserver for its place; an edit of a message another
+  account wrote, of one that cannot be read, or of one that reached no
+  thread, is reported and reaches none.
+
+A message of his once delivered is kept as a root of the faculty and subject
+it reached, unless a root of that event is kept already, so that his edit of
+it, or a reply or a thread on it, goes back to that faculty.
 
 How far the room is heard is kept after each listen. A delivery Flow refuses
 is reported and the hearing goes on; a lane that fails leaves the listen

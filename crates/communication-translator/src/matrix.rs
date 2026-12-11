@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use communication_nexus::emission::{Access, Audience, Batch, Place, RoomId, Words};
+use communication_nexus::emission::{Access, Audience, Batch, Place, RoomId, Words, Writing};
 use serde_json::{Value, json};
 use signal_communication_nexus::{
     Diagnostic, ErrorCode, EventId, Failure, HttpStatus, Refused_Data, Text, UserId,
@@ -324,23 +324,126 @@ impl Surveyable for Value {
     }
 }
 
-/// What a sync answered for one room: its messages as words, and how far
-/// the room is heard after it.
+/// One message a sync shows, in the room's order: words as written, or an
+/// edit, whose place is the place of the message it edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Message {
+    Written(Words),
+    Edit(Edit),
+}
+
+/// An edit as the sync shows it: the message it replaces, who edited, and
+/// the new text whole. Matrix does not carry the thread in an edit, so
+/// where the message was is read from the message itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub original: EventId,
+    pub user_id: UserId,
+    pub text: Text,
+}
+
+/// What a sync answered for one room: its messages, and how far the room is
+/// heard after it.
 pub trait Syncing {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Words>, Batch), Failure>;
+    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Batch), Failure>;
 }
 
 impl Syncing for Value {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Words>, Batch), Failure> {
+    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Batch), Failure> {
         let batch = Batch(self.field("next_batch")?);
-        let words = self
+        let messages = self
             .pointer("/rooms/join")
             .and_then(|joined| joined.get(&room.0))
             .and_then(|joined| joined.pointer("/timeline/events"))
             .and_then(Value::as_array)
-            .map(|events| events.iter().filter_map(Value::words).collect())
+            .map(|events| events.iter().filter_map(Value::message).collect())
             .unwrap_or_default();
-        Ok((words, batch))
+        Ok((messages, batch))
+    }
+}
+
+/// One timeline event as a message: words, or an edit of words.
+pub trait Listenable {
+    fn message(&self) -> Option<Message>;
+}
+
+impl Listenable for Value {
+    fn message(&self) -> Option<Message> {
+        self.words()
+            .map(Message::Written)
+            .or_else(|| self.edit().map(Message::Edit))
+    }
+}
+
+/// One timeline event as an edit: an `m.replace` of a message, its new
+/// content's body the new text whole.
+pub trait Editing {
+    fn edit(&self) -> Option<Edit>;
+}
+
+impl Editing for Value {
+    fn edit(&self) -> Option<Edit> {
+        if self.get("type")?.as_str()? != "m.room.message" {
+            return None;
+        }
+        let content = self.get("content")?;
+        let relation = content.get("m.relates_to")?;
+        if relation.get("rel_type")?.as_str()? != "m.replace" {
+            return None;
+        }
+        Some(Edit {
+            original: EventId(relation.get("event_id")?.as_str()?.to_owned()),
+            user_id: UserId(self.get("sender")?.as_str()?.to_owned()),
+            text: Text(content.pointer("/m.new_content/body")?.as_str()?.to_owned()),
+        })
+    }
+}
+
+/// An edit placed where the message it edits was: the message is read from
+/// the homeserver, and an edit of a message someone else wrote is no edit.
+/// What cannot be read is reported, and the edit is not heard.
+pub trait Resolving {
+    fn resolved(&self, client: &impl Calling, room: &RoomId) -> Option<Words>;
+}
+
+impl Resolving for Edit {
+    fn resolved(&self, client: &impl Calling, room: &RoomId) -> Option<Words> {
+        let original = match client.get(
+            &format!(
+                "/_matrix/client/v3/rooms/{}/event/{}",
+                room.0.escaped(),
+                self.original.0.escaped()
+            ),
+            &[],
+        ) {
+            Ok(original) => original,
+            Err(failure) => {
+                eprintln!(
+                    "Communication Nexus could not read {}, which {} edited: {failure:?}",
+                    self.original.0, self.user_id.0
+                );
+                return None;
+            }
+        };
+        let Some(written) = original.words() else {
+            eprintln!(
+                "Communication Nexus heard an edit by {} of {}, which is not a message",
+                self.user_id.0, self.original.0
+            );
+            return None;
+        };
+        if written.user_id != self.user_id {
+            eprintln!(
+                "Communication Nexus heard an edit by {} of {}, which {} wrote: it is no edit",
+                self.user_id.0, self.original.0, written.user_id.0
+            );
+            return None;
+        }
+        Some(Words {
+            text: self.text.clone(),
+            writing: Writing::Edited,
+            ..written
+        })
     }
 }
 
@@ -379,6 +482,7 @@ impl Hearable for Value {
             user_id: UserId(self.get("sender")?.as_str()?.to_owned()),
             place,
             text: Text(text),
+            writing: Writing::Written,
         })
     }
 }

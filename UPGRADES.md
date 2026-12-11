@@ -1,5 +1,9 @@
 # Upgrades
 
+## 0.4.3 — his edits reach the thread (4szl, 4xv2; a revision)
+
+His edit of a message (`m.replace`) reaches the faculty that got the message, as a Flow Living whose context is `MatrixEdit.{ { room root message } subject }` and whose words are his new text whole. The translator reads the edited message from the homeserver for its sender and place. Each message of his that is delivered is now kept in the roots table, with the faculty and subject it reached; an edit goes by that record alone, so a changed `Unthreaded` does not move it. A reply or a thread on one of his delivered messages now also goes back to the faculty that got it. An edit of a message delivered before 0.4.3 finds no record and is reported. The Matrix store format is unchanged.
+
 ## 0.4.2 — answer him in the Matrix thread he used (grn0, l5vs)
 
 A Matrix Living carries the room, root, triggering event and subject in its existing Flow context string. CommunicateInThread replies in that thread; ordinary Communicate still posts a new root. Both operations check the same recipient and room audience. There is no Matrix store format change. The CLI, pair and MCP use the new public contract together.

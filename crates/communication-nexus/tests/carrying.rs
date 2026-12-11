@@ -5,7 +5,7 @@ mod fake;
 use communication_nexus::emission::{
     Access, Audience, Batch, ContentUri, Drawing_Data, Emission, Hearing_Data,
     Hearing_Data_Heard_Data, Height, Picture, Place, Posting_Data, Showing_Data, Size,
-    Surveying_Data, Width, Words,
+    Surveying_Data, Width, Words, Writing,
 };
 use communication_nexus::{Heard, Hearing as _, Remembering as _, Root};
 use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private, session};
@@ -291,6 +291,7 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
                 user_id: UserId(LIVING.into()),
                 place: Place::InThread(EventId("$shown0".into())),
                 text: Text("The chart is clear.".into()),
+                writing: Writing::Written,
             }],
             batch: Batch("b2".into()),
         }),

@@ -86,11 +86,19 @@ pub enum Place {
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub enum Writing {
+    Written,
+    Edited,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Words {
     pub event_id: signal_communication_nexus::EventId,
     pub user_id: signal_communication_nexus::UserId,
     pub place: Place,
     pub text: signal_communication_nexus::Text,
+    pub writing: Writing,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -173,6 +181,7 @@ pub struct Deliver_Data {
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub writing: Writing,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
 }
 #[rustfmt::skip]

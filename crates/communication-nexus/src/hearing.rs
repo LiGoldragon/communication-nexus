@@ -24,10 +24,10 @@ use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
     Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Listen_Data, Place, SignIn_Data,
-    Signing_Data, Words,
+    Signing_Data, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
-use crate::generated::matrix::Chat;
+use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::store::Remembering as _;
 
@@ -75,6 +75,15 @@ impl<Translator> Placing for Nexus<Translator> {
         words: &Words,
         ready: &ReadyConfiguration,
     ) -> Result<Option<(Faculty, Subject)>, Diagnostic> {
+        // His edit goes where the message it edits went, whatever the
+        // settings are now; a message that reached no thread gives its edit
+        // nowhere to go.
+        if words.writing == Writing::Edited {
+            return Ok(self
+                .store
+                .root(&words.event_id)?
+                .map(|root| (root.faculty, root.subject)));
+        }
         let rooted = match &words.place {
             Place::InThread(root) | Place::Replying(root) => self.store.root(root)?,
             Place::Unthreaded => None,
@@ -184,18 +193,24 @@ where
                 let (faculty, subject) = match self.placed(words, &ready) {
                     Ok(Some(placed)) => placed,
                     Ok(None) => {
-                        eprintln!(
-                            "Communication Nexus heard {} in no thread it keeps, and no unthreaded faculty is set",
-                            words.event_id.0
-                        );
+                        match words.writing {
+                            Writing::Written => eprintln!(
+                                "Communication Nexus heard {} in no thread it keeps, and no unthreaded faculty is set",
+                                words.event_id.0
+                            ),
+                            Writing::Edited => eprintln!(
+                                "Communication Nexus heard an edit of {}, which reached no thread",
+                                words.event_id.0
+                            ),
+                        }
                         continue;
                     }
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
                 match (Deliver_Data {
                     flow_program: ready.flow_program.clone(),
-                    faculty,
-                    subject,
+                    faculty: faculty.clone(),
+                    subject: subject.clone(),
                     text: words.text.clone(),
                     matrix_thread: MatrixThread {
                         thread_room: ThreadRoom(chat.room_id.0.clone()),
@@ -205,11 +220,33 @@ where
                         }),
                         reply_to: ReplyTo(words.event_id.0.clone()),
                     },
+                    writing: words.writing.clone(),
                     call_timeout: ready.call_timeout,
                 })
                 .emit(&self.translator)
                 {
-                    Delivering_Data::Delivered => delivered += 1,
+                    Delivering_Data::Delivered => {
+                        delivered += 1;
+                        // The thread that got his words is kept as their
+                        // route, so that his edit of them, or a reply or a
+                        // thread on them, goes back to it. A route once kept
+                        // is not replaced.
+                        match self.store.root(&words.event_id) {
+                            Ok(Some(_)) => {}
+                            Ok(None) => {
+                                if let Err(diagnostic) = self.store.keep_root(Root {
+                                    event_id: words.event_id.clone(),
+                                    faculty,
+                                    subject,
+                                }) {
+                                    return failed(HearingFailure::Unrecorded(diagnostic));
+                                }
+                            }
+                            Err(diagnostic) => {
+                                return failed(HearingFailure::Unrecorded(diagnostic));
+                            }
+                        }
+                    }
                     Delivering_Data::Undelivered(diagnostic) => eprintln!(
                         "Communication Nexus could not deliver {}: {}",
                         words.event_id.0, diagnostic.0
