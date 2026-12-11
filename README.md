@@ -27,11 +27,28 @@ text as an image whose caption is the subject.
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver, carrying its event id. His reply
-reaches that thread as
+reaches that faculty as a Flow `Living`. Its first string is a tagged Datom
+containing the room, the **thread root**, **his event**, and the subject. Its
+second string is his words, unchanged. The root is not the most recent event:
+keep both IDs, including for a thread he started.
 
 ```datom
-Living.{ «The reset rule» «his words, whole» }
+Living.{ «MatrixThread.{ { !room:example.org $root $question } «The reset rule» }» «Is this ready?» }
 ```
+
+To answer there rather than open a new thread, copy the three identifiers:
+
+```sh
+communication 'CommunicateInThread.{ { !room:example.org $root $question } { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
+```
+
+A thread with **only Flow** can send Code Communication a Question containing
+that same request and ask it to relay it. With `communication-mcp`, pass it as
+the tool's `request`. `CommunicatedInThread.<event id>` identifies the new
+reply. The text and any pictures go in the named thread. The room must match
+the current kept chat; no thread reply opens a room, and each send still
+checks the single-account audience. If he wrote in the room timeline rather
+than a thread, his event is the root of the thread the reply starts.
 
 ## A thread without a shell: the MCP
 
@@ -80,7 +97,7 @@ translator makes, and everything the call needs is in it:
 | `Post` | posts a thing communicated as a thread root that mentions him, its Markdown as the HTML his client shows | `Posted.EventId` |
 | `Show` | posts a picture as an image, its caption the subject | `Shown.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
-| `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <subject> <words> } }` | `Delivered` |
+| `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
 
 ## What the Nexus does
 

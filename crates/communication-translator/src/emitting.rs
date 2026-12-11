@@ -26,7 +26,7 @@ use crate::matrix::{
 use crate::picturing::Png;
 use crate::rendering::LastWord as _;
 use crate::running::{Run, Running as _, Seconds as _, StandardInput};
-use crate::texting::{FlowRequest as _, PostBody as _};
+use crate::texting::{FlowRequest as _, MessageContent as _};
 use crate::translating::CommunicationTranslator;
 
 /// One field of the credential entry: the password or the access token on
@@ -244,13 +244,7 @@ impl Emittable<CommunicationTranslator> for Post_Data {
                     self.room_id.0.escaped(),
                     Transaction::fresh().escaped()
                 ),
-                &json!({
-                    "msgtype": "m.text",
-                    "body": self.body(),
-                    "format": "org.matrix.custom.html",
-                    "formatted_body": self.formatted_body(),
-                    "m.mentions": { "user_ids": [self.living.0] },
-                }),
+                &self.content(),
             )
             .and_then(|answer| answer.field("event_id"));
         match posted {
@@ -343,19 +337,7 @@ impl Emittable<CommunicationTranslator> for Show_Data {
                     self.room_id.0.escaped(),
                     Transaction::fresh().escaped()
                 ),
-                &json!({
-                    "msgtype": "m.image",
-                    "body": self.subject.0,
-                    "filename": format!("{}.{}", self.subject.0, Png::EXTENSION),
-                    "url": self.picture.content_uri.0,
-                    "info": {
-                        "mimetype": Png::MIME_TYPE,
-                        "w": self.picture.width.0,
-                        "h": self.picture.height.0,
-                        "size": self.picture.size.0,
-                    },
-                    "m.mentions": {},
-                }),
+                &self.content(),
             )
             .and_then(|answer| answer.field("event_id"));
         match shown {

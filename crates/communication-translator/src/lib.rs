@@ -40,7 +40,7 @@ pub use rendering::{
     RenderFailure, RenderRefusal, Renderer, RendererReading, Unescaping, Workspace,
 };
 pub use running::{Run, Running, Seconds, StandardInput};
-pub use texting::{Compacting, FlowRequest, PostBody};
+pub use texting::{Compacting, FlowRequest, MessageContent, PostBody, ThreadRelation};
 pub use translating::{
     BudgetMerging, CommunicationTranslator, Limiting, MetaBudgeting, SettingsReading,
     TextBudgetSetting, TranslatorSettings,

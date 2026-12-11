@@ -1,13 +1,15 @@
-//! The text the translator writes: the post the living reads, and the one
-//! argument his words reach Flow with.
+//! The text the translator writes: the post the living reads, its Matrix
+//! thread relation, and the one argument his words reach Flow with.
 
 use communication_nexus::emission::{
-    AccessToken, Deliver_Data, Homeserver, Post_Data, RoomId, Session,
+    AccessToken, ContentUri, Deliver_Data, Height, Homeserver, Picture, Post_Data, RoomId, Session,
+    Show_Data, Size, Width,
 };
-use communication_translator::{FlowRequest as _, PostBody as _};
+use communication_translator::{FlowRequest as _, MessageContent as _, PostBody as _};
 use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
-use signal_communication_nexus::UserId;
-use signal_communication_nexus::{Domain, Faculty, Role, Subject, Text};
+use signal_communication_nexus::{
+    Domain, Faculty, MatrixThread, ReplyTo, Role, Subject, Text, ThreadRoom, ThreadRoot, UserId,
+};
 
 fn faculty() -> Faculty {
     Faculty {
@@ -16,50 +18,75 @@ fn faculty() -> Faculty {
     }
 }
 
+fn matrix_thread() -> MatrixThread {
+    MatrixThread {
+        thread_room: ThreadRoom("!chat:example.org".into()),
+        thread_root: ThreadRoot("$root".into()),
+        reply_to: ReplyTo("$reply".into()),
+    }
+}
+
+fn session() -> Session {
+    Session {
+        homeserver: Homeserver("https://matrix.example.org".into()),
+        user_id: UserId("@machine:example.org".into()),
+        access_token: AccessToken("unused".into()),
+        device: Device("CommunicationNexus".into()),
+    }
+}
+
 fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
         flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
         faculty,
+        matrix_thread: matrix_thread(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
         call_timeout: CallTimeout(30),
     }
 }
 
+fn post(matrix_thread_option: Option<MatrixThread>) -> Post_Data {
+    Post_Data {
+        session: session(),
+        room_id: RoomId("!destination:example.org".into()),
+        living: Living("@li:example.org".into()),
+        faculty: faculty(),
+        subject: Subject("The reset rule".into()),
+        text: Text("Reset.2 is published; it holds one question for you.".into()),
+        matrix_thread_option,
+        call_timeout: CallTimeout(30),
+    }
+}
+
+fn relation() -> serde_json::Value {
+    serde_json::json!({
+        "rel_type": "m.thread",
+        "event_id": "$root",
+        "m.in_reply_to": { "event_id": "$reply" },
+    })
+}
+
 #[test]
-fn his_words_reach_a_faculty_as_one_send() {
+fn his_words_reach_a_faculty_with_the_matrix_thread_as_context() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «The reset rule» «Yes, publish it.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixThread.{ { !chat:example.org $root $reply } «The reset rule» }» «Yes, publish it.» } }"
     );
 }
 
 #[test]
-fn his_words_reach_a_faculty_with_no_subject() {
+fn empty_subject_does_not_change_the_verbatim_words() {
     assert_eq!(
         delivery(faculty(), "", "Good morning.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «» «Good morning.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixThread.{ { !chat:example.org $root $reply } «» }» «Good morning.» } }"
     );
 }
 
 #[test]
 fn a_post_reads_subject_faculty_then_text() {
-    let post = Post_Data {
-        session: Session {
-            homeserver: Homeserver("https://matrix.example.org".into()),
-            user_id: UserId("@machine:example.org".into()),
-            access_token: AccessToken("unused".into()),
-            device: Device("CommunicationNexus".into()),
-        },
-        room_id: RoomId("!chat:example.org".into()),
-        living: Living("@li:example.org".into()),
-        faculty: faculty(),
-        subject: Subject("The reset rule".into()),
-        text: Text("Reset.2 is published; it holds one question for you.".into()),
-        call_timeout: CallTimeout(30),
-    };
     assert_eq!(
-        post.body(),
+        post(None).body(),
         "The reset rule\n{ Code Communication }\n\nReset.2 is published; it holds one question for you."
     );
 }
@@ -69,8 +96,15 @@ fn words_with_guillemets_are_quoted_so_they_read_back() {
     use communication_translator::{Compacting as _, FlowLiving};
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
+    let context = communication_translator::FlowContext::MatrixThread(
+        communication_translator::MatrixThread_Data {
+            matrix_thread: matrix_thread(),
+            subject: Subject("«Reset» rule".into()),
+        },
+    )
+    .compact_text();
     let living = FlowLiving {
-        subject: Subject("«Reset» rule".into()),
+        context: communication_translator::Context(context.clone()),
         text: Text("He said «go», then \\ and » alone.\nA second line.".into()),
     };
     let text = living.compact_text();
@@ -84,28 +118,58 @@ fn words_with_guillemets_are_quoted_so_they_read_back() {
         .actualize(&mut budget)
         .expect("the words read back");
     assert_eq!(read, living, "{text}");
+    assert!(text.contains("«MatrixThread."), "{text}");
+    let context = Potential::<communication_translator::FlowContext>::from(context.as_str())
+        .actualize(&mut budget)
+        .expect("the tagged Matrix thread reads back from Context");
+    let communication_translator::FlowContext::MatrixThread(context) = context else {
+        panic!("the MatrixThread variant")
+    };
+    assert_eq!(context.matrix_thread, matrix_thread());
+    assert_eq!(context.subject, Subject("«Reset» rule".into()));
 }
 
 #[test]
 fn a_post_is_shown_as_html_its_heading_escaped() {
-    let post = Post_Data {
-        session: Session {
-            homeserver: Homeserver("https://matrix.example.org".into()),
-            user_id: UserId("@machine:example.org".into()),
-            access_token: AccessToken("unused".into()),
-            device: Device("CommunicationNexus".into()),
-        },
-        room_id: RoomId("!chat:example.org".into()),
-        living: Living("@li:example.org".into()),
-        faculty: faculty(),
-        subject: Subject("The <reset> rule".into()),
-        text: Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into()),
-        call_timeout: CallTimeout(30),
-    };
+    let mut post = post(None);
+    post.subject = Subject("The <reset> rule".into());
+    post.text = Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into());
     assert_eq!(
         post.formatted_body(),
         "<p><strong>The &lt;reset&gt; rule</strong><br />\n<code>{ Code Communication }</code></p>\n\
          <p><strong>Reset.2</strong> is published:</p>\n\
          <ul>\n<li>one question</li>\n<li><code>one</code> answer</li>\n</ul>\n"
     );
+}
+
+#[test]
+fn a_post_in_an_existing_thread_names_its_root_and_reply() {
+    let post = post(Some(matrix_thread()));
+    assert_eq!(post.content()["m.relates_to"], relation());
+    // The context's room is not used as a replacement for the request's
+    // destination room.
+    assert_eq!(post.room_id.0, "!destination:example.org");
+}
+
+#[test]
+fn a_root_post_has_no_matrix_relationship() {
+    assert!(post(None).content().get("m.relates_to").is_none());
+}
+
+#[test]
+fn a_picture_in_an_existing_thread_has_the_same_relationship() {
+    let show = Show_Data {
+        session: session(),
+        room_id: RoomId("!chat:example.org".into()),
+        picture: Picture {
+            content_uri: ContentUri("mxc://example.org/chart".into()),
+            width: Width(640),
+            height: Height(480),
+            size: Size(12_345),
+        },
+        subject: Subject("The chart".into()),
+        matrix_thread_option: Some(matrix_thread()),
+        call_timeout: CallTimeout(30),
+    };
+    assert_eq!(show.content()["m.relates_to"], relation());
 }

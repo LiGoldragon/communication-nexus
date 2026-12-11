@@ -540,3 +540,85 @@ fn the_survey_is_of_the_kept_room_with_the_session() {
     assert_eq!(surveys[0].room_id.0, ROOM);
     assert_eq!(surveys[0].session, session());
 }
+
+fn reply(room: &str) -> signal_communication_nexus::ThreadCommunication {
+    use signal_communication_nexus::{
+        MatrixThread, ReplyTo, ThreadCommunication, ThreadRoom, ThreadRoot,
+    };
+    ThreadCommunication {
+        matrix_thread: MatrixThread {
+            thread_room: ThreadRoom(room.into()),
+            thread_root: ThreadRoot("$living-root".into()),
+            reply_to: ReplyTo("$his-question".into()),
+        },
+        communication: charted("His question"),
+    }
+}
+
+#[test]
+fn a_thread_reply_and_its_picture_stay_in_his_thread_after_the_audience_check() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .store
+        .keep_chat(communication_nexus::Chat {
+            room_id: communication_nexus::emission::RoomId(ROOM.into()),
+            batch_option: None,
+        })
+        .expect("existing chat");
+    let reply = reply(ROOM);
+    nexus
+        .communicate_in_thread(&reply)
+        .expect("answered in place");
+    let emissions = nexus.translator.sent();
+    assert_eq!(
+        kinds(&emissions),
+        ["SignIn", "Draw", "Survey", "Post", "Survey", "Show"]
+    );
+    let Emission::Post(post) = &emissions[3] else {
+        unreachable!()
+    };
+    let Emission::Show(show) = &emissions[5] else {
+        unreachable!()
+    };
+    assert_eq!(
+        post.matrix_thread_option.as_ref(),
+        Some(&reply.matrix_thread)
+    );
+    assert_eq!(
+        show.matrix_thread_option.as_ref(),
+        Some(&reply.matrix_thread)
+    );
+    let root = nexus
+        .store
+        .root(&EventId("$living-root".into()))
+        .expect("readable")
+        .expect("his root kept");
+    assert_eq!(root.faculty, reply.communication.faculty);
+    assert_eq!(root.subject, reply.communication.subject);
+}
+
+#[test]
+fn a_reply_never_opens_or_posts_to_a_different_room() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    let reply = reply("!former:example.org");
+    assert_eq!(
+        nexus.communicate_in_thread(&reply),
+        Err(Output::CommunicateRefused(Refusal::ThreadRoomChanged))
+    );
+    nexus
+        .store
+        .keep_chat(communication_nexus::Chat {
+            room_id: communication_nexus::emission::RoomId(ROOM.into()),
+            batch_option: None,
+        })
+        .expect("current chat");
+    assert_eq!(
+        nexus.communicate_in_thread(&reply),
+        Err(Output::CommunicateRefused(Refusal::ThreadRoomChanged))
+    );
+    assert_eq!(kinds(&nexus.translator.sent()), ["SignIn"]);
+}

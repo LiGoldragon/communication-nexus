@@ -1,5 +1,9 @@
 # Upgrades
 
+## 0.4.2 — answer him in the Matrix thread he used (grn0, l5vs)
+
+A Matrix Living carries the room, root, triggering event and subject in its existing Flow context string. CommunicateInThread replies in that thread; ordinary Communicate still posts a new root. Both operations check the same recipient and room audience. There is no Matrix store format change. The CLI, pair and MCP use the new public contract together.
+
 ## 0.4.1 — the machine acts on the living alone (a revision)
 
 His word (szc8): the machine answers no account but his. It has heard only

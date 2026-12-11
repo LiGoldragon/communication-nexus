@@ -136,6 +136,9 @@ pub struct Post_Data {
     pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
+    pub matrix_thread_option: core::option::Option<
+        signal_communication_nexus::MatrixThread,
+    >,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
 }
 #[rustfmt::skip]
@@ -146,6 +149,9 @@ pub struct Show_Data {
     pub room_id: RoomId,
     pub picture: Picture,
     pub subject: signal_communication_nexus::Subject,
+    pub matrix_thread_option: core::option::Option<
+        signal_communication_nexus::MatrixThread,
+    >,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
 }
 #[rustfmt::skip]
@@ -166,6 +172,7 @@ pub struct Deliver_Data {
     pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
 }
 #[rustfmt::skip]

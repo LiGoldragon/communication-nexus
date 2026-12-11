@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::Pause;
 use nexus_exchange::LaneFailure;
-use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject};
+use signal_communication_nexus::{
+    Diagnostic, Faculty, Failure, MatrixThread, ReplyTo, Subject, ThreadRoom, ThreadRoot,
+};
 
 use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
@@ -195,6 +197,14 @@ where
                     faculty,
                     subject,
                     text: words.text.clone(),
+                    matrix_thread: MatrixThread {
+                        thread_room: ThreadRoom(chat.room_id.0.clone()),
+                        thread_root: ThreadRoot(match &words.place {
+                            Place::InThread(root) | Place::Replying(root) => root.0.clone(),
+                            Place::Unthreaded => words.event_id.0.clone(),
+                        }),
+                        reply_to: ReplyTo(words.event_id.0.clone()),
+                    },
                     call_timeout: ready.call_timeout,
                 })
                 .emit(&self.translator)

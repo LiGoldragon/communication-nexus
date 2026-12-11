@@ -9,7 +9,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
-use signal_communication_nexus::{Communication, EventId, Output};
+use signal_communication_nexus::{Communication, EventId, Output, ThreadCommunication};
 
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
@@ -120,7 +120,12 @@ where
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
         use crate::carrying::Carrying as _;
-        self.carry(communication)
+        self.carry(communication, None)
+            .map_err(Output::CommunicateRefused)
+    }
+    fn communicate_in_thread(&self, reply: &ThreadCommunication) -> Result<EventId, Output> {
+        use crate::carrying::Carrying as _;
+        self.carry(&reply.communication, Some(&reply.matrix_thread))
             .map_err(Output::CommunicateRefused)
     }
 }

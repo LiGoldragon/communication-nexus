@@ -10,7 +10,10 @@ use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus
 use meta_signal_communication_nexus::Answering as _;
 use meta_signal_communication_nexus::{Choosing, Listening, Living, Pause, Set};
 use nexus_exchange::{LaneFailure, LaneFault};
-use signal_communication_nexus::{Answering as _, Communication, EventId, Subject, Text, UserId};
+use signal_communication_nexus::{
+    Answering as _, Communication, EventId, MatrixThread, ReplyTo, Subject, Text, ThreadRoom,
+    ThreadRoot, UserId,
+};
 
 fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
     Words {
@@ -118,6 +121,14 @@ fn his_thread_reply_reaches_the_roots_faculty_and_anothers_is_ignored() {
     assert_eq!(delivered[0].faculty, faculty("Communication"));
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
     assert_eq!(delivered[0].text, Text("Yes, publish it.".into()));
+    assert_eq!(
+        delivered[0].matrix_thread,
+        MatrixThread {
+            thread_room: ThreadRoom(ROOM.into()),
+            thread_root: ThreadRoot("$post0".into()),
+            reply_to: ReplyTo("$reply".into()),
+        }
+    );
     let listened: Vec<Option<Batch>> = nexus
         .translator
         .sent()
@@ -197,6 +208,14 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
         assert_eq!(delivery.subject, Subject(String::new()));
     }
     assert_eq!(delivered[0].text, Text("Good morning.".into()));
+    assert_eq!(
+        delivered[1].matrix_thread,
+        MatrixThread {
+            thread_room: ThreadRoom(ROOM.into()),
+            thread_root: ThreadRoot("$not-a-root".into()),
+            reply_to: ReplyTo("$unknown".into()),
+        }
+    );
 }
 
 #[test]

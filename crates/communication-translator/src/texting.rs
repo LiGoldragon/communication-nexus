@@ -3,12 +3,15 @@
 //! that carries his words to Flow.
 
 use communication_nexus::Markdown;
-use communication_nexus::emission::{Deliver_Data, Post_Data};
+use communication_nexus::emission::{Deliver_Data, Post_Data, Show_Data};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use serde_json::{Value, json};
+use signal_communication_nexus::MatrixThread as SignalMatrixThread;
 
-use crate::generated::flow::FlowLiving;
+use crate::generated::flow::{Context, FlowContext, FlowLiving, MatrixThread_Data};
+use crate::picturing::Png;
 
 /// A value as Datom text on one line, quoted as the codec quotes it.
 pub trait Compacting {
@@ -65,16 +68,83 @@ impl PostBody for Post_Data {
     }
 }
 
+/// The Matrix relationship of a message sent in an existing thread. Every
+/// event in a thread names its canonical root, while its reply metadata names
+/// the event this particular message answers.
+pub trait ThreadRelation {
+    fn relation(&self) -> Value;
+}
+
+impl ThreadRelation for SignalMatrixThread {
+    fn relation(&self) -> Value {
+        json!({
+            "rel_type": "m.thread",
+            "event_id": self.thread_root.0,
+            "m.in_reply_to": { "event_id": self.reply_to.0 },
+        })
+    }
+}
+
+/// The content of one Matrix room message, apart from its destination room.
+/// A thread changes the relationship only; it never changes that destination.
+pub trait MessageContent {
+    fn content(&self) -> Value;
+}
+
+fn relate(content: &mut Value, matrix_thread: Option<&SignalMatrixThread>) {
+    if let (Some(content), Some(matrix_thread)) = (content.as_object_mut(), matrix_thread) {
+        content.insert("m.relates_to".into(), matrix_thread.relation());
+    }
+}
+
+impl MessageContent for Post_Data {
+    fn content(&self) -> Value {
+        let mut content = json!({
+            "msgtype": "m.text",
+            "body": self.body(),
+            "format": "org.matrix.custom.html",
+            "formatted_body": self.formatted_body(),
+            "m.mentions": { "user_ids": [self.living.0] },
+        });
+        relate(&mut content, self.matrix_thread_option.as_ref());
+        content
+    }
+}
+
+impl MessageContent for Show_Data {
+    fn content(&self) -> Value {
+        let mut content = json!({
+            "msgtype": "m.image",
+            "body": self.subject.0,
+            "filename": format!("{}.{}", self.subject.0, Png::EXTENSION),
+            "url": self.picture.content_uri.0,
+            "info": {
+                "mimetype": Png::MIME_TYPE,
+                "w": self.picture.width.0,
+                "h": self.picture.height.0,
+                "size": self.picture.size.0,
+            },
+            "m.mentions": {},
+        });
+        relate(&mut content, self.matrix_thread_option.as_ref());
+        content
+    }
+}
+
 /// The one argument the Flow program is run with:
-/// `Send.{ <faculty> Living.{ <subject> <words> } }`.
+/// `Send.{ <faculty> Living.{ <MatrixThread context as a string> <words> } }`.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
 
 impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
-        let living = FlowLiving {
+        let matrix_thread = FlowContext::MatrixThread(MatrixThread_Data {
+            matrix_thread: self.matrix_thread.clone(),
             subject: self.subject.clone(),
+        });
+        let living = FlowLiving {
+            context: Context(matrix_thread.compact_text()),
             text: self.text.clone(),
         };
         format!(

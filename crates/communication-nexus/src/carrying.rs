@@ -8,7 +8,7 @@
 
 use meta_signal_communication_nexus::Choosing;
 use nexus_exchange::LaneFailure;
-use signal_communication_nexus::{Communication, EventId, Faculty, Failure, Refusal};
+use signal_communication_nexus::{Communication, EventId, Faculty, Failure, MatrixThread, Refusal};
 
 use crate::configuring::Readying as _;
 use crate::emission::{
@@ -106,7 +106,11 @@ where
 
 /// A Communicate, one at a time.
 pub trait Carrying {
-    fn carry(&self, communication: &Communication) -> Result<EventId, Refusal>;
+    fn carry(
+        &self,
+        communication: &Communication,
+        thread: Option<&MatrixThread>,
+    ) -> Result<EventId, Refusal>;
 }
 
 /// How one step of a Communicate failed.
@@ -126,9 +130,16 @@ where
         &self,
         ready: &ReadyConfiguration,
         session: &Session,
+        thread: Option<&MatrixThread>,
     ) -> Result<Result<RoomId, Step>, Refusal> {
         if let Some(chat) = self.store.chat().map_err(Refusal::Unrecorded)? {
+            if thread.is_some_and(|thread| thread.thread_room.0 != chat.room_id.0) {
+                return Err(Refusal::ThreadRoomChanged);
+            }
             return Ok(Ok(chat.room_id));
+        }
+        if thread.is_some() {
+            return Err(Refusal::ThreadRoomChanged);
         }
         match (OpenRoom_Data {
             session: session.clone(),
@@ -201,6 +212,7 @@ where
         session: &Session,
         room_id: &RoomId,
         communication: &Communication,
+        thread: Option<&MatrixThread>,
         pictures: Vec<Picture>,
     ) {
         for picture in pictures {
@@ -213,6 +225,7 @@ where
                 room_id: room_id.clone(),
                 picture,
                 subject: communication.subject.clone(),
+                matrix_thread_option: thread.cloned(),
                 call_timeout: ready.call_timeout,
             })
             .emit(&self.translator)
@@ -251,7 +264,11 @@ where
     Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
 {
-    fn carry(&self, communication: &Communication) -> Result<EventId, Refusal> {
+    fn carry(
+        &self,
+        communication: &Communication,
+        thread: Option<&MatrixThread>,
+    ) -> Result<EventId, Refusal> {
         let _serial = self.serial.locked();
         let ready = self
             .store
@@ -269,7 +286,7 @@ where
                 return Err(Refusal::LaneFailed(lane_failure));
             }
         };
-        let room_id = match self.room(&ready, &session)? {
+        let room_id = match self.room(&ready, &session, thread)? {
             Ok(room_id) => room_id,
             Err(Step::Failed(failure)) => {
                 self.forget_refused(&session, &failure);
@@ -287,6 +304,7 @@ where
             faculty: communication.faculty.clone(),
             subject: communication.subject.clone(),
             text: figures.text,
+            matrix_thread_option: thread.cloned(),
             call_timeout: ready.call_timeout,
         })
         .emit(&self.translator)
@@ -299,7 +317,27 @@ where
                         subject: communication.subject.clone(),
                     })
                     .map_err(Refusal::Unrecorded)?;
-                self.show(&ready, &session, &room_id, communication, pictures);
+                // A thread he began may not have a stored route yet. Once
+                // answered, its later messages go back to this faculty. A known
+                // root keeps its original route.
+                if let Some(thread) = thread {
+                    let root = EventId(thread.thread_root.0.clone());
+                    if self
+                        .store
+                        .root(&root)
+                        .map_err(Refusal::Unrecorded)?
+                        .is_none()
+                    {
+                        self.store
+                            .keep_root(Root {
+                                event_id: root,
+                                faculty: communication.faculty.clone(),
+                                subject: communication.subject.clone(),
+                            })
+                            .map_err(Refusal::Unrecorded)?;
+                    }
+                }
+                self.show(&ready, &session, &room_id, communication, thread, pictures);
                 Ok(event_id)
             }
             Posting_Data::Unposted(failure) => {
