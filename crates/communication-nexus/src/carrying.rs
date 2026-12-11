@@ -7,12 +7,13 @@
 //! machine posts into it only while no one but the living could read it.
 
 use meta_signal_communication_nexus::Choosing;
-use nexus_exchange::LaneFailure;
+use nexus::Unobserved;
 use signal_communication_nexus::{Communication, EventId, Faculty, Failure, MatrixThread, Refusal};
 
+use crate::carried::Carried;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data,
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
     Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
@@ -22,6 +23,27 @@ use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::store::Remembering as _;
 use crate::surveying::Surveying as _;
+
+/// Why a Communicate was not carried: the Nexus refused it, or an emission
+/// it made went unobserved, which the Communicate answers as `Unobserved`
+/// and never as a refusal.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Uncarried {
+    Refused(Refusal),
+    Unobserved(Unobserved),
+}
+
+impl From<Refusal> for Uncarried {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+impl From<Unobserved> for Uncarried {
+    fn from(unobserved: Unobserved) -> Self {
+        Self::Unobserved(unobserved)
+    }
+}
 
 /// Whether the configured choosing lets a faculty through.
 pub trait Letting {
@@ -63,8 +85,9 @@ impl TokenRefusing for Failure {
 
 /// The session the Nexus holds in memory alone.
 pub trait Signing {
-    /// The session held, or one signed in now and held.
-    fn signed_in(&self, ready: &ReadyConfiguration) -> Signing_Data;
+    /// The session held, or one signed in now and held; or that the
+    /// sign-in went unobserved.
+    fn signed_in(&self, ready: &ReadyConfiguration) -> Result<Signing_Data, Unobserved>;
 
     /// Forgets `session` when `failure` refused its token and it is still
     /// the one held.
@@ -73,12 +96,12 @@ pub trait Signing {
 
 impl<Translator> Signing for Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
 {
-    fn signed_in(&self, ready: &ReadyConfiguration) -> Signing_Data {
+    fn signed_in(&self, ready: &ReadyConfiguration) -> Result<Signing_Data, Unobserved> {
         let mut held = self.session.locked();
         if let Some(session) = held.as_ref() {
-            return Signing_Data::SignedIn(session.clone());
+            return Ok(Signing_Data::SignedIn(session.clone()));
         }
         let signing = SignIn_Data {
             secret_reader: ready.secret_reader.clone(),
@@ -86,11 +109,11 @@ where
             device: ready.device.clone(),
             call_timeout: ready.call_timeout,
         }
-        .emit(&self.translator);
+        .carried(&self.translator)?;
         if let Signing_Data::SignedIn(session) = &signing {
             *held = Some(session.clone());
         }
-        signing
+        Ok(signing)
     }
 
     fn forget_refused(&self, session: &Session, failure: &Failure) {
@@ -110,43 +133,37 @@ pub trait Carrying {
         &self,
         communication: &Communication,
         thread: Option<&MatrixThread>,
-    ) -> Result<EventId, Refusal>;
-}
-
-/// How one step of a Communicate failed.
-enum Step {
-    Failed(Failure),
-    LaneFailed(LaneFailure),
+    ) -> Result<EventId, Uncarried>;
 }
 
 impl<Translator> Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    OpenRoom_Data: Carried<Translator, Outcome = Opening_Data>,
 {
     /// The room the Matrix keeps, or one opened now and kept, which wakes
-    /// the hearing.
+    /// the hearing; or the failure the homeserver answered the opening with.
     fn room(
         &self,
         ready: &ReadyConfiguration,
         session: &Session,
         thread: Option<&MatrixThread>,
-    ) -> Result<Result<RoomId, Step>, Refusal> {
+    ) -> Result<Result<RoomId, Failure>, Uncarried> {
         if let Some(chat) = self.store.chat().map_err(Refusal::Unrecorded)? {
             if thread.is_some_and(|thread| thread.thread_room.0 != chat.room_id.0) {
-                return Err(Refusal::ThreadRoomChanged);
+                return Err(Refusal::ThreadRoomChanged.into());
             }
             return Ok(Ok(chat.room_id));
         }
         if thread.is_some() {
-            return Err(Refusal::ThreadRoomChanged);
+            return Err(Refusal::ThreadRoomChanged.into());
         }
         match (OpenRoom_Data {
             session: session.clone(),
             living: ready.living.clone(),
             call_timeout: ready.call_timeout,
         })
-        .emit(&self.translator)
+        .carried(&self.translator)?
         {
             Opening_Data::Opened(room_id) => {
                 self.store
@@ -158,18 +175,17 @@ where
                 self.changes.changed();
                 Ok(Ok(room_id))
             }
-            Opening_Data::Unopened(failure) => Ok(Err(Step::Failed(failure))),
-            Opening_Data::LaneFailed(lane_failure) => Ok(Err(Step::LaneFailed(lane_failure))),
+            Opening_Data::Unopened(failure) => Ok(Err(failure)),
         }
     }
 }
 
 impl<Translator> Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
-    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
-    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
+    Show_Data: Carried<Translator, Outcome = Showing_Data>,
 {
     /// Each chart drawn and put on the homeserver, in order; the first that
     /// fails refuses the whole, before anything is posted.
@@ -178,7 +194,7 @@ where
         ready: &ReadyConfiguration,
         session: &Session,
         charts: Vec<crate::emission::Chart>,
-    ) -> Result<Vec<Picture>, Refusal> {
+    ) -> Result<Vec<Picture>, Uncarried> {
         let mut pictures = Vec::with_capacity(charts.len());
         for chart in charts {
             match (Draw_Data {
@@ -187,15 +203,12 @@ where
                 chart,
                 call_timeout: ready.call_timeout,
             })
-            .emit(&self.translator)
+            .carried(&self.translator)?
             {
                 Drawing_Data::Drawn(picture) => pictures.push(picture),
                 Drawing_Data::Undrawn(failure) => {
                     self.forget_refused(session, &failure);
-                    return Err(Refusal::Undrawn(failure));
-                }
-                Drawing_Data::LaneFailed(lane_failure) => {
-                    return Err(Refusal::LaneFailed(lane_failure));
+                    return Err(Refusal::Undrawn(failure).into());
                 }
             }
         }
@@ -228,9 +241,9 @@ where
                 matrix_thread_option: thread.cloned(),
                 call_timeout: ready.call_timeout,
             })
-            .emit(&self.translator)
+            .carried(&self.translator)
             {
-                Showing_Data::Shown(event_id) => {
+                Ok(Showing_Data::Shown(event_id)) => {
                     if let Err(diagnostic) = self.store.keep_root(Root {
                         event_id,
                         faculty: communication.faculty.clone(),
@@ -241,12 +254,12 @@ where
                         );
                     }
                 }
-                Showing_Data::Unshown(failure) => {
+                Ok(Showing_Data::Unshown(failure)) => {
                     self.forget_refused(session, &failure);
                     eprintln!("Communication Nexus could not post a picture: {failure:?}");
                 }
-                Showing_Data::LaneFailed(lane_failure) => {
-                    eprintln!("Communication Nexus could not post a picture: {lane_failure:?}");
+                Err(unobserved) => {
+                    eprintln!("Communication Nexus could not post a picture: {unobserved:?}");
                 }
             }
         }
@@ -255,20 +268,20 @@ where
 
 impl<Translator> Carrying for Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
-    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
-    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
-    Post_Data: Emittable<Translator, Outcome = Posting_Data>,
-    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
-    Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
-    Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    OpenRoom_Data: Carried<Translator, Outcome = Opening_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
+    Post_Data: Carried<Translator, Outcome = Posting_Data>,
+    Show_Data: Carried<Translator, Outcome = Showing_Data>,
+    Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
+    Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
 {
     fn carry(
         &self,
         communication: &Communication,
         thread: Option<&MatrixThread>,
-    ) -> Result<EventId, Refusal> {
+    ) -> Result<EventId, Uncarried> {
         let _serial = self.serial.locked();
         let ready = self
             .store
@@ -277,22 +290,18 @@ where
             .ready()
             .ok_or(Refusal::Unconfigured)?;
         if !ready.choosing.lets_through(&communication.faculty) {
-            return Err(Refusal::Unchosen(communication.faculty.clone()));
+            return Err(Refusal::Unchosen(communication.faculty.clone()).into());
         }
-        let session = match self.signed_in(&ready) {
+        let session = match self.signed_in(&ready)? {
             Signing_Data::SignedIn(session) => session,
-            Signing_Data::Unsigned(failure) => return Err(Refusal::Unsigned(failure)),
-            Signing_Data::LaneFailed(lane_failure) => {
-                return Err(Refusal::LaneFailed(lane_failure));
-            }
+            Signing_Data::Unsigned(failure) => return Err(Refusal::Unsigned(failure).into()),
         };
         let room_id = match self.room(&ready, &session, thread)? {
             Ok(room_id) => room_id,
-            Err(Step::Failed(failure)) => {
+            Err(failure) => {
                 self.forget_refused(&session, &failure);
-                return Err(Refusal::Unopened(failure));
+                return Err(Refusal::Unopened(failure).into());
             }
-            Err(Step::LaneFailed(lane_failure)) => return Err(Refusal::LaneFailed(lane_failure)),
         };
         let figures = communication.text.figures();
         let pictures = self.pictures(&ready, &session, figures.charts)?;
@@ -307,7 +316,7 @@ where
             matrix_thread_option: thread.cloned(),
             call_timeout: ready.call_timeout,
         })
-        .emit(&self.translator)
+        .carried(&self.translator)?
         {
             Posting_Data::Posted(event_id) => {
                 self.store
@@ -342,9 +351,8 @@ where
             }
             Posting_Data::Unposted(failure) => {
                 self.forget_refused(&session, &failure);
-                Err(Refusal::Unposted(failure))
+                Err(Refusal::Unposted(failure).into())
             }
-            Posting_Data::LaneFailed(lane_failure) => Err(Refusal::LaneFailed(lane_failure)),
         }
     }
 }

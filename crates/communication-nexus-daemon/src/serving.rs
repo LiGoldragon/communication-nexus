@@ -146,8 +146,8 @@ impl DaemonStarting for Daemon {
             };
             let _ = meta_failed.send(ListenerFailure::Meta(error));
         });
-        // The public socket admits the translator alone, whose authority is
-        // the unit this Nexus's PeerAdmitting names.
+        // The public socket keeps nobody out: every caller, the translator or a
+        // direct one, has the one authority this Nexus's PeerAdmitting names.
         let public = self;
         std::thread::spawn(move || {
             let error = loop {
@@ -171,7 +171,7 @@ impl DaemonStarting for Daemon {
 
 /// The meta socket: Configure sets one value and Show reads the
 /// configuration out, each answered once. The text budget is the
-/// translator's, which answers it itself, so one sent here is refused.
+/// translator's, read from its bootstrap, so one sent here is refused.
 impl MetaAnswering for Daemon {
     type Component = CommunicationNexus;
     type Query = meta::Input;
@@ -191,16 +191,15 @@ impl MetaAnswering for Daemon {
     }
 }
 
-/// The public socket admits its paired translator alone: every caller of
-/// this Nexus speaks text through it.
+/// The public socket keeps nobody out: the translator and a caller that
+/// reaches the socket directly each have the one authority there is, so each
+/// is answered alike.
 impl PeerAdmitting for Daemon {
     type Authority = ();
 
     fn translator() {}
 
-    fn peer(&self, _caller: &Caller) -> Option<()> {
-        None
-    }
+    fn peer(&self, _caller: &Caller) {}
 }
 
 impl PublicServing for Daemon {

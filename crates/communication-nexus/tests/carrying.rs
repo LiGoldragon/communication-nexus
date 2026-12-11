@@ -10,6 +10,7 @@ use communication_nexus::emission::{
 use communication_nexus::{Heard, Hearing as _, Remembering as _, Root};
 use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private, session};
 use meta_signal_communication_nexus::Choosing;
+use nexus::Unobserved;
 use signal_communication_nexus::UserId;
 use signal_communication_nexus::{
     Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, Output, Overhearer,
@@ -114,8 +115,8 @@ fn a_refused_token_is_forgotten_and_the_next_communicate_signs_in_again() {
         error_code: ErrorCode("M_UNKNOWN_TOKEN".into()),
     });
     nexus.translator.posts.lock().unwrap().extend([
-        Posting_Data::Posted(EventId("$first".into())),
-        Posting_Data::Unposted(refused.clone()),
+        Ok(Posting_Data::Posted(EventId("$first".into()))),
+        Ok(Posting_Data::Unposted(refused.clone())),
     ]);
     nexus
         .communicate(&communication("Communication", "One"))
@@ -139,6 +140,36 @@ fn a_refused_token_is_forgotten_and_the_next_communicate_signs_in_again() {
 }
 
 const CHART: &str = "graph TD\n  A[Question] --> B[Answer]\n";
+
+#[test]
+fn an_unobserved_post_is_answered_unobserved_and_nothing_is_kept() {
+    let scratch = Scratch::new();
+    let nexus = nexus(&scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus
+        .translator
+        .posts
+        .lock()
+        .unwrap()
+        .push_back(Err(Unobserved::Unanswered));
+    assert_eq!(
+        nexus.communicate(&communication("Communication", "One")),
+        Err(Output::Unobserved(Unobserved::Unanswered))
+    );
+    assert_eq!(
+        nexus
+            .store
+            .root(&EventId("$post0".into()))
+            .expect("readable"),
+        None
+    );
+    assert_eq!(
+        nexus
+            .communicate(&communication("Communication", "Two"))
+            .expect("posted"),
+        EventId("$post0".into())
+    );
+}
 
 fn charted(subject: &str) -> Communication {
     Communication {

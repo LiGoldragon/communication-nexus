@@ -1,5 +1,28 @@
 # Upgrades
 
+## 0.4.4 — an emission that goes unobserved (a revision)
+
+The Nexus tells an emission that went unobserved apart from every answer the
+translator gives: a Communicate answers `Output::Unobserved(Unobserved)`,
+no longer a refusal, and no emission's outcome has a variant for it.
+`Unobserved` is the nexus core's: `Unsubmitted`, `Rejected.Rejection` (`Unadmitted` or `Undecodable`) or `Unanswered`. The
+Nexus's end of an emission is `Carried`, which returns
+`Result<Outcome, Unobserved>`; the translator's end is the generated
+`Emittable`, which cannot fail. The hearing's `HearingFailure` takes
+`Unobserved(Unobserved)` where it took the lane failure, and the daemon
+carries each emission on the lane as it is.
+
+The public socket keeps nobody out: a caller that reaches it directly has
+the one authority there is, and is answered as the translator is. The text
+budget stays the translator's, read from the bootstrap the pair launcher
+gives it; the Nexus refuses `Configure.TextBudget`, as before.
+
+On Signal Communication 0.5.0 (dbcbb56) and Meta Signal Communication 0.5.0
+(17662a4), the nexus core 0.14.0 and the shared translator 0.9.0. The wire
+form of an emission's outcome and the contracts' digests changed, so the
+Nexus, its translator and the CLIs are deployed together. The Matrix format
+is unchanged: no upgrade, and no setting to add.
+
 ## 0.4.3 — his edits reach the thread (4szl, 4xv2; a revision)
 
 His edit of a message (`m.replace`) reaches the faculty that got the message, as a Flow Living whose context is `MatrixEdit.{ { room root message } subject }` and whose words are his new text whole. The translator reads the edited message from the homeserver for its sender and place. Each message of his that is delivered is now kept in the roots table, with the faculty and subject it reached; an edit goes by that record alone, so a changed `Unthreaded` does not move it. A reply or a thread on one of his delivered messages now also goes back to the faculty that got it. An edit of a message delivered before 0.4.3 finds no record and is reported. The Matrix store format is unchanged.

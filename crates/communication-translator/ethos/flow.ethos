@@ -1,5 +1,5 @@
 Library
-[ signal_communication_nexus:[ Subject Text ] ]
+[ :signal_communication_nexus:[ Subject Text ] ]
 [ FlowLiving.{ Context Text }                  ; his words as Flow's Living takes them: their string context, and them whole
   Context.String
   FlowContext.[ MatrixThread.{ :signal_communication_nexus:MatrixThread Subject }      ; the tagged structure encoded inside Context

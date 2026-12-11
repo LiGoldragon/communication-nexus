@@ -106,6 +106,13 @@ translator makes, and everything the call needs is in it:
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
 
+An emission the Nexus could not carry to its translator and read the answer
+of is `Unobserved`, and is never one of the translator's outcomes: it is
+`Unsubmitted` when the translator's socket was not reached, `Rejected` when
+the translator answered that it rejected the frame (`Unadmitted` or
+`Undecodable`), and `Unanswered` when no answer could be read. A Communicate whose emission is
+unobserved is answered `Unobserved` with it, and is not a refusal.
+
 ## What the Nexus does
 
 A Communicate, one at a time:
@@ -177,8 +184,9 @@ it reached, unless a root of that event is kept already, so that his edit of
 it, or a reply or a thread on it, goes back to that faculty.
 
 How far the room is heard is kept after each listen. A delivery Flow refuses
-is reported and the hearing goes on; a lane that fails leaves the listen
-unkept, and it is tried again after the configured pause.
+is reported and the hearing goes on; an emission that goes unobserved
+(`Unobserved`) leaves the listen unkept, and it is tried again after the
+configured pause.
 
 ## Configuration
 

@@ -10,10 +10,10 @@ use signal_communication_nexus::{Overhearer, Refusal, UserId};
 
 use meta_signal_communication_nexus::Living;
 
-use crate::carrying::Signing as _;
+use crate::carried::Carried;
+use crate::carrying::{Signing as _, Uncarried};
 use crate::emission::{
-    Access, Audience, Emittable, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data,
-    Surveying_Data,
+    Access, Audience, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::nexus::Nexus;
@@ -42,32 +42,32 @@ impl Overhearing for Audience {
 pub trait Surveying {
     /// Nothing when the room is the machine's and the living's alone; the
     /// refusal when anyone else could read it, or when who is in it cannot
-    /// be read.
+    /// be read; or that the survey went unobserved.
     fn surveyed(
         &self,
         ready: &ReadyConfiguration,
         session: &Session,
         room_id: &RoomId,
-    ) -> Result<(), Refusal>;
+    ) -> Result<(), Uncarried>;
 }
 
 impl<Translator> Surveying for Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
 {
     fn surveyed(
         &self,
         ready: &ReadyConfiguration,
         session: &Session,
         room_id: &RoomId,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), Uncarried> {
         match (Survey_Data {
             session: session.clone(),
             room_id: room_id.clone(),
             call_timeout: ready.call_timeout,
         })
-        .emit(&self.translator)
+        .carried(&self.translator)?
         {
             Surveying_Data::Surveyed(audience) => {
                 let overhearers = audience.overhearers(&session.user_id, &ready.living);
@@ -78,14 +78,13 @@ where
                         "Communication Nexus sends nothing into {}: it could be read by {overhearers:?} besides the machine and the living",
                         room_id.0
                     );
-                    Err(Refusal::Overheard(overhearers))
+                    Err(Refusal::Overheard(overhearers).into())
                 }
             }
             Surveying_Data::Unsurveyed(failure) => {
                 self.forget_refused(session, &failure);
-                Err(Refusal::Unsurveyed(failure))
+                Err(Refusal::Unsurveyed(failure).into())
             }
-            Surveying_Data::LaneFailed(lane_failure) => Err(Refusal::LaneFailed(lane_failure)),
         }
     }
 }

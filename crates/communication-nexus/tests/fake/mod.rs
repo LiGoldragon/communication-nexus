@@ -12,15 +12,16 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
     Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
-    Drawing_Data, Emission, Emittable, Hearing_Data, Height, Homeserver, Listen_Data,
-    OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data,
-    Showing_Data, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
+    Drawing_Data, Emission, Hearing_Data, Height, Homeserver, Listen_Data, OpenRoom_Data,
+    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Width,
 };
-use communication_nexus::{Nexus, Opening as _, Store};
+use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
     Living, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
 };
+use nexus::Unobserved;
 use signal_communication_nexus::UserId;
 use signal_communication_nexus::{Domain, EventId, Faculty, Role};
 
@@ -33,11 +34,11 @@ pub struct Fake {
     pub signings: Mutex<VecDeque<Signing_Data>>,
     pub surveys: Mutex<VecDeque<Surveying_Data>>,
     pub draws: Mutex<VecDeque<Drawing_Data>>,
-    pub posts: Mutex<VecDeque<Posting_Data>>,
+    pub posts: Mutex<VecDeque<Result<Posting_Data, Unobserved>>>,
     pub shows: Mutex<VecDeque<Showing_Data>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
-    pub deliveries: Mutex<VecDeque<Delivering_Data>>,
+    pub deliveries: Mutex<VecDeque<Result<Delivering_Data, Unobserved>>>,
     pub emitted: Mutex<Vec<Emission>>,
     pub posted: AtomicU64,
     pub drawn: AtomicU64,
@@ -73,21 +74,22 @@ impl Fake {
     }
 }
 
-impl Emittable<Fake> for SignIn_Data {
-    fn emit(&self, fake: &Fake) -> Signing_Data {
+impl Carried<Fake> for SignIn_Data {
+    fn carried(&self, fake: &Fake) -> Result<Signing_Data, Unobserved> {
         fake.emitted(Emission::SignIn(self.clone()));
-        fake.signings
+        Ok(fake
+            .signings
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| Signing_Data::SignedIn(session()))
+            .unwrap_or_else(|| Signing_Data::SignedIn(session())))
     }
 }
 
-impl Emittable<Fake> for OpenRoom_Data {
-    fn emit(&self, fake: &Fake) -> Opening_Data {
+impl Carried<Fake> for OpenRoom_Data {
+    fn carried(&self, fake: &Fake) -> Result<Opening_Data, Unobserved> {
         fake.emitted(Emission::OpenRoom(self.clone()));
-        Opening_Data::Opened(RoomId(ROOM.into()))
+        Ok(Opening_Data::Opened(RoomId(ROOM.into())))
     }
 }
 
@@ -100,21 +102,22 @@ pub fn private() -> Audience {
     }
 }
 
-impl Emittable<Fake> for Survey_Data {
-    fn emit(&self, fake: &Fake) -> Surveying_Data {
+impl Carried<Fake> for Survey_Data {
+    fn carried(&self, fake: &Fake) -> Result<Surveying_Data, Unobserved> {
         fake.emitted(Emission::Survey(self.clone()));
-        fake.surveys
+        Ok(fake
+            .surveys
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| Surveying_Data::Surveyed(private()))
+            .unwrap_or_else(|| Surveying_Data::Surveyed(private())))
     }
 }
 
-impl Emittable<Fake> for Draw_Data {
-    fn emit(&self, fake: &Fake) -> Drawing_Data {
+impl Carried<Fake> for Draw_Data {
+    fn carried(&self, fake: &Fake) -> Result<Drawing_Data, Unobserved> {
         fake.emitted(Emission::Draw(self.clone()));
-        fake.draws.lock().unwrap().pop_front().unwrap_or_else(|| {
+        Ok(fake.draws.lock().unwrap().pop_front().unwrap_or_else(|| {
             Drawing_Data::Drawn(Picture {
                 content_uri: ContentUri(format!(
                     "mxc://example.org/picture{}",
@@ -124,30 +127,30 @@ impl Emittable<Fake> for Draw_Data {
                 height: Height(480),
                 size: Size(12_345),
             })
-        })
+        }))
     }
 }
 
-impl Emittable<Fake> for Show_Data {
-    fn emit(&self, fake: &Fake) -> Showing_Data {
+impl Carried<Fake> for Show_Data {
+    fn carried(&self, fake: &Fake) -> Result<Showing_Data, Unobserved> {
         fake.emitted(Emission::Show(self.clone()));
-        fake.shows.lock().unwrap().pop_front().unwrap_or_else(|| {
+        Ok(fake.shows.lock().unwrap().pop_front().unwrap_or_else(|| {
             Showing_Data::Shown(EventId(format!(
                 "$shown{}",
                 fake.shown.fetch_add(1, Ordering::Relaxed)
             )))
-        })
+        }))
     }
 }
 
-impl Emittable<Fake> for Post_Data {
-    fn emit(&self, fake: &Fake) -> Posting_Data {
+impl Carried<Fake> for Post_Data {
+    fn carried(&self, fake: &Fake) -> Result<Posting_Data, Unobserved> {
         fake.emitted(Emission::Post(self.clone()));
         fake.posts.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Posting_Data::Posted(EventId(format!(
+            Ok(Posting_Data::Posted(EventId(format!(
                 "$post{}",
                 fake.posted.fetch_add(1, Ordering::Relaxed)
-            )))
+            ))))
         })
     }
 }
@@ -159,30 +162,31 @@ pub struct ListenGate {
     pub answer: Receiver<()>,
 }
 
-impl Emittable<Fake> for Listen_Data {
-    fn emit(&self, fake: &Fake) -> Hearing_Data {
+impl Carried<Fake> for Listen_Data {
+    fn carried(&self, fake: &Fake) -> Result<Hearing_Data, Unobserved> {
         fake.emitted(Emission::Listen(self.clone()));
         let gate = fake.listen_gate.lock().unwrap().take();
         if let Some(gate) = gate {
             gate.begun.send(()).unwrap();
             gate.answer.recv().unwrap();
         }
-        fake.listens
+        Ok(fake
+            .listens
             .lock()
             .unwrap()
             .pop_front()
-            .expect("a listen the test scripted")
+            .expect("a listen the test scripted"))
     }
 }
 
-impl Emittable<Fake> for Deliver_Data {
-    fn emit(&self, fake: &Fake) -> Delivering_Data {
+impl Carried<Fake> for Deliver_Data {
+    fn carried(&self, fake: &Fake) -> Result<Delivering_Data, Unobserved> {
         fake.emitted(Emission::Deliver(self.clone()));
         fake.deliveries
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or(Delivering_Data::Delivered)
+            .unwrap_or(Ok(Delivering_Data::Delivered))
     }
 }
 

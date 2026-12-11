@@ -1,16 +1,13 @@
 //! A chart's picture read from the renderer's PNG, and a chart the renderer
 //! does not draw: each refusal is the renderer's own word.
 
-use std::sync::RwLock;
-
 use communication_nexus::emission::{
     AccessToken, Chart, Draw_Data, Drawing_Data, Emittable as _, Homeserver, Session,
 };
-use communication_translator::{CommunicationTranslator, Png, PngRefusal, TranslatorSettings};
+use communication_translator::{CommunicationTranslator, Png, PngRefusal};
 use meta_signal_communication_nexus::{Argument, CallTimeout, Device, Program, Renderer};
 use signal_communication_nexus::UserId;
 use signal_communication_nexus::{Diagnostic, Failure};
-use translator_serving::{DepthLimit, NodeLimit, TextLimits, ValidTextBudget};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 
@@ -52,14 +49,7 @@ fn a_signature_without_its_header_is_no_png() {
 }
 
 fn translator() -> CommunicationTranslator {
-    let text_budget = ValidTextBudget::try_from(&TextLimits {
-        node_limit: NodeLimit(4096),
-        depth_limit: DepthLimit(64),
-    })
-    .expect("a valid budget");
-    CommunicationTranslator {
-        settings: RwLock::new(TranslatorSettings { text_budget }),
-    }
+    CommunicationTranslator
 }
 
 /// A Draw whose renderer is the shell running `script`, the chart on its

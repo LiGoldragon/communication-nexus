@@ -3,8 +3,8 @@
 //! each emission carried to its paired translator.
 //!
 //! The serving itself is nexus-serving's. What is written here is this
-//! Nexus's bodies: the meta answer, the public answer, who the public socket
-//! admits, and the hearing started.
+//! Nexus's bodies: the meta answer, the public answer, whose authority a
+//! caller of the public socket has, and the hearing started.
 
 mod bootstrap;
 mod emitting;
@@ -12,5 +12,5 @@ mod serving;
 
 pub use bootstrap::StandardInputReading;
 pub use communication_nexus::CommunicationNexus;
-pub use emitting::{Answered, Carrying, Naming, PairedTranslator};
+pub use emitting::{Answered, Carrying, PairedTranslator};
 pub use serving::{Bounds, Daemon, DaemonStarting, ListenerFailure, Serving};

@@ -1,8 +1,7 @@
 Emission
-[ nexus_exchange:[ LaneFailure ]
-  signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread ]
-  meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
-                                    Renderer ] ]
+[ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread ]
+  :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout
+                                     Renderer ] ]
 [ SignIn.{ SecretReader Credential Device CallTimeout }
   OpenRoom.{ Session Living CallTimeout }
   Survey.{ Session RoomId CallTimeout }
@@ -12,30 +11,21 @@ Emission
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
   Deliver.{ FlowProgram Faculty Subject Text MatrixThread Writing CallTimeout } ]
 [ Signing.[ SignedIn.Session
-            Unsigned.Failure
-            LaneFailed.LaneFailure ]
+            Unsigned.Failure ]
   Opening.[ Opened.RoomId
-            Unopened.Failure
-            LaneFailed.LaneFailure ]
+            Unopened.Failure ]
   Surveying.[ Surveyed.Audience              ; who can read what the room is sent
-              Unsurveyed.Failure
-              LaneFailed.LaneFailure ]
+              Unsurveyed.Failure ]
   Drawing.[ Drawn.Picture                    ; the chart drawn and put on the homeserver
-            Undrawn.Failure
-            LaneFailed.LaneFailure ]
+            Undrawn.Failure ]
   Posting.[ Posted.EventId
-            Unposted.Failure
-            LaneFailed.LaneFailure ]
+            Unposted.Failure ]
   Showing.[ Shown.EventId
-            Unshown.Failure
-            LaneFailed.LaneFailure ]
+            Unshown.Failure ]
   Hearing.[ Heard.{ ⟦ Words ⟧ Batch }
-            Unheard.Failure
-            LaneFailed.LaneFailure ]
+            Unheard.Failure ]
   Delivering.[ Delivered
-               Undelivered.Diagnostic        ; what Flow or its program answered
-               LaneFailed.LaneFailure ]
-  LaneFailed.LaneFailure ]
+               Undelivered.Diagnostic ] ]    ; what Flow or its program answered
 [ Homeserver.String
   AccessToken.String
   RoomId.String

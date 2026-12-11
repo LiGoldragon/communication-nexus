@@ -2,16 +2,16 @@
 //! paired translator process on the emission lane, and its outcome read
 //! back. What the translator does with it is the translator's; the Nexus
 //! knows only the value it sent and the value it was answered with, or that
-//! the lane failed. An emission carrying a session is never written into a
-//! failure: it is named by its kind alone.
+//! the emission went unobserved.
 
+use communication_nexus::Carried;
 use communication_nexus::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Emittable, Hearing_Data,
-    Listen_Data, OpenRoom_Data, Opening_Data, Outcome, Post_Data, Posting_Data, Show_Data,
-    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Hearing_Data, Listen_Data,
+    OpenRoom_Data, Opening_Data, Outcome, Post_Data, Posting_Data, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
 use nexus_exchange::ValidAdmission;
-use nexus_serving::{EmissionLane, Emitting as _, LaneFailing, LaneFailure, LaneFault};
+use nexus_serving::{EmissionLane, Emitting as _, Unobserved};
 
 /// The translator process the Nexus is paired with, as the Nexus reaches
 /// it: the emission lane to its public socket, and the admission every
@@ -22,201 +22,151 @@ pub struct PairedTranslator {
 }
 
 /// The outcome one emission is answered with, taken from the outcome the
-/// translator sent, a failed lane among them; any other outcome is handed
-/// back.
-pub trait Answered: LaneFailing + Sized {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome>;
+/// translator sent; the outcome of another emission is no answer to it.
+pub trait Answered: Sized {
+    fn answered(outcome: Outcome) -> Option<Self>;
 }
 
 impl Answered for Signing_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Signing(signing) => Ok(signing),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Signing(signing) => Some(signing),
+            _ => None,
         }
     }
 }
 
 impl Answered for Opening_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Opening(opening) => Ok(opening),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Opening(opening) => Some(opening),
+            _ => None,
         }
     }
 }
 
 impl Answered for Surveying_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Surveying(surveying) => Ok(surveying),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Surveying(surveying) => Some(surveying),
+            _ => None,
         }
     }
 }
 
 impl Answered for Drawing_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Drawing(drawing) => Ok(drawing),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Drawing(drawing) => Some(drawing),
+            _ => None,
         }
     }
 }
 
 impl Answered for Showing_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Showing(showing) => Ok(showing),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Showing(showing) => Some(showing),
+            _ => None,
         }
     }
 }
 
 impl Answered for Posting_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Posting(posting) => Ok(posting),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Posting(posting) => Some(posting),
+            _ => None,
         }
     }
 }
 
 impl Answered for Hearing_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Hearing(hearing) => Ok(hearing),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
+            Outcome::Hearing(hearing) => Some(hearing),
+            _ => None,
         }
     }
 }
 
 impl Answered for Delivering_Data {
-    fn answered(outcome: Outcome) -> Result<Self, Outcome> {
+    fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
-            Outcome::Delivering(delivering) => Ok(delivering),
-            Outcome::LaneFailed(lane_failure) => Ok(Self::lane_failed(lane_failure)),
-            other => Err(other),
-        }
-    }
-}
-
-/// The name of an emission's or an outcome's kind, which carries none of
-/// its values: a session's token never reaches a failure's text.
-pub trait Naming {
-    fn kind(&self) -> &'static str;
-}
-
-impl Naming for Emission {
-    fn kind(&self) -> &'static str {
-        match self {
-            Emission::SignIn(_) => "SignIn",
-            Emission::OpenRoom(_) => "OpenRoom",
-            Emission::Survey(_) => "Survey",
-            Emission::Draw(_) => "Draw",
-            Emission::Post(_) => "Post",
-            Emission::Show(_) => "Show",
-            Emission::Listen(_) => "Listen",
-            Emission::Deliver(_) => "Deliver",
-        }
-    }
-}
-
-impl Naming for Outcome {
-    fn kind(&self) -> &'static str {
-        match self {
-            Outcome::Signing(_) => "Signing",
-            Outcome::Opening(_) => "Opening",
-            Outcome::Surveying(_) => "Surveying",
-            Outcome::Drawing(_) => "Drawing",
-            Outcome::Posting(_) => "Posting",
-            Outcome::Showing(_) => "Showing",
-            Outcome::Hearing(_) => "Hearing",
-            Outcome::Delivering(_) => "Delivering",
-            Outcome::LaneFailed(_) => "LaneFailed",
+            Outcome::Delivering(delivering) => Some(delivering),
+            _ => None,
         }
     }
 }
 
 pub trait Carrying {
     /// Sends one emission and reads back the outcome it is answered with. A
-    /// lane that fails is the answer's own variant; an outcome of another
-    /// emission is one the emission's answer was never read from, so the
-    /// lane went unanswered.
-    fn carry<Answer: Answered>(&self, emission: Emission) -> Answer;
+    /// lane that fails is the `Unobserved` it failed as; an outcome of
+    /// another emission is one the emission's answer was never read from, so
+    /// the lane went unanswered.
+    fn carry<Answer: Answered>(&self, emission: Emission) -> Result<Answer, Unobserved>;
 }
 
 impl Carrying for PairedTranslator {
-    fn carry<Answer: Answered>(&self, emission: Emission) -> Answer {
+    fn carry<Answer: Answered>(&self, emission: Emission) -> Result<Answer, Unobserved> {
         let ValidAdmission {
             deadline,
             frame_capacity,
             ..
         } = self.admission;
-        let outcome: Outcome = self.lane.emit(&emission, deadline, frame_capacity);
-        Answer::answered(outcome).unwrap_or_else(|other| {
-            Answer::lane_failed(LaneFailure::Unanswered(LaneFault(format!(
-                "{} answered with {}",
-                emission.kind(),
-                other.kind()
-            ))))
-        })
+        let outcome: Outcome = self
+            .lane
+            .emit::<_, Outcome>(&emission, deadline, frame_capacity)?;
+        Answer::answered(outcome).ok_or(Unobserved::Unanswered)
     }
 }
 
 /// Each emission's outcome is the translator's answer as it came, or the
-/// lane's failure, which the Nexus tells apart from every answer.
-impl Emittable<PairedTranslator> for SignIn_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Signing_Data {
+/// `Unobserved` the emission went unobserved as.
+impl Carried<PairedTranslator> for SignIn_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Signing_Data, Unobserved> {
         translator.carry(Emission::SignIn(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for OpenRoom_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Opening_Data {
+impl Carried<PairedTranslator> for OpenRoom_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Opening_Data, Unobserved> {
         translator.carry(Emission::OpenRoom(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Survey_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Surveying_Data {
+impl Carried<PairedTranslator> for Survey_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Surveying_Data, Unobserved> {
         translator.carry(Emission::Survey(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Draw_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Drawing_Data {
+impl Carried<PairedTranslator> for Draw_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Drawing_Data, Unobserved> {
         translator.carry(Emission::Draw(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Show_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Showing_Data {
+impl Carried<PairedTranslator> for Show_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Showing_Data, Unobserved> {
         translator.carry(Emission::Show(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Post_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Posting_Data {
+impl Carried<PairedTranslator> for Post_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Posting_Data, Unobserved> {
         translator.carry(Emission::Post(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Listen_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Hearing_Data {
+impl Carried<PairedTranslator> for Listen_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Hearing_Data, Unobserved> {
         translator.carry(Emission::Listen(self.clone()))
     }
 }
 
-impl Emittable<PairedTranslator> for Deliver_Data {
-    fn emit(&self, translator: &PairedTranslator) -> Delivering_Data {
+impl Carried<PairedTranslator> for Deliver_Data {
+    fn carried(&self, translator: &PairedTranslator) -> Result<Delivering_Data, Unobserved> {
         translator.carry(Emission::Deliver(self.clone()))
     }
 }

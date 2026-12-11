@@ -15,16 +15,17 @@
 use std::time::Duration;
 
 use meta_signal_communication_nexus::Pause;
-use nexus_exchange::LaneFailure;
+use nexus::Unobserved;
 use signal_communication_nexus::{
     Diagnostic, Faculty, Failure, MatrixThread, ReplyTo, Subject, ThreadRoom, ThreadRoot,
 };
 
+use crate::carried::Carried;
 use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Emittable, Hearing_Data, Listen_Data, Place, SignIn_Data,
-    Signing_Data, Words, Writing,
+    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, Place, SignIn_Data, Signing_Data,
+    Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
@@ -54,7 +55,7 @@ pub enum Heard {
 pub enum HearingFailure {
     Unsigned(Failure),
     Unheard(Failure),
-    LaneFailed(LaneFailure),
+    Unobserved(Unobserved),
     Unrecorded(Diagnostic),
 }
 
@@ -112,9 +113,9 @@ pub trait Hearing {
 
 impl<Translator> Hearing for Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
-    Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
+    Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
 {
     fn hear_once(&self) -> Heard {
         let (ready, chat) = match (
@@ -140,11 +141,11 @@ where
         };
         let failed = |failure| Heard::Failed(failure, ready.pause);
         let session = match self.signed_in(&ready) {
-            Signing_Data::SignedIn(session) => session,
-            Signing_Data::Unsigned(failure) => return failed(HearingFailure::Unsigned(failure)),
-            Signing_Data::LaneFailed(lane_failure) => {
-                return failed(HearingFailure::LaneFailed(lane_failure));
+            Ok(Signing_Data::SignedIn(session)) => session,
+            Ok(Signing_Data::Unsigned(failure)) => {
+                return failed(HearingFailure::Unsigned(failure));
             }
+            Err(unobserved) => return failed(HearingFailure::Unobserved(unobserved)),
         };
         let heard = match (Listen_Data {
             session: session.clone(),
@@ -153,16 +154,14 @@ where
             listening: ready.listening,
             call_timeout: ready.call_timeout,
         })
-        .emit(&self.translator)
+        .carried(&self.translator)
         {
-            Hearing_Data::Heard(heard) => heard,
-            Hearing_Data::Unheard(failure) => {
+            Ok(Hearing_Data::Heard(heard)) => heard,
+            Ok(Hearing_Data::Unheard(failure)) => {
                 self.forget_refused(&session, &failure);
                 return failed(HearingFailure::Unheard(failure));
             }
-            Hearing_Data::LaneFailed(lane_failure) => {
-                return failed(HearingFailure::LaneFailed(lane_failure));
-            }
+            Err(unobserved) => return failed(HearingFailure::Unobserved(unobserved)),
         };
         let _serial = self.serial.locked();
         let ready = match (
@@ -223,9 +222,9 @@ where
                     writing: words.writing.clone(),
                     call_timeout: ready.call_timeout,
                 })
-                .emit(&self.translator)
+                .carried(&self.translator)
                 {
-                    Delivering_Data::Delivered => {
+                    Ok(Delivering_Data::Delivered) => {
                         delivered += 1;
                         // The thread that got his words is kept as their
                         // route, so that his edit of them, or a reply or a
@@ -247,13 +246,11 @@ where
                             }
                         }
                     }
-                    Delivering_Data::Undelivered(diagnostic) => eprintln!(
+                    Ok(Delivering_Data::Undelivered(diagnostic)) => eprintln!(
                         "Communication Nexus could not deliver {}: {}",
                         words.event_id.0, diagnostic.0
                     ),
-                    Delivering_Data::LaneFailed(lane_failure) => {
-                        return failed(HearingFailure::LaneFailed(lane_failure));
-                    }
+                    Err(unobserved) => return failed(HearingFailure::Unobserved(unobserved)),
                 }
             }
         }

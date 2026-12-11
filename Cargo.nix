@@ -347,7 +347,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.4.3";
+        version = "0.4.4";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -382,6 +382,11 @@ rec {
             name = "mio";
             packageId = "mio";
             features = [ "log" "net" "os-ext" "os-poll" ];
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "nexus-exchange";
@@ -430,13 +435,13 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" "signal-communication-nexus/datom" "meta-signal-communication-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" "signal-communication-nexus/datom" "meta-signal-communication-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" "nexus/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.4.3";
+        version = "0.4.4";
         edition = "2024";
         crateBin = [
           {
@@ -500,7 +505,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.4.3";
+        version = "0.4.4";
         edition = "2024";
         crateBin = [
           {
@@ -680,13 +685,13 @@ rec {
       };
       "datom-codec" = rec {
         crateName = "datom-codec";
-        version = "0.33.1";
+        version = "0.40.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/datom-codec";
-          rev = "09a0526949b043f921b6d3ce115b7f455291f2e2";
-          sha256 = "18cplyk9f5nrqs35fgqpimfi507l38qvkmkx3z2qm2vwi1rlii2d";
+          rev = "740e59ca7f30ab6faa675537d896fb9a38f46d1c";
+          sha256 = "1xp81lq04127p3a145b72g7k43c6j90rwykcnjd7hqn5xypscfga";
         };
         libName = "datom_codec";
         dependencies = [
@@ -714,13 +719,13 @@ rec {
       };
       "datom-codec-derive" = rec {
         crateName = "datom-codec-derive";
-        version = "0.32.3";
+        version = "0.35.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/datom-codec";
-          rev = "09a0526949b043f921b6d3ce115b7f455291f2e2";
-          sha256 = "18cplyk9f5nrqs35fgqpimfi507l38qvkmkx3z2qm2vwi1rlii2d";
+          rev = "740e59ca7f30ab6faa675537d896fb9a38f46d1c";
+          sha256 = "1xp81lq04127p3a145b72g7k43c6j90rwykcnjd7hqn5xypscfga";
         };
         procMacro = true;
         libName = "datom_codec_derive";
@@ -791,14 +796,14 @@ rec {
       };
       "ethos-zero" = rec {
         crateName = "ethos-zero";
-        version = "22.0.0";
+        version = "36.0.0";
         edition = "2024";
         crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/ethos-zero";
-          rev = "1976e45fe1edfd5676cb33919dba1ec20c785a02";
-          sha256 = "12b6np5n8knlpv2rb98g0m04n6xxaprd8n5hy4wgw658h5vg216j";
+          rev = "e6081fccf52a60b8facd8f66b79f733f5e093689";
+          sha256 = "1y2d0jm5gmblnh9k1r2bpbz2fkjimd47vyk781npwv2gzrd9yd60";
         };
         libName = "ethos_zero";
         dependencies = [
@@ -1357,13 +1362,13 @@ rec {
       };
       "meta-signal-communication-nexus" = rec {
         crateName = "meta-signal-communication-nexus";
-        version = "0.4.2";
+        version = "0.5.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-communication-nexus";
-          rev = "9bafa9b205759c78d16b76c1893eba089278e1bb";
-          sha256 = "1n14kr3jhnlh691gzfzxidi30wz5ldkz4nfc35jiq15f7vhnq44j";
+          rev = "17662a49b7f585e31b2b05fbb0de0d0ee7cf8f5f";
+          sha256 = "0kq2z92fhjznr44ky9p02jd8b7k5svwazqxdmxq3r8vy37pk7gvf";
         };
         libName = "meta_signal_communication_nexus";
         dependencies = [
@@ -1371,6 +1376,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "protos";
@@ -1395,7 +1405,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" "signal-communication-nexus/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "nexus/datom" "signal/datom" "signal-communication-nexus/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" ];
       };
@@ -1485,15 +1495,81 @@ rec {
         ];
 
       };
-      "nexus-exchange" = rec {
-        crateName = "nexus-exchange";
-        version = "0.3.0";
+      "nexus" = rec {
+        crateName = "nexus";
+        version = "0.14.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db";
-          sha256 = "0cp7b8w7jabk6hklliklaszmbjvkf84mkn4v946n9955bpqbac35";
+          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
+          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
+        };
+        dependencies = [
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+            optional = true;
+          }
+          {
+            name = "futures-util";
+            packageId = "futures-util";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "signal";
+            packageId = "signal";
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror";
+          }
+          {
+            name = "tokio";
+            packageId = "tokio";
+            usesDefaultFeatures = false;
+            features = [ "sync" ];
+          }
+        ];
+        buildDependencies = [
+          {
+            name = "ethos-zero";
+            packageId = "ethos-zero";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "tokio";
+            packageId = "tokio";
+            usesDefaultFeatures = false;
+            features = [ "sync" "rt" "macros" ];
+          }
+        ];
+        features = {
+          "datom" = [ "dep:datom-codec" "dep:protos" ];
+        };
+        resolvedDefaultFeatures = [ "datom" "default" ];
+      };
+      "nexus-exchange" = rec {
+        crateName = "nexus-exchange";
+        version = "0.8.0";
+        edition = "2024";
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/nexus";
+          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
+          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
         };
         libName = "nexus_exchange";
         dependencies = [
@@ -1533,13 +1609,13 @@ rec {
       };
       "nexus-querying" = rec {
         crateName = "nexus-querying";
-        version = "0.3.0";
+        version = "0.8.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db";
-          sha256 = "0cp7b8w7jabk6hklliklaszmbjvkf84mkn4v946n9955bpqbac35";
+          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
+          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
         };
         libName = "nexus_querying";
         dependencies = [
@@ -1563,13 +1639,13 @@ rec {
       };
       "nexus-serving" = rec {
         crateName = "nexus-serving";
-        version = "0.3.0";
+        version = "0.9.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db";
-          sha256 = "0cp7b8w7jabk6hklliklaszmbjvkf84mkn4v946n9955bpqbac35";
+          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
+          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
         };
         libName = "nexus_serving";
         dependencies = [
@@ -1589,6 +1665,10 @@ rec {
             name = "mio";
             packageId = "mio";
             features = [ "log" ];
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
           }
           {
             name = "nexus-exchange";
@@ -1628,7 +1708,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "nexus/datom" "nexus-exchange/datom" ];
         };
       };
       "nix" = rec {
@@ -1788,13 +1868,13 @@ rec {
       };
       "protos" = rec {
         crateName = "protos";
-        version = "0.33.0";
+        version = "0.37.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/protos";
-          rev = "c93b598025984f8a73e70aa18b8e8a6fdfdfdfd8";
-          sha256 = "00rwpzkxqmwhmxr2dkv9ay9wfvjxbprvvv23lfxmqamm2264r2gb";
+          rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3";
+          sha256 = "0cdzr3dnm2d98scy3ycqqaschagxfh50gdzjn7yb6wvm4nldg2y0";
         };
         dependencies = [
           {
@@ -2603,14 +2683,14 @@ rec {
       };
       "signal" = rec {
         crateName = "signal";
-        version = "11.2.0";
+        version = "13.0.0";
         edition = "2024";
         links = "signal";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal";
-          rev = "4f5cbb9322ecae7a8821439179e778d495d7804a";
-          sha256 = "14f2bwprz32psr58n9i36padya0r4p54hwm1yq145h1ab6nawvk2";
+          rev = "5864ab82392be20e01708a01c92c2e3638c49461";
+          sha256 = "0l62da43mmlclav0r9kwhbiy3kxxz1qx2hy3wn88v409s6381h8g";
         };
         dependencies = [
           {
@@ -2648,17 +2728,17 @@ rec {
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" ];
         };
-        resolvedDefaultFeatures = [ "datom" ];
+        resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "signal-communication-nexus" = rec {
         crateName = "signal-communication-nexus";
-        version = "0.4.1";
+        version = "0.5.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-communication-nexus";
-          rev = "1a850eb09658c8e76bb09539cb20e497eb0e33c3";
-          sha256 = "1g4kg318sz1amngg8czyzfjpgsq63b6n4w6jp6hpkal2692gca3q";
+          rev = "dbcbb561249f77d762d301100b9702340933cb98";
+          sha256 = "1jhd5jsrqlga6l511misw18mlwvgpv59ilgki4s6gvsixdzia8n0";
         };
         libName = "signal_communication_nexus";
         dependencies = [
@@ -2668,8 +2748,8 @@ rec {
             optional = true;
           }
           {
-            name = "nexus-exchange";
-            packageId = "nexus-exchange";
+            name = "nexus";
+            packageId = "nexus";
             usesDefaultFeatures = false;
           }
           {
@@ -2690,7 +2770,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" "signal/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "nexus/datom" "signal/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" ];
       };
@@ -3150,13 +3230,13 @@ rec {
       };
       "translator" = rec {
         crateName = "translator";
-        version = "0.5.2";
+        version = "0.9.0";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "29601a3485bf8b726e7a2da7b3fa73a8a8bce58d";
-          sha256 = "1jsa473338b64cr1bsbwmk1zczs3vba66qxhf5yw4kgaai1ich7z";
+          rev = "6b01be2eb78e46729713402af86c01f79ad037b5";
+          sha256 = "18bdlj2n4wy8p4frvrq1g4vp68gf5fmlb68nhnvxcqxr5vx0bwij";
         };
         dependencies = [
           {
@@ -3207,13 +3287,13 @@ rec {
       };
       "translator-client" = rec {
         crateName = "translator-client";
-        version = "0.3.0";
+        version = "0.6.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2739d586e1455a001661fc85a8a61b6219aa99df";
-          sha256 = "10dhydxxhx154bnvib7rnirj826mrca8s6rqaz83z44ca3k3hvms";
+          rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7";
+          sha256 = "0ypkszlc9mmibjjpbqxklrc8fzw07bp511nqw20hdj53grc0pyc7";
         };
         libName = "translator_client";
         dependencies = [
@@ -3258,13 +3338,13 @@ rec {
       };
       "translator-serving" = rec {
         crateName = "translator-serving";
-        version = "0.3.0";
+        version = "0.8.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2739d586e1455a001661fc85a8a61b6219aa99df";
-          sha256 = "10dhydxxhx154bnvib7rnirj826mrca8s6rqaz83z44ca3k3hvms";
+          rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7";
+          sha256 = "0ypkszlc9mmibjjpbqxklrc8fzw07bp511nqw20hdj53grc0pyc7";
         };
         libName = "translator_serving";
         dependencies = [

@@ -11,8 +11,10 @@ use std::time::Duration;
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
 use signal_communication_nexus::{Communication, EventId, Output, ThreadCommunication};
 
+use crate::carried::Carried;
+use crate::carrying::Uncarried;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emittable, Hearing_Data, Listen_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data,
     OpenRoom_Data, Opening_Data, Post_Data, Posting_Data, Session, Show_Data, Showing_Data,
     SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
@@ -107,32 +109,42 @@ impl Waking for Changes {
     }
 }
 
+/// What a Communicate that was not carried answers: the refusal the Nexus
+/// made, or that an emission went unobserved.
+impl From<Uncarried> for Output {
+    fn from(uncarried: Uncarried) -> Self {
+        match uncarried {
+            Uncarried::Refused(refusal) => Output::CommunicateRefused(refusal),
+            Uncarried::Unobserved(unobserved) => Output::Unobserved(unobserved),
+        }
+    }
+}
+
 impl<Translator> signal_communication_nexus::Answering for Nexus<Translator>
 where
-    SignIn_Data: Emittable<Translator, Outcome = Signing_Data>,
-    OpenRoom_Data: Emittable<Translator, Outcome = Opening_Data>,
-    Survey_Data: Emittable<Translator, Outcome = Surveying_Data>,
-    Draw_Data: Emittable<Translator, Outcome = Drawing_Data>,
-    Post_Data: Emittable<Translator, Outcome = Posting_Data>,
-    Show_Data: Emittable<Translator, Outcome = Showing_Data>,
-    Listen_Data: Emittable<Translator, Outcome = Hearing_Data>,
-    Deliver_Data: Emittable<Translator, Outcome = Delivering_Data>,
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    OpenRoom_Data: Carried<Translator, Outcome = Opening_Data>,
+    Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
+    Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
+    Post_Data: Carried<Translator, Outcome = Posting_Data>,
+    Show_Data: Carried<Translator, Outcome = Showing_Data>,
+    Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
+    Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
         use crate::carrying::Carrying as _;
-        self.carry(communication, None)
-            .map_err(Output::CommunicateRefused)
+        self.carry(communication, None).map_err(Output::from)
     }
     fn communicate_in_thread(&self, reply: &ThreadCommunication) -> Result<EventId, Output> {
         use crate::carrying::Carrying as _;
         self.carry(&reply.communication, Some(&reply.matrix_thread))
-            .map_err(Output::CommunicateRefused)
+            .map_err(Output::from)
     }
 }
 
 impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator> {
     /// Every setting but the text budget is the Nexus's; the text budget is
-    /// its translator's own, answered there and refused here. A value kept
+    /// the translator's, read from its bootstrap, and is refused here. A value kept
     /// wakes the hearing, which may be ready now.
     fn configure(&self, set: &Set) -> Result<Set, meta_signal_communication_nexus::Output> {
         use meta_signal_communication_nexus::Output as MetaOutput;

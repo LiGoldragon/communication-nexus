@@ -1,7 +1,8 @@
 {
   description = "The Communication Nexus: the channel between the living and the flows, over Matrix, one thread per thing communicated.";
-  inputs.base.url = "github:LiGoldragon/build-base";
-  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=ba3825763f6987f414cc17f6550d506f095aaa63";
+  inputs.base.url = "git+https://github.com/LiGoldragon/build-base?ref=refs/heads/main&rev=a019d3d7daedec5f799fbd11ec85b432a36eb15a";
+  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=e6081fccf52a60b8facd8f66b79f733f5e093689";
+  inputs.ethos.inputs.base.follows = "base";
   outputs =
     { self, base, ethos }:
     let
@@ -9,8 +10,7 @@
       cargoNix = ./Cargo.nix;
       # What the pair launcher starts both processes with: the admission
       # every frame between them is read and written within, and the text
-      # budget the translator starts with, its own setting on the meta socket
-      # thereafter.
+      # budget the translator reads within.
       pairing = {
         frameDeadlineMilliseconds = 70000;
         frameCapacityBytes = 8388608;
@@ -101,7 +101,7 @@
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \
-                communication-nexus/src/{lib,carrying,configuring,diagnosing,failing,figuring,hearing,naming,nexus,store}.rs \
+                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,naming,nexus,store}.rs \
                 communication-nexus/tests/{carrying,hearing,upgrading}.rs \
                 communication-nexus/tests/fake/mod.rs \
                 communication-translator/src/{lib,emitting,matrix,mcp,picturing,rendering,running,texting,translating}.rs \
@@ -111,8 +111,10 @@
               touch "$out"
             '';
             generated = pkgs.runCommand "communication-nexus-generated" {
+              configuration = ./checks/configuration;
               nativeBuildInputs = [ ethos.packages.${pkgs.stdenv.hostPlatform.system}.ethos-zero ];
             } ''
+              export XDG_CONFIG_HOME="$configuration"
               core=${./crates/communication-nexus/ethos}
               ethos-zero "Generate.{ [ $core/emission.ethos $core/matrix.ethos $core/library.ethos ] $PWD/generated }"
               for file in emission matrix library; do

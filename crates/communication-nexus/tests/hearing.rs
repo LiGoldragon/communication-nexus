@@ -10,7 +10,7 @@ use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
 use meta_signal_communication_nexus::{Choosing, Listening, Living, Pause, Set};
-use nexus_exchange::{LaneFailure, LaneFault};
+use nexus::Unobserved;
 use signal_communication_nexus::{
     Answering as _, Communication, EventId, MatrixThread, ReplyTo, Subject, Text, ThreadRoom,
     ThreadRoot, UserId,
@@ -221,7 +221,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
 }
 
 #[test]
-fn a_delivery_lane_failure_leaves_the_listen_unkept() {
+fn an_unobserved_delivery_leaves_the_listen_unkept() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().extend([
@@ -236,17 +236,19 @@ fn a_delivery_lane_failure_leaves_the_listen_unkept() {
             "b2",
         ),
     ]);
-    let lane_failure = LaneFailure::Unanswered(LaneFault("the translator went away".into()));
     nexus
         .translator
         .deliveries
         .lock()
         .unwrap()
-        .push_back(Delivering_Data::LaneFailed(lane_failure.clone()));
+        .push_back(Err(Unobserved::Unanswered));
     nexus.hear_once();
     assert_eq!(
         nexus.hear_once(),
-        Heard::Failed(HearingFailure::LaneFailed(lane_failure), Pause(10))
+        Heard::Failed(
+            HearingFailure::Unobserved(Unobserved::Unanswered),
+            Pause(10)
+        )
     );
     assert_eq!(batch_kept(&nexus), Some(Batch("b1".into())));
 }
@@ -272,9 +274,9 @@ fn an_undelivered_word_is_reported_and_the_listen_kept() {
         .deliveries
         .lock()
         .unwrap()
-        .push_back(Delivering_Data::Undelivered(
+        .push_back(Ok(Delivering_Data::Undelivered(
             signal_communication_nexus::Diagnostic("SendRefused".into()),
-        ));
+        )));
     nexus.hear_once();
     assert_eq!(nexus.hear_once(), Heard::Kept(0));
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
