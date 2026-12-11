@@ -13,7 +13,7 @@ publish = false
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "signal-communication-nexus/datom", "meta-signal-communication-nexus/datom", "translator-contract/datom"]
-emitting = ["datom", "dep:serde_json", "dep:base64", "translator-contract/process"]
+emitting = ["datom", "dep:serde", "dep:serde_json", "dep:base64", "translator-contract/process"]
 
 [dependencies]
 signal-communication-nexus.workspace = true
@@ -21,6 +21,7 @@ meta-signal-communication-nexus.workspace = true
 translator-contract.workspace = true
 rkyv.workspace = true
 pulldown-cmark.workspace = true
+serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 datom-codec = { workspace = true, optional = true }

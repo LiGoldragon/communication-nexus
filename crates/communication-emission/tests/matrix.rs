@@ -1,19 +1,22 @@
 //! A recorded sync read into words and edits, an edit placed where the
-//! message it edits was, and a reply's fallback taken off.
+//! message it edits was, a reply's fallback taken off, and the Matrix
+//! client's answer read as the wire writes it.
 
 #![cfg(feature = "emitting")]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use communication_emission::{
-    AccessToken, Batch, Edit, Hearable as _, Homeserver, InSession, Message, Place, Resolving as _,
-    RoomId, Session, Syncing as _, Unquoting as _, Words, Writing,
+    AccessToken, Batch, Edit, Hearable as _, Homeserver, InSession, MatrixCalling as _, Message,
+    Place, Request, Resolving as _, RoomId, Session, Syncing as _, Unquoting as _, Verb, Words,
+    Writing,
 };
 use meta_signal_communication_nexus::{Device, MatrixClient, Program};
 use serde_json::{Value, json};
 use signal_communication_nexus::UserId;
-use signal_communication_nexus::{EventId, Text};
+use signal_communication_nexus::{EventId, Failure, Text};
 use translator_contract::{Bounds, OutputLimit, Timeout};
 
 const ROOM: &str = "!chat:example.org";
@@ -204,15 +207,23 @@ fn a_reply_loses_its_fallback_and_nothing_else() {
     );
 }
 
+/// Taken by every client before its program is written, and held until it
+/// is dropped: a program written while another thread forks a call can be
+/// busy (ETXTBSY) when it is run, so one client is written and run at a
+/// time.
+static CLIENTS: Mutex<()> = Mutex::new(());
+
 /// A Matrix client program that answers every call with the one answer it
 /// holds, in a directory of its own that is removed when it is dropped.
 struct Client {
     directory: PathBuf,
     program: PathBuf,
+    _turn: MutexGuard<'static, ()>,
 }
 
 impl Client {
     fn answering(name: &str, answer: &Value) -> Self {
+        let turn = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner);
         let answer = answer.to_string().replace('\'', r"'\''");
         let directory = std::env::temp_dir().join(format!(
             "communication-emission-matrix-{name}-{}",
@@ -227,7 +238,11 @@ impl Client {
         .expect("the client program");
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
             .expect("an executable client program");
-        Self { directory, program }
+        Self {
+            directory,
+            program,
+            _turn: turn,
+        }
     }
 
     fn matrix_client(&self) -> MatrixClient {
@@ -314,4 +329,58 @@ fn an_edit_of_what_another_account_wrote_is_no_edit() {
 fn an_edit_whose_message_cannot_be_read_is_not_heard() {
     let failed = json!({ "failed": { "refused": { "status": 404, "errcode": "M_NOT_FOUND" } } });
     assert_eq!(resolved("unread", failed), None);
+}
+
+/// The Matrix client's answer to one whoami, through a client that answers
+/// with `answer`.
+fn called(name: &str, answer: Value) -> Result<Value, Failure> {
+    let client = Client::answering(name, &answer);
+    client.matrix_client().matrix(
+        Verb::Whoami,
+        Request(json!({ "session": {} })),
+        &Bounds {
+            timeout: Timeout(30_000),
+            output_limit: OutputLimit(16_777_216),
+        },
+    )
+}
+
+#[test]
+fn what_the_client_answered_is_the_answer() {
+    let answer = called(
+        "answered",
+        json!({ "answered": { "user_id": "@machine:example.org" } }),
+    );
+    assert_eq!(answer, Ok(json!({ "user_id": "@machine:example.org" })));
+}
+
+#[test]
+fn a_refusal_with_no_errcode_keeps_its_empty_one() {
+    let answer = called(
+        "refused",
+        json!({ "failed": { "refused": { "status": 503, "errcode": "" } } }),
+    );
+    assert!(matches!(
+        answer,
+        Err(Failure::Refused(refused))
+            if refused.http_status.0 == 503 && refused.error_code.0.is_empty()
+    ));
+}
+
+#[test]
+fn an_answer_that_both_answered_and_failed_is_unintelligible() {
+    let answer = called(
+        "both",
+        json!({ "answered": {}, "failed": { "unreached": "gone" } }),
+    );
+    assert!(matches!(answer, Err(Failure::Unintelligible(_))));
+}
+
+#[test]
+fn a_refusal_without_its_status_is_unintelligible() {
+    let answer = called(
+        "statusless",
+        json!({ "failed": { "refused": { "errcode": "M_FORBIDDEN" } } }),
+    );
+    assert!(matches!(answer, Err(Failure::Unintelligible(_))));
 }

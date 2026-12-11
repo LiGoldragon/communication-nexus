@@ -395,6 +395,12 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
+            name = "serde";
+            packageId = "serde";
+            optional = true;
+            features = [ "derive" ];
+          }
+          {
             name = "serde_json";
             packageId = "serde_json";
             optional = true;
@@ -412,7 +418,7 @@ rec {
         ];
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "signal-communication-nexus/datom" "meta-signal-communication-nexus/datom" "translator-contract/datom" ];
-          "emitting" = [ "datom" "dep:serde_json" "dep:base64" "translator-contract/process" ];
+          "emitting" = [ "datom" "dep:serde" "dep:serde_json" "dep:base64" "translator-contract/process" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
       };
@@ -2345,6 +2351,11 @@ rec {
             usesDefaultFeatures = false;
             features = [ "result" ];
           }
+          {
+            name = "serde_derive";
+            packageId = "serde_derive";
+            optional = true;
+          }
         ];
         features = {
           "alloc" = [ "serde_core/alloc" ];
@@ -2355,6 +2366,7 @@ rec {
           "std" = [ "serde_core/std" ];
           "unstable" = [ "serde_core/unstable" ];
         };
+        resolvedDefaultFeatures = [ "default" "derive" "serde_derive" "std" ];
       };
       "serde_core" = rec {
         crateName = "serde_core";

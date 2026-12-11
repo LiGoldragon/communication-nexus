@@ -134,59 +134,58 @@ impl MatrixCalling for MatrixClient {
                 returned.stderr.last_word()
             )));
         }
-        serde_json::from_slice::<Value>(&returned.stdout)
+        serde_json::from_slice::<Answer>(&returned.stdout)
             .map_err(|error| {
                 Failure::Unintelligible(Diagnostic(format!(
-                    "the Matrix client's answer is not JSON: {error}"
+                    "the Matrix client's answer is not one answer object: {error}"
                 )))
             })?
             .answer()
     }
 }
 
-/// The client's answer object read: what it answered, or how it failed.
+/// The client's answer, as the wire writes it: one object of one key, what
+/// it answered or how it failed. Anything else is not an answer.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Answer {
+    Answered(Value),
+    Failed(Failed),
+}
+
+/// How a call failed, as the client read it: the homeserver's refusal with
+/// its status and errcode, both written, the errcode empty where the
+/// homeserver gave none; no answer reached; or one that could not be read.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Failed {
+    Refused { status: i64, errcode: String },
+    Unreached(String),
+    Unintelligible(String),
+}
+
+/// The client's answer read: what it answered, or the failure it was.
 trait Answering {
     fn answer(self) -> Result<Value, Failure>;
 }
 
-impl Answering for Value {
-    fn answer(mut self) -> Result<Value, Failure> {
-        if let Some(answered) = self.get_mut("answered") {
-            return Ok(answered.take());
+impl Answering for Answer {
+    fn answer(self) -> Result<Value, Failure> {
+        match self {
+            Self::Answered(answered) => Ok(answered),
+            Self::Failed(Failed::Refused { status, errcode }) => {
+                Err(Failure::Refused(Refused_Data {
+                    http_status: HttpStatus(status),
+                    error_code: ErrorCode(errcode),
+                }))
+            }
+            Self::Failed(Failed::Unreached(diagnostic)) => {
+                Err(Failure::Unreached(Diagnostic(diagnostic)))
+            }
+            Self::Failed(Failed::Unintelligible(diagnostic)) => {
+                Err(Failure::Unintelligible(Diagnostic(diagnostic)))
+            }
         }
-        let failed = self.get("failed");
-        let diagnostic = |kind: &str| {
-            failed
-                .and_then(|failed| failed.get(kind))
-                .and_then(Value::as_str)
-                .map(|text| Diagnostic(text.to_owned()))
-        };
-        if let Some(refused) = failed.and_then(|failed| failed.get("refused")) {
-            return Err(Failure::Refused(Refused_Data {
-                http_status: HttpStatus(
-                    refused
-                        .get("status")
-                        .and_then(Value::as_i64)
-                        .unwrap_or_default(),
-                ),
-                error_code: ErrorCode(
-                    refused
-                        .get("errcode")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                ),
-            }));
-        }
-        if let Some(diagnostic) = diagnostic("unreached") {
-            return Err(Failure::Unreached(diagnostic));
-        }
-        if let Some(diagnostic) = diagnostic("unintelligible") {
-            return Err(Failure::Unintelligible(diagnostic));
-        }
-        Err(Failure::Unintelligible(Diagnostic(
-            "the Matrix client answered neither what it was asked nor how it failed".into(),
-        )))
     }
 }
 
