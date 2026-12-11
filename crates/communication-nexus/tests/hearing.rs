@@ -7,7 +7,7 @@ use communication_nexus::emission::{
     Words,
 };
 use communication_nexus::{Chat, Heard, Hearing as _, HearingFailure, Remembering as _};
-use fake::{LIVING, MACHINE, ROOM, Scratch, address, configure, nexus, unthreaded};
+use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::{Choosing, Pause};
 use nexus_exchange::{LaneFailure, LaneFault};
 use signal_communication_nexus::{Answering as _, Communication, EventId, Subject, Text};
@@ -29,14 +29,14 @@ fn heard(words: Vec<Words>, batch: &str) -> Hearing_Data {
 }
 
 /// A ready Nexus that has communicated one thing, so its room and one root
-/// are kept: the root `$post0`, to `{ Mind communication Opus }`, about
+/// are kept: the root `$post0`, to `{ Code Communication }`, about
 /// "The reset rule".
 fn communicated(scratch: &Scratch) -> communication_nexus::Nexus<fake::Fake> {
     let nexus = nexus(scratch);
     configure(&nexus, Choosing::Everyone);
     nexus
         .communicate(&Communication {
-            target: address("communication"),
+            faculty: faculty("Communication"),
             subject: Subject("The reset rule".into()),
             text: Text("One question for you.".into()),
         })
@@ -87,7 +87,7 @@ fn the_first_listen_only_learns_how_far_the_room_is() {
 }
 
 #[test]
-fn his_thread_reply_reaches_the_roots_target_and_anothers_is_ignored() {
+fn his_thread_reply_reaches_the_roots_faculty_and_anothers_is_ignored() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().extend([
@@ -115,7 +115,7 @@ fn his_thread_reply_reaches_the_roots_target_and_anothers_is_ignored() {
     assert_eq!(nexus.hear_once(), Heard::Kept(1));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 1);
-    assert_eq!(delivered[0].target, address("communication"));
+    assert_eq!(delivered[0].faculty, faculty("Communication"));
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
     assert_eq!(delivered[0].text, Text("Yes, publish it.".into()));
     let listened: Vec<Option<Batch>> = nexus
@@ -132,7 +132,7 @@ fn his_thread_reply_reaches_the_roots_target_and_anothers_is_ignored() {
 }
 
 #[test]
-fn his_reply_to_a_post_reaches_its_target() {
+fn his_reply_to_a_post_reaches_its_faculty() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().extend([
@@ -150,12 +150,12 @@ fn his_reply_to_a_post_reaches_its_target() {
     nexus.hear_once();
     assert_eq!(nexus.hear_once(), Heard::Kept(1));
     let delivered = nexus.translator.delivered();
-    assert_eq!(delivered[0].target, address("communication"));
+    assert_eq!(delivered[0].faculty, faculty("Communication"));
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
 }
 
 #[test]
-fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_target_once_set() {
+fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     let morning = || {
@@ -182,7 +182,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_target_once_set() {
     unthreaded(&nexus, None);
     assert_eq!(nexus.hear_once(), Heard::Kept(0));
     assert!(nexus.translator.delivered().is_empty());
-    unthreaded(&nexus, Some(address("inbox")));
+    unthreaded(&nexus, Some(faculty("Inbox")));
     nexus
         .translator
         .listens
@@ -193,7 +193,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_target_once_set() {
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 2);
     for delivery in &delivered {
-        assert_eq!(delivery.target, address("inbox"));
+        assert_eq!(delivery.faculty, faculty("Inbox"));
         assert_eq!(delivery.subject, Subject(String::new()));
     }
     assert_eq!(delivered[0].text, Text("Good morning.".into()));

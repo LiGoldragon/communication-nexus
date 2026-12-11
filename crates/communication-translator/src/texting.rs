@@ -4,7 +4,6 @@
 use communication_nexus::emission::{Deliver_Data, Post_Data};
 use datom_codec::Datomizable;
 use protos::{Compactable as _, Protosizable as _};
-use signal_communication_nexus::Target;
 
 use crate::generated::flow::FlowLiving;
 
@@ -19,21 +18,6 @@ impl<Value: Datomizable> Compacting for Value {
     }
 }
 
-/// A target as Flow names a thread: its fields alone, with no variant
-/// head, `{ Mind communication Opus }` or `{ Direction Code }`.
-pub trait Addressing {
-    fn address_text(&self) -> String;
-}
-
-impl Addressing for Target {
-    fn address_text(&self) -> String {
-        match self {
-            Target::Address(address) => address.compact_text(),
-            Target::Faculty(faculty) => faculty.compact_text(),
-        }
-    }
-}
-
 /// A thing communicated as the living reads it: its subject, the thread it
 /// came from, then its text.
 pub trait PostBody {
@@ -45,14 +29,14 @@ impl PostBody for Post_Data {
         format!(
             "{}\n{}\n\n{}",
             self.subject.0,
-            self.target.compact_text(),
+            self.faculty.compact_text(),
             self.text.0
         )
     }
 }
 
 /// The one argument the Flow program is run with:
-/// `Send.{ <target> Living.{ <subject> <words> } }`.
+/// `Send.{ <faculty> Living.{ <subject> <words> } }`.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
@@ -65,7 +49,7 @@ impl FlowRequest for Deliver_Data {
         };
         format!(
             "Send.{{ {} Living.{} }}",
-            self.target.address_text(),
+            self.faculty.compact_text(),
             living.compact_text()
         )
     }

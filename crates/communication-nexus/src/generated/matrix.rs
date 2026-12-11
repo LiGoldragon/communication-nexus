@@ -12,7 +12,7 @@ extern crate alloc;
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Root {
     pub event_id: signal_communication_nexus::EventId,
-    pub target: signal_communication_nexus::Target,
+    pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
 }
 #[rustfmt::skip]

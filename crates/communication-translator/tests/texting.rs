@@ -6,29 +6,19 @@ use communication_nexus::emission::{
 };
 use communication_translator::{FlowRequest as _, PostBody as _};
 use meta_signal_communication_nexus::{CallTimeout, Device, FlowProgram, Living};
-use signal_communication_nexus::{
-    Address_Data, Aspect, Domain, Faculty_Data, Model, Role, Subject, Target, Text, Topic,
-};
+use signal_communication_nexus::{Domain, Faculty, Role, Subject, Text};
 
-fn address() -> Target {
-    Target::Address(Address_Data {
-        aspect: Aspect("Mind".into()),
-        topic: Topic("communication".into()),
-        model: Model("Opus".into()),
-    })
+fn faculty() -> Faculty {
+    Faculty {
+        role: Role("Code".into()),
+        domain: Domain("Communication".into()),
+    }
 }
 
-fn faculty() -> Target {
-    Target::Faculty(Faculty_Data {
-        role: Role("Direction".into()),
-        domain: Domain("Code".into()),
-    })
-}
-
-fn delivery(target: Target, subject: &str, text: &str) -> Deliver_Data {
+fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
         flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
-        target,
+        faculty,
         subject: Subject(subject.into()),
         text: Text(text.into()),
         call_timeout: CallTimeout(30),
@@ -36,10 +26,10 @@ fn delivery(target: Target, subject: &str, text: &str) -> Deliver_Data {
 }
 
 #[test]
-fn his_words_reach_an_address_as_one_send() {
+fn his_words_reach_a_faculty_as_one_send() {
     assert_eq!(
-        delivery(address(), "The reset rule", "Yes, publish it.").flow_request(),
-        "Send.{ { Mind communication Opus } Living.{ «The reset rule» «Yes, publish it.» } }"
+        delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
+        "Send.{ { Code Communication } Living.{ «The reset rule» «Yes, publish it.» } }"
     );
 }
 
@@ -47,12 +37,12 @@ fn his_words_reach_an_address_as_one_send() {
 fn his_words_reach_a_faculty_with_no_subject() {
     assert_eq!(
         delivery(faculty(), "", "Good morning.").flow_request(),
-        "Send.{ { Direction Code } Living.{ «» «Good morning.» } }"
+        "Send.{ { Code Communication } Living.{ «» «Good morning.» } }"
     );
 }
 
 #[test]
-fn a_post_reads_subject_target_then_text() {
+fn a_post_reads_subject_faculty_then_text() {
     let post = Post_Data {
         session: Session {
             homeserver: Homeserver("https://matrix.example.org".into()),
@@ -62,14 +52,14 @@ fn a_post_reads_subject_target_then_text() {
         },
         room_id: RoomId("!chat:example.org".into()),
         living: Living("@li:example.org".into()),
-        target: address(),
+        faculty: faculty(),
         subject: Subject("The reset rule".into()),
         text: Text("Reset.2 is published; it holds one question for you.".into()),
         call_timeout: CallTimeout(30),
     };
     assert_eq!(
         post.body(),
-        "The reset rule\nAddress.{ Mind communication Opus }\n\nReset.2 is published; it holds one question for you."
+        "The reset rule\n{ Code Communication }\n\nReset.2 is published; it holds one question for you."
     );
 }
 

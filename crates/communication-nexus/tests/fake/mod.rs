@@ -19,7 +19,7 @@ use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, FlowProgram, Listening, Living,
     Pause, SecretReader, Set, Unthreaded,
 };
-use signal_communication_nexus::{Address_Data, Aspect, EventId, Model, Target, Topic};
+use signal_communication_nexus::{Domain, EventId, Faculty, Role};
 
 pub const LIVING: &str = "@li:example.org";
 pub const MACHINE: &str = "@machine:example.org";
@@ -145,12 +145,11 @@ pub fn nexus(scratch: &Scratch) -> Nexus<Fake> {
     Nexus::new(store, Fake::default())
 }
 
-pub fn address(topic: &str) -> Target {
-    Target::Address(Address_Data {
-        aspect: Aspect("Mind".into()),
-        topic: Topic(topic.into()),
-        model: Model("Opus".into()),
-    })
+pub fn faculty(domain: &str) -> Faculty {
+    Faculty {
+        role: Role("Code".into()),
+        domain: Domain(domain.into()),
+    }
 }
 
 /// Every value set but `Unthreaded`, which is ready.
@@ -170,8 +169,8 @@ pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     }
 }
 
-pub fn unthreaded(nexus: &Nexus<Fake>, target: Option<Target>) {
+pub fn unthreaded(nexus: &Nexus<Fake>, faculty: Option<Faculty>) {
     nexus
-        .configure(&Set::Unthreaded(Unthreaded(target)))
+        .configure(&Set::Unthreaded(Unthreaded(faculty)))
         .expect("a value kept");
 }

@@ -1,12 +1,12 @@
 Emission
 [ nexus_exchange:[ LaneFailure ]
-  signal_communication_nexus:[ Target Subject Text EventId Failure Diagnostic ]
+  signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic ]
   meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening CallTimeout ] ]
 [ SignIn.{ SecretReader Credential Device CallTimeout }
   OpenRoom.{ Session Living CallTimeout }
-  Post.{ Session RoomId Living Target Subject Text CallTimeout }
+  Post.{ Session RoomId Living Faculty Subject Text CallTimeout }
   Listen.{ Session RoomId Option<Batch> Listening CallTimeout }
-  Deliver.{ FlowProgram Target Subject Text CallTimeout } ]
+  Deliver.{ FlowProgram Faculty Subject Text CallTimeout } ]
 [ Signing.[ SignedIn.Session
             Unsigned.Failure
             LaneFailed.LaneFailure ]

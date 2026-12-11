@@ -22,7 +22,7 @@ pub use matrix::{
     Unquoting,
 };
 pub use running::{Run, Running, Seconds};
-pub use texting::{Addressing, Compacting, FlowRequest, PostBody};
+pub use texting::{Compacting, FlowRequest, PostBody};
 pub use translating::{
     BudgetMerging, CommunicationTranslator, Limiting, MetaBudgeting, SettingsReading,
     TextBudgetSetting, TranslatorSettings,

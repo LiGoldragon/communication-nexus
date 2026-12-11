@@ -41,7 +41,7 @@ const SYNC: &str = r##"{
               "origin_server_ts": 1765380001000,
               "content": {
                 "msgtype": "m.text",
-                "body": "> <@machine:example.org> The reset rule\n> Address.{ Mind communication Opus }\n\nNot yet.\nAsk me tomorrow.",
+                "body": "> <@machine:example.org> The reset rule\n> { Code Communication }\n\nNot yet.\nAsk me tomorrow.",
                 "m.relates_to": { "m.in_reply_to": { "event_id": "$root" } }
               }
             },

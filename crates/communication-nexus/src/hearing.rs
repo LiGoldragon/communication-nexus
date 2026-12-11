@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::Pause;
 use nexus_exchange::LaneFailure;
-use signal_communication_nexus::{Diagnostic, Failure, Subject, Target};
+use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject};
 
 use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
@@ -46,14 +46,14 @@ pub enum HearingFailure {
 }
 
 /// Where one message of his goes: the thread its root names, with the
-/// root's subject; the configured unthreaded target with no subject; or
+/// root's subject; the configured unthreaded faculty with no subject; or
 /// nowhere.
 pub trait Placing {
     fn placed(
         &self,
         words: &Words,
         ready: &ReadyConfiguration,
-    ) -> Result<Option<(Target, Subject)>, Diagnostic>;
+    ) -> Result<Option<(Faculty, Subject)>, Diagnostic>;
 }
 
 impl<Translator> Placing for Nexus<Translator> {
@@ -61,18 +61,18 @@ impl<Translator> Placing for Nexus<Translator> {
         &self,
         words: &Words,
         ready: &ReadyConfiguration,
-    ) -> Result<Option<(Target, Subject)>, Diagnostic> {
+    ) -> Result<Option<(Faculty, Subject)>, Diagnostic> {
         let rooted = match &words.place {
             Place::InThread(root) | Place::Replying(root) => self.store.root(root)?,
             Place::Unthreaded => None,
         };
         Ok(match rooted {
-            Some(root) => Some((root.target, root.subject)),
+            Some(root) => Some((root.faculty, root.subject)),
             None => ready
                 .unthreaded
                 .0
                 .clone()
-                .map(|target| (target, Subject(String::new()))),
+                .map(|faculty| (faculty, Subject(String::new()))),
         })
     }
 }
@@ -150,11 +150,11 @@ where
                 .iter()
                 .filter(|words| words.user_id.0 == ready.living.0)
             {
-                let (target, subject) = match self.placed(words, &ready) {
+                let (faculty, subject) = match self.placed(words, &ready) {
                     Ok(Some(placed)) => placed,
                     Ok(None) => {
                         eprintln!(
-                            "Communication Nexus heard {} in no thread it keeps, and no unthreaded target is set",
+                            "Communication Nexus heard {} in no thread it keeps, and no unthreaded faculty is set",
                             words.event_id.0
                         );
                         continue;
@@ -163,7 +163,7 @@ where
                 };
                 match (Deliver_Data {
                     flow_program: ready.flow_program.clone(),
-                    target,
+                    faculty,
                     subject,
                     text: words.text.clone(),
                     call_timeout: ready.call_timeout,

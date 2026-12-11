@@ -1,11 +1,11 @@
 //! A Communicate carried: refused until the configuration is ready, refused
-//! a target the choosing lets not through, then signed in when no session
+//! a faculty the choosing lets not through, then signed in when no session
 //! is held, the room opened when the Matrix holds none, the thing posted as
 //! a thread root, and its root kept.
 
 use meta_signal_communication_nexus::Choosing;
 use nexus_exchange::LaneFailure;
-use signal_communication_nexus::{Communication, EventId, Failure, Refusal, Target};
+use signal_communication_nexus::{Communication, EventId, Faculty, Failure, Refusal};
 
 use crate::configuring::Readying as _;
 use crate::emission::{
@@ -17,16 +17,16 @@ use crate::generated::matrix::{Chat, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::store::Remembering as _;
 
-/// Whether the configured choosing lets a target through.
+/// Whether the configured choosing lets a faculty through.
 pub trait Letting {
-    fn lets_through(&self, target: &Target) -> bool;
+    fn lets_through(&self, faculty: &Faculty) -> bool;
 }
 
 impl Letting for Choosing {
-    fn lets_through(&self, target: &Target) -> bool {
+    fn lets_through(&self, faculty: &Faculty) -> bool {
         match self {
             Choosing::Everyone => true,
-            Choosing::Listed(targets) => targets.contains(target),
+            Choosing::Listed(faculties) => faculties.contains(faculty),
         }
     }
 }
@@ -160,8 +160,8 @@ where
             .map_err(Refusal::Unrecorded)?
             .ready()
             .ok_or(Refusal::Unconfigured)?;
-        if !ready.choosing.lets_through(&communication.target) {
-            return Err(Refusal::Unchosen(communication.target.clone()));
+        if !ready.choosing.lets_through(&communication.faculty) {
+            return Err(Refusal::Unchosen(communication.faculty.clone()));
         }
         let session = match self.signed_in(&ready) {
             Signing_Data::SignedIn(session) => session,
@@ -182,7 +182,7 @@ where
             session: session.clone(),
             room_id,
             living: ready.living.clone(),
-            target: communication.target.clone(),
+            faculty: communication.faculty.clone(),
             subject: communication.subject.clone(),
             text: communication.text.clone(),
             call_timeout: ready.call_timeout,
@@ -193,7 +193,7 @@ where
                 self.store
                     .keep_root(Root {
                         event_id: event_id.clone(),
-                        target: communication.target.clone(),
+                        faculty: communication.faculty.clone(),
                         subject: communication.subject.clone(),
                     })
                     .map_err(Refusal::Unrecorded)?;

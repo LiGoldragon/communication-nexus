@@ -77,7 +77,7 @@ pub struct Post_Data {
     pub session: Session,
     pub room_id: RoomId,
     pub living: meta_signal_communication_nexus::Living,
-    pub target: signal_communication_nexus::Target,
+    pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
@@ -97,7 +97,7 @@ pub struct Listen_Data {
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Deliver_Data {
     pub flow_program: meta_signal_communication_nexus::FlowProgram,
-    pub target: signal_communication_nexus::Target,
+    pub faculty: signal_communication_nexus::Faculty,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,

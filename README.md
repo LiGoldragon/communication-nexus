@@ -14,12 +14,12 @@ and [meta-signal-communication-nexus](https://github.com/LiGoldragon/meta-signal
 ## How a thread reaches him
 
 ```sh
-communication 'Communicate.{ Address.{ Mind communication Opus } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
+communication 'Communicate.{ { Code Communication } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
 Communicated.«$Yb8cR…»
 ```
 
-The target is the thread his words go back to, as Flow names it: an
-`Address.{ Aspect Topic Model }` or a `Faculty.{ Role Domain }`. The answer
+The faculty is the thread his words go back to, as Flow names it: a
+`Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver, carrying its event id. His reply
 reaches that thread as
 
@@ -44,22 +44,22 @@ translator makes, and everything the call needs is in it:
 | `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
 | `Post` | posts a thing communicated as a thread root that mentions him | `Posted.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
-| `Deliver` | sends his words to the thread through the Flow program: `Send.{ <target> Living.{ <subject> <words> } }` | `Delivered` |
+| `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <subject> <words> } }` | `Delivered` |
 
 ## What the Nexus does
 
 A Communicate, one at a time:
 
 1. Refused `Unconfigured` until every setting but `Unthreaded` is set.
-2. Refused `Unchosen` unless the configured choosing lets the target through:
-   `Everyone`, or `Listed` with the target in the list.
+2. Refused `Unchosen` unless the configured choosing lets the faculty through:
+   `Everyone`, or `Listed` with the faculty in the list.
 3. Signs in when it holds no session (`Unsigned` on failure). The session is
    held in memory alone; a refusal of its token forgets it.
 4. Opens the room when the Matrix holds none (`Unopened` on failure), and
    keeps it. The first thing communicated reaches him as the room's invite;
    a homeserver counts no post made before he joined, so every root after
    his joining pings him, and the first does not.
-5. Posts (`Unposted` on failure), keeps the root, its target and subject
+5. Posts (`Unposted` on failure), keeps the root, its faculty and subject
    (`Unrecorded` on failure), and answers `Communicated.<event id>`.
 
 The hearing, a thread of its own, waits until the configuration is ready and
@@ -67,10 +67,10 @@ a room is kept, then listens, one listen after another. The first listen of a
 room only learns how far the room is: nothing said before it is delivered.
 Each message of his (the configured `Living`) is placed:
 
-- in a thread whose root the Matrix keeps: delivered to that root's target,
+- in a thread whose root the Matrix keeps: delivered to that root's faculty,
   with its subject;
 - a reply to a post whose root the Matrix keeps: the same;
-- anywhere else: delivered to the configured `Unthreaded` target with an
+- anywhere else: delivered to the configured `Unthreaded` faculty with an
   empty subject, or reported and left where none is configured.
 
 How far the room is heard is kept after each listen. A delivery Flow refuses
@@ -91,7 +91,9 @@ communication-meta 'Configure.Listening.30'
 communication-meta 'Configure.CallTimeout.30'
 communication-meta 'Configure.Pause.10'
 communication-meta 'Configure.Choosing.Everyone'
+communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
 communication-meta 'Configure.Unthreaded.None'
+communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
 communication-meta 'Show'
 ```
 
