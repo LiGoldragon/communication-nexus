@@ -1,13 +1,13 @@
 # Upgrades
 
-## 0.5.2 — the ordinary and meta greetings include their imports (fyy5)
+## 0.5.3 — the ordinary and meta greetings include their imports (fyy5)
 
 The translator and daemon now greet with the `DIGEST` emitted by Ethos Zero
-41.0.1 for each Signal contract. The old digest hashed the authored file's
+41.0.0 (`ab7a180`) for each Signal contract. The old digest hashed the authored file's
 bytes, comments and all; the new digest covers its canonical Ethos and the
 digests of the namespaces it uses, in first-use order.
 
-| Binary lane | 0.5.1 digest | 0.5.2 digest | Imported digests |
+| Binary lane | 0.5.1 digest | 0.5.3 digest | Imported digests |
 |---|---:|---:|---|
 | Ordinary | 5394480868522169780 | -5795954317717250526 | nexus |
 | Meta | -7090783598654747280 | -2302633821695613921 | signal-communication-nexus, nexus |
@@ -23,6 +23,11 @@ All four workspace crates take the Signal 16 cohort. The Emission projection
 keeps the type-to-outcome mapping (`Emitted`); the only `Emittable` is the
 one from translator-contract. All eight Ethos files, including both contracts,
 were regenerated. There were no omitted edges to hand-written namespaces.
+
+The earlier 0.5.2 review build (`0d9ca9f`) used the documentation-only
+41.0.1 release; it was not deployed. This revision uses the same 41.0.0
+generator as the Signal 16 and Nexus cohort. Its projections and both
+greeting values are identical to those of the review build.
 
 ## 0.5.1 — a stopped pair starts again over its old sockets (vtdy; a revision)
 

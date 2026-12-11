@@ -89,17 +89,17 @@
         "protos": "protos_2"
       },
       "locked": {
-        "lastModified": 1796994186,
-        "narHash": "sha256-l7ygpFgcAmN64kqImw9nmXRVcWOGCw7wytsZeoclauk=",
+        "lastModified": 1796991796,
+        "narHash": "sha256-Z0C+yqeohoRsqFD/Ory1WfStSJGe9OQTUMSUH6AQarw=",
         "ref": "refs/heads/main",
-        "rev": "f7c5925d594e424126fdd999a4c3e02fd92c9671",
-        "revCount": 205,
+        "rev": "ab7a180db70193a0e6cd0a6e4467b49aab977e74",
+        "revCount": 204,
         "type": "git",
         "url": "https://github.com/LiGoldragon/ethos-zero"
       },
       "original": {
         "ref": "refs/heads/main",
-        "rev": "f7c5925d594e424126fdd999a4c3e02fd92c9671",
+        "rev": "ab7a180db70193a0e6cd0a6e4467b49aab977e74",
         "type": "git",
         "url": "https://github.com/LiGoldragon/ethos-zero"
       }
