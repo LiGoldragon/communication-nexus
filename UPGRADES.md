@@ -1,5 +1,17 @@
 # Upgrades
 
+## 0.8.2 — reply handle and optional subject (ne42)
+
+ShortReference ingress sends Flow a typed `MatrixReply` context containing
+one existing short reply handle and an optional subject. The living's words
+are unchanged. SubjectOnly keeps its existing wire form. No new Matrix
+store format, ordinary greeting, or Communication client registration.
+
+Before releasing intake on this version, the configured Flow receiver must
+already understand the nested MatrixReply context in both live deliveries
+and startup prompts. To roll back both sides, settle and stop this producer
+before reverting Flow; do not replay a prior delivery.
+
 ## 0.8.1 — addressed reply and readback (issk)
 
 `communication-reference-mcp` keeps the existing `Inbox`, `Reply`, and

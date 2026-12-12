@@ -28,20 +28,23 @@ text as an image whose caption is the subject.
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver and its short reference is recorded.
-His message reaches the faculty on main as a Flow `Living`: a single
-short reference followed by his words, unchanged. Only Communication keeps
-the room, canonical thread root and event being answered. An edit carries
-the same short reference and the new words whole.
+His message reaches the faculty on main as a Flow `Living`: one short
+reply handle separate from his words, which are unchanged. A genuine
+subject appears between the handle and his words; otherwise it is omitted.
+Only Communication keeps the room, canonical thread root and event being
+answered. An edit carries the same short handle and the new words whole.
 
 ```datom
-Living.{ m6432ab09 «Is this ready?» }
+Living.{ Unbound abcd ReplyHandle.m6432ab09 «Is this ready?» }
 ```
 
 `COMMUNICATION_INGRESS_ROUTES_FILE` names the declaration
 `{ <absolute env executable> FLOW_SOCKET <main ordinary socket> ShortReference }`.
-`Configure.FlowProgram` names the matched client. `SubjectOnly` restores
-the pre-reference presentation: original subject and words, no handle or
-Matrix identifiers. The same declaration applies to every faculty.
+`Configure.FlowProgram` names the matched client. The receiver must already
+understand the `MatrixReply` context before this intake is opened.
+`SubjectOnly` restores the pre-reference wire form: original subject and
+words, no handle or Matrix identifiers. The same declaration applies to
+every faculty.
 
 To answer there, copy the whole reference:
 

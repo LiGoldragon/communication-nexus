@@ -96,10 +96,10 @@ fn relation() -> serde_json::Value {
 }
 
 #[test]
-fn his_words_reach_a_faculty_with_only_a_message_reference_as_context() {
+fn short_reference_keeps_the_reference_and_genuine_subject_in_context() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
-        "Send.{ { Code Communication } Living.{ m01ab23cd «Yes, publish it.» } }"
+        "Send.{ { Code Communication } Living.{ «MatrixReply.{ m01ab23cd Some.«The reset rule» }» «Yes, publish it.» } }"
     );
 }
 
@@ -117,10 +117,12 @@ fn restoring_subject_only_never_includes_the_handle() {
 
 #[test]
 fn empty_subject_does_not_change_the_verbatim_words() {
-    assert_eq!(
-        delivery(faculty(), "", "Good morning.").flow_request(),
-        "Send.{ { Code Communication } Living.{ m01ab23cd «Good morning.» } }"
-    );
+    for subject in ["", " \t"] {
+        assert_eq!(
+            delivery(faculty(), subject, "Good morning.").flow_request(),
+            "Send.{ { Code Communication } Living.{ «MatrixReply.{ m01ab23cd None }» «Good morning.» } }"
+        );
+    }
 }
 
 #[test]
@@ -146,18 +148,18 @@ fn a_post_inside_a_thread_is_its_text_alone() {
 
 #[test]
 fn both_presentations_keep_multiline_words_verbatim() {
-    use communication_emission::{Context, FlowLiving};
+    use communication_emission::{Context, FlowLiving, MatrixReply};
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
 
     let subject = "«Reset» rule";
     let words = "He said «go», then \\ and » alone.\nA second line.";
-    for (delivery_context, expected_context) in [
-        (DeliveryContext::SubjectOnly, subject),
-        (DeliveryContext::ShortReference, "m01ab23cd"),
+    for delivery_context in [
+        DeliveryContext::SubjectOnly,
+        DeliveryContext::ShortReference,
     ] {
         let delivery = Deliver_Data {
-            delivery_context,
+            delivery_context: delivery_context.clone(),
             ..delivery(faculty(), subject, words)
         };
         let request = delivery.flow_request();
@@ -174,7 +176,21 @@ fn both_presentations_keep_multiline_words_verbatim() {
         let read = Potential::<FlowLiving>::from(living)
             .actualize(&mut budget)
             .expect("the words read back");
-        assert_eq!(read.context, Context(expected_context.into()));
+        match delivery_context {
+            DeliveryContext::SubjectOnly => assert_eq!(read.context, Context(subject.into())),
+            DeliveryContext::ShortReference => {
+                let reply = read
+                    .context
+                    .0
+                    .strip_prefix("MatrixReply.")
+                    .expect("typed context");
+                let reply = Potential::<MatrixReply>::from(reply)
+                    .actualize(&mut budget)
+                    .expect("the reply metadata read back");
+                assert_eq!(reply.message_reference, message_reference());
+                assert_eq!(reply.subject_option, Some(Subject(subject.into())));
+            }
+        }
         assert_eq!(read.text, Text(words.into()));
     }
 }

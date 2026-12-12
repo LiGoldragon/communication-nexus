@@ -4,13 +4,13 @@
 
 use crate::Markdown;
 use crate::{Deliver_Data, DeliveryContext, Extend_Data, Post_Data, Show_Data};
-use datom_codec::Datomizable;
+use datom_codec::{Datomizable, Variantizing as _};
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 use signal_communication_nexus::MatrixThread as SignalMatrixThread;
 
-use crate::generated::flow::{Context, FlowLiving};
+use crate::generated::flow::{Context, FlowLiving, MatrixReply};
 use crate::picturing::Png;
 
 /// A value as Datom text on one line, quoted as the codec quotes it.
@@ -165,7 +165,14 @@ impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
         let context = match self.delivery_context {
             DeliveryContext::SubjectOnly => self.subject.0.clone(),
-            DeliveryContext::ShortReference => self.message_reference.0.clone(),
+            DeliveryContext::ShortReference => MatrixReply {
+                message_reference: self.message_reference.clone(),
+                subject_option: (!self.subject.0.trim().is_empty()).then(|| self.subject.clone()),
+            }
+            .datomize(vec![1])
+            .named_variant(Vec::new(), stringify!(MatrixReply))
+            .protosize()
+            .compact(),
         };
         let living = FlowLiving {
             context: Context(context),
