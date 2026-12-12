@@ -12,7 +12,8 @@ use communication_nexus::CommunicationNexus;
 use datom_codec::{Actualizing, Budget, Composing, Potential};
 use serde_json::{Map, Value, json};
 use signal_communication_nexus::{
-    Communication, Faculty, InboxRequest, Input, Output, ReferencedReply, Refusal,
+    Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, Output, ReferencedReply,
+    Refusal,
 };
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
@@ -211,7 +212,7 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
                 ReferenceResponse::Inbox,
             ),
             ReferenceRequest::Reply(reply) => (
-                Input::Reply(ReferencedReply {
+                Input::ReplyToInbox(ReferencedReply {
                     message_reference: reply.message_reference,
                     communication: Communication {
                         faculty: self.faculty.clone(),
@@ -221,9 +222,13 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
                 }),
                 ReferenceResponse::Reply,
             ),
-            ReferenceRequest::VerifyReply(receipt) => {
-                (Input::VerifyReply(receipt), ReferenceResponse::Verification)
-            }
+            ReferenceRequest::VerifyReply(receipt) => (
+                Input::VerifyInboxReply(InboxReplyReceipt {
+                    faculty: self.faculty.clone(),
+                    message_reference: receipt,
+                }),
+                ReferenceResponse::Verification,
+            ),
         };
         let answer = self
             .sending
@@ -248,9 +253,13 @@ enum ReferenceResponse {
 impl ReferenceResponse {
     fn present(self, answer: Output) -> Result<String, String> {
         match (&self, &answer) {
+            (Self::Reply, Output::InboxReplyPosted(receipt)) => {
+                Ok(Output::Replied(receipt.clone()).compact_text())
+            }
+            (Self::Verification, Output::InboxReplyVerified(proof)) => {
+                Ok(Output::ReplyVerified(proof.clone()).compact_text())
+            }
             (Self::Inbox, Output::InboxListed(_))
-            | (Self::Reply, Output::Replied(_))
-            | (Self::Verification, Output::ReplyVerified(_))
             | (
                 _,
                 Output::CommunicateRefused(

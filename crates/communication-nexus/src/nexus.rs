@@ -10,12 +10,13 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, IntakeStatus, Set};
 use signal_communication_nexus::{
-    Communication, EventId, FileCommunication, InboxMessage, InboxRequest, MatrixThread,
-    MessageReference, Output, ReferencedReply, Refusal, ThreadCommunication, VerifiedReply,
+    Communication, EventId, FileCommunication, InboxMessage, InboxReplyReceipt, InboxRequest,
+    MatrixThread, MessageReference, Output, ReferencedReply, Refusal, ThreadCommunication,
+    VerifiedReply,
 };
 
 use crate::carried::Carried;
-use crate::carrying::{Carrying as _, Signing as _, Uncarried};
+use crate::carrying::{Carrying, Signing, Uncarried};
 use crate::configuring::{Bounding as _, Readying as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
@@ -24,6 +25,7 @@ use crate::emission::{
     Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data,
     Uploading_Data,
 };
+use crate::generated::matrix::RecordedReply;
 use crate::intake::ReadingIntake as _;
 use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
@@ -196,18 +198,19 @@ where
 
     fn reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        let target = self
+        self.post_referenced_reply(reply)
+    }
+
+    fn reply_to_inbox(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let faculty = self
             .store
-            .referenced_thread(&reply.message_reference)
-            .map_err(unrecorded)?
-            .ok_or_else(|| {
-                Output::CommunicateRefused(Refusal::UnknownMessageReference(
-                    reply.message_reference.clone(),
-                ))
-            })?;
-        let posted = self.carry(&reply.communication, Some(&target))?;
-        self.keep_reply(posted, &reply.message_reference)
-            .map_err(unrecorded)
+            .inbox_faculty(&reply.message_reference)
+            .map_err(unrecorded)?;
+        if faculty.as_ref() != Some(&reply.communication.faculty) {
+            return Err(unknown_message(&reply.message_reference));
+        }
+        self.post_referenced_reply(reply)
     }
 
     fn communicate_file_referenced(
@@ -232,14 +235,51 @@ where
 
     fn verify_reply(&self, receipt: &MessageReference) -> Result<VerifiedReply, Output> {
         let _serial = self.serial.locked();
-        let reply = self
+        self.verify_recorded_reply(self.reply_for_receipt(receipt)?)
+    }
+
+    fn verify_inbox_reply(&self, receipt: &InboxReplyReceipt) -> Result<VerifiedReply, Output> {
+        let _serial = self.serial.locked();
+        let reply = self.reply_for_receipt(&receipt.message_reference)?;
+        let target = MessageReference(reply.in_reply_to_reference.0.clone());
+        let faculty = self.store.inbox_faculty(&target).map_err(unrecorded)?;
+        if faculty.as_ref() != Some(&receipt.faculty) {
+            return Err(refused(Refusal::UnknownReplyReceipt));
+        }
+        self.verify_recorded_reply(reply)
+    }
+}
+
+impl<Translator> Nexus<Translator> {
+    fn post_referenced_reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output>
+    where
+        Self: Carrying,
+    {
+        let target = self
             .store
+            .referenced_thread(&reply.message_reference)
+            .map_err(unrecorded)?
+            .ok_or_else(|| unknown_message(&reply.message_reference))?;
+        let posted = self.carry(&reply.communication, Some(&target))?;
+        self.keep_reply(posted, &reply.message_reference)
+            .map_err(unrecorded)
+    }
+
+    fn reply_for_receipt(&self, receipt: &MessageReference) -> Result<RecordedReply, Output> {
+        self.store
             .recorded_reply(receipt)
             .map_err(unrecorded)?
-            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))
+    }
+
+    fn verify_recorded_reply(&self, reply: RecordedReply) -> Result<VerifiedReply, Output>
+    where
+        Self: Signing,
+        ReadReply_Data: Carried<Translator, Outcome = ReplyReading_Data>,
+    {
         let root = self
             .store
-            .referenced_thread(receipt)
+            .referenced_thread(&reply.message_reference)
             .map_err(unrecorded)?
             .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
         let target = self
@@ -284,12 +324,16 @@ where
             }
         }
         let proof = VerifiedReply {
-            message_reference: receipt.clone(),
+            message_reference: reply.message_reference.clone(),
             in_reply_to_reference: reply.in_reply_to_reference.clone(),
         };
         self.store.keep_readback(reply).map_err(unrecorded)?;
         Ok(proof)
     }
+}
+
+fn unknown_message(reference: &MessageReference) -> Output {
+    refused(Refusal::UnknownMessageReference(reference.clone()))
 }
 
 fn refused(refusal: Refusal) -> Output {

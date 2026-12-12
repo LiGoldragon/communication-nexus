@@ -3,8 +3,8 @@ members = ["crates/communication-emission", "crates/communication-nexus", "crate
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "e6abe17f836ff8b26ea604f741c4c464fef578e4", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "688e511235d61ec62025e0acb15cb6e7f4101270", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "77d5a95162f634c3f8705ec514ab79d756d02e80", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "98deef313028e769896c2bdab259fff076725135", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }

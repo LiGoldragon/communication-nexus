@@ -615,7 +615,8 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
 fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
     use communication_nexus::emission::ReplyReading_Data;
     use signal_communication_nexus::{
-        AnswerStatus, InboxRequest, MessageLimit, Output, ReferencedReply, Refusal,
+        AnswerStatus, InboxReplyReceipt, InboxRequest, MessageLimit, Output, ReferencedReply,
+        Refusal,
     };
 
     let scratch = Scratch::new();
@@ -668,8 +669,23 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
             .is_empty()
     );
     let target = latest[0].message_reference.clone();
+    let calls = nexus.translator.sent().len();
+    assert_eq!(
+        nexus.reply_to_inbox(&ReferencedReply {
+            message_reference: target.clone(),
+            communication: Communication {
+                faculty: faculty("Other"),
+                subject: Subject("Different inbox".into()),
+                text: Text("Must not post.".into()),
+            },
+        }),
+        Err(Output::CommunicateRefused(
+            Refusal::UnknownMessageReference(target.clone())
+        ))
+    );
+    assert_eq!(nexus.translator.sent().len(), calls);
     let reply = nexus
-        .reply(&ReferencedReply {
+        .reply_to_inbox(&ReferencedReply {
             message_reference: target.clone(),
             communication: Communication {
                 faculty: direction,
@@ -679,8 +695,21 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         })
         .unwrap();
     assert_eq!(status(), AnswerStatus::ReplyPosted(reply.clone()));
+    let calls = nexus.translator.sent().len();
     assert_eq!(
-        nexus.verify_reply(&reply),
+        nexus.verify_inbox_reply(&InboxReplyReceipt {
+            faculty: faculty("Other"),
+            message_reference: reply.clone(),
+        }),
+        Err(Output::CommunicateRefused(Refusal::UnknownReplyReceipt))
+    );
+    assert_eq!(nexus.translator.sent().len(), calls);
+    let receipt = InboxReplyReceipt {
+        faculty: inbox.faculty.clone(),
+        message_reference: reply.clone(),
+    };
+    assert_eq!(
+        nexus.verify_inbox_reply(&receipt),
         Err(Output::CommunicateRefused(Refusal::ReplyMismatch))
     );
     assert_eq!(status(), AnswerStatus::ReplyPosted(reply.clone()));
@@ -690,7 +719,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         .lock()
         .unwrap()
         .push_back(ReplyReading_Data::ReadBack);
-    let confirmed = nexus.verify_reply(&reply).unwrap();
+    let confirmed = nexus.verify_inbox_reply(&receipt).unwrap();
     assert_eq!(confirmed.in_reply_to_reference.0, target.0);
     assert_eq!(confirmed.message_reference, reply);
     assert_eq!(status(), AnswerStatus::Answered(reply));

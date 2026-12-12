@@ -1,5 +1,15 @@
 # Upgrades
 
+## 0.8.1 — addressed reply and readback (issk)
+
+`communication-reference-mcp` keeps the existing `Inbox`, `Reply`, and
+`VerifyReply` requests and short receipts. A reply can target only a living
+message stored in the configured faculty's inbox. A receipt can be verified
+only if it answers one of those messages. Both checks run before any Matrix
+post or readback. The trusted ordinary operations remain available to other
+clients. Use the matched pair and clients (Signal 0.6.8, Meta 0.6.9).
+The Matrix families and short references are unchanged.
+
 ## 0.8.0 — held intake and hash-free ingress (issk, 0532)
 
 The ingress declaration is now `{ <env executable> FLOW_SOCKET <main Flow ordinary socket> SubjectOnly }`.

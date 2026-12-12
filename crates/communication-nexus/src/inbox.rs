@@ -65,6 +65,20 @@ fn sequence(engine: &Engine) -> Result<InboxSequence, Diagnostic> {
 }
 
 impl Store {
+    pub(crate) fn inbox_faculty(
+        &self,
+        reference: &MessageReference,
+    ) -> Result<Option<Faculty>, Diagnostic> {
+        let engine = self.engine.locked();
+        let snapshot = engine
+            .match_records(QueryPlan::key(self.inbox, reference_key(reference)))
+            .map_err(|error| error.diagnostic())?;
+        Ok(snapshot
+            .records()
+            .first()
+            .map(|record| record.faculty.clone()))
+    }
+
     pub(crate) fn keep_incoming(
         &self,
         message_reference: MessageReference,

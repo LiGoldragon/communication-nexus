@@ -254,7 +254,10 @@ impl PublicServing for Daemon {
                 return Reply::Once(Output::CommunicateRefused(Refusal::Unrecorded(diagnostic)));
             }
         };
-        let read_only = matches!(input, Input::Inbox(_) | Input::VerifyReply(_));
+        let read_only = matches!(
+            input,
+            Input::Inbox(_) | Input::VerifyReply(_) | Input::VerifyInboxReply(_)
+        );
         let output = input.answer(&self.serving.nexus);
         if (read_only || output.accounts_for_posting())
             && let Err(diagnostic) = permit.settled()
@@ -299,6 +302,7 @@ impl AccountsForPosting for Output {
                 | Self::CommunicatedFile(_)
                 | Self::CommunicatedReferenced(_)
                 | Self::Replied(_)
+                | Self::InboxReplyPosted(_)
                 | Self::CommunicatedFileReferenced(_)
                 | Self::CommunicateRefused(
                     Refusal::Unconfigured

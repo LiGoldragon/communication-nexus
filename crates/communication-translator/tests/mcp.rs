@@ -272,3 +272,40 @@ fn the_binary_without_its_argument_exits_with_a_failure() {
     assert!(!output.status.success());
     assert!(!output.stderr.is_empty());
 }
+
+#[test]
+fn the_reference_tool_uses_only_inbox_scoped_requests() {
+    use communication_translator::{ReferenceSending, RequestSending};
+    use signal_communication_nexus::{Domain, Faculty, Role};
+
+    struct Answering;
+    impl RequestSending for Answering {
+        fn send(&self, request: &str) -> Result<String, String> {
+            match request {
+                "Inbox.{ { Direction System } 1 }" => Ok("InboxListed.[]".into()),
+                "ReplyToInbox.{ m1 { { Direction System } topic words } }" => {
+                    Ok("InboxReplyPosted.m2".into())
+                }
+                "VerifyInboxReply.{ { Direction System } m2 }" => {
+                    Ok("InboxReplyVerified.{ m2 m1 }".into())
+                }
+                _ => panic!("unexpected request: {request}"),
+            }
+        }
+    }
+
+    let tool = ReferenceSending {
+        faculty: Faculty {
+            role: Role("Direction".into()),
+            domain: Domain("System".into()),
+        },
+        sending: Answering,
+    };
+    assert_eq!(tool.send("Inbox.1").unwrap(), "InboxListed.[]");
+    assert_eq!(tool.send("Reply.{ m1 topic words }").unwrap(), "Replied.m2");
+    assert_eq!(
+        tool.send("VerifyReply.m2").unwrap(),
+        "ReplyVerified.{ m2 m1 }"
+    );
+    assert!(tool.send("Communicate.root").is_err());
+}
