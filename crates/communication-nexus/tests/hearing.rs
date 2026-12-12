@@ -251,7 +251,7 @@ fn an_unobserved_delivery_is_not_replayed_from_the_old_listen() {
         .unwrap()
         .push_back(Err(Unobserved::Unanswered));
     nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(0));
     assert_eq!(nexus.translator.delivered().len(), 1);
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
@@ -281,7 +281,7 @@ fn an_undelivered_word_is_reported_and_the_listen_kept() {
             signal_communication_nexus::Diagnostic("SendRefused".into()),
         )));
     nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(0));
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
 
@@ -463,12 +463,10 @@ fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
     assert_eq!(nexus.hear_once(), Heard::Kept(1));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 2);
-    assert_eq!(delivered[0].writing, Writing::Written);
     let edit = &delivered[1];
     assert_eq!(edit.faculty, faculty("Inbox"));
     assert_eq!(edit.subject, Subject(String::new()));
     assert_eq!(edit.text, Text("It's in a thread apparently".into()));
-    assert_eq!(edit.writing, Writing::Edited);
     assert_eq!(edit.message_reference, delivered[0].message_reference);
     assert_eq!(
         nexus
@@ -501,7 +499,6 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
     let edit = &delivered[1];
     assert_eq!(edit.faculty, faculty("Communication"));
     assert_eq!(edit.subject, Subject("The reset rule".into()));
-    assert_eq!(edit.writing, Writing::Edited);
     assert_eq!(edit.message_reference, delivered[0].message_reference);
     assert_eq!(
         nexus
@@ -656,7 +653,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         )),
     ]);
     assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(1));
     let latest = nexus.inbox(&inbox).unwrap();
     assert_eq!(latest.len(), 1);
     assert_eq!(latest[0].text, Text("Need an answer.".into()));

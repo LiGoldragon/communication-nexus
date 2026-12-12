@@ -27,7 +27,7 @@ use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageRefer
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
-    Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration,
+    Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration, StoredIntake,
 };
 use crate::nexus::Locking as _;
 use crate::referencing::{message_reference, reference_slot};
@@ -291,9 +291,11 @@ pub struct Store {
     pub(crate) engine: Mutex<Engine>,
     pub(crate) inbox: TableReference<InboxRecord>,
     pub(crate) replies: TableReference<RecordedReply>,
+    pub(crate) intake: TableReference<StoredIntake>,
+    pub(crate) intake_running: Mutex<std::collections::BTreeSet<i64>>,
     roots: TableReference<Root>,
     references: TableReference<ReferencedMessage>,
-    chat: TableReference<Chat>,
+    pub(crate) chat: TableReference<Chat>,
     configuration: TableReference<StoredConfiguration>,
 }
 
@@ -314,6 +316,7 @@ impl Opening for Store {
                 .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
                 .with_family(&Chat::descriptor())
+                .with_family(&StoredIntake::descriptor())
                 .with_family(&StoredConfiguration::descriptor()),
         )
         .map_err(|error| error.diagnostic())?;
@@ -332,10 +335,15 @@ impl Opening for Store {
         let chat = engine
             .register_table(Chat::descriptor())
             .map_err(|error| error.diagnostic())?;
+        let intake = engine
+            .register_table(StoredIntake::descriptor())
+            .map_err(|error| error.diagnostic())?;
         let configuration = KeptConfiguration::kept_in(&engine).upgraded(&mut engine)?;
         Ok(Self {
             engine: Mutex::new(engine),
             roots,
+            intake,
+            intake_running: Mutex::default(),
             inbox,
             replies,
             references,

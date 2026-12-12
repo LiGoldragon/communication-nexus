@@ -460,9 +460,22 @@ impl Emittable for Listen_Data {
             bounds: self.bounds.beyond(listening),
             ..self.in_session()
         };
-        let heard = listened
-            .call(Verb::Sync, request)
-            .and_then(|answer| answer.heard(&self.room_id));
+        let heard = match listened.call(Verb::Sync, request) {
+            Ok(answer) => {
+                // A limited incremental result can omit events. Neither this
+                // timeline nor its next batch is a continuation of the kept cut.
+                let limited = answer
+                    .pointer("/rooms/join")
+                    .and_then(|rooms| rooms.get(&self.room_id.0))
+                    .and_then(|room| room.pointer("/timeline/limited"))
+                    .and_then(Value::as_bool);
+                if self.batch_option.is_some() && limited == Some(true) {
+                    return Hearing_Data::TimelineLimited;
+                }
+                answer.heard(&self.room_id)
+            }
+            Err(failure) => Err(failure),
+        };
         match heard {
             Ok((messages, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
                 words_vector: messages

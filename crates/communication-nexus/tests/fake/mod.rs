@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
-    Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
-    Drawing_Data, Emission, Extend_Data, Extending_Data, FlowSocket, FlowSocketVariable,
+    Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, DeliveryContext,
+    Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data, FlowSocket, FlowSocketVariable,
     Hearing_Data, Height, Homeserver, IngressRouting, Listen_Data, Load_Data, Loading_Data,
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, ReadReply_Data,
-    ReferencedIngress, ReplyReading_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data,
-    Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
+    ReplyReading_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size,
+    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -274,11 +274,7 @@ pub fn ingress_routing() -> IngressRouting {
         program: Program("/fixture/env".into()),
         flow_socket_variable: FlowSocketVariable("FLOW_SOCKET".into()),
         flow_socket: FlowSocket("/fixture/incumbent/flow.sock".into()),
-        referenced_ingress: ReferencedIngress {
-            faculty: faculty("Communication"),
-            flow_program: FlowProgram("/fixture/referenced/flow".into()),
-            flow_socket: FlowSocket("/fixture/referenced/flow.sock".into()),
-        },
+        delivery_context: DeliveryContext::ShortReference,
     }
 }
 

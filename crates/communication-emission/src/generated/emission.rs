@@ -27,22 +27,11 @@ pub struct FlowSocket(pub alloc::string::String);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct ReferencedIngress {
-    pub faculty: signal_communication_nexus::Faculty,
-    pub flow_program: meta_signal_communication_nexus::FlowProgram,
-    pub flow_socket: FlowSocket,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub struct IngressRouting {
     pub program: meta_signal_communication_nexus::Program,
     pub flow_socket_variable: FlowSocketVariable,
     pub flow_socket: FlowSocket,
-    pub referenced_ingress: ReferencedIngress,
+    pub delivery_context: DeliveryContext,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -63,8 +52,8 @@ pub struct LocatedFlow {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum DeliveryContext {
-    Legacy(signal_communication_nexus::MatrixThread),
-    Referenced,
+    SubjectOnly,
+    ShortReference,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -326,7 +315,6 @@ pub struct Deliver_Data {
     pub text: signal_communication_nexus::Text,
     pub message_reference: signal_communication_nexus::MessageReference,
     pub delivery_context: DeliveryContext,
-    pub writing: Writing,
     pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
@@ -475,6 +463,7 @@ pub struct Hearing_Data_Heard_Data {
 )]
 pub enum Hearing_Data {
     Heard(Hearing_Data_Heard_Data),
+    TimelineLimited,
     Unheard(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]

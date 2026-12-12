@@ -6,7 +6,7 @@
 use communication_emission::{
     AccessToken, Caption, ContentUri, Deliver_Data, DeliveryContext, Extend_Data, FlowRequest as _,
     FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow, MessageContent as _, Picture,
-    Post_Data, PostBody as _, RoomId, Session, Show_Data, Size, Width, Writing,
+    Post_Data, PostBody as _, RoomId, Session, Show_Data, Size, Width,
 };
 use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
@@ -64,12 +64,11 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
             flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
             flow_socket: FlowSocket("/fixture/flow.sock".into()),
         },
-        delivery_context: DeliveryContext::Referenced,
+        delivery_context: DeliveryContext::ShortReference,
         faculty,
         message_reference: message_reference(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
-        writing: Writing::Written,
         bounds: bounds(),
     }
 }
@@ -100,19 +99,19 @@ fn relation() -> serde_json::Value {
 fn his_words_reach_a_faculty_with_only_a_message_reference_as_context() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixMessage.{ m01ab23cd «The reset rule» }» «Yes, publish it.» } }"
+        "Send.{ { Code Communication } Living.{ m01ab23cd «Yes, publish it.» } }"
     );
 }
 
 #[test]
-fn his_edit_reaches_a_faculty_marked_with_the_same_reference() {
-    let edit = Deliver_Data {
-        writing: Writing::Edited,
+fn restoring_subject_only_never_includes_the_handle() {
+    let restored = Deliver_Data {
+        delivery_context: DeliveryContext::SubjectOnly,
         ..delivery(faculty(), "The reset rule", "Yes, publish it now.")
     };
     assert_eq!(
-        edit.flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixMessageEdit.{ m01ab23cd «The reset rule» }» «Yes, publish it now.» } }"
+        restored.flow_request(),
+        "Send.{ { Code Communication } Living.{ «The reset rule» «Yes, publish it now.» } }"
     );
 }
 
@@ -120,7 +119,7 @@ fn his_edit_reaches_a_faculty_marked_with_the_same_reference() {
 fn empty_subject_does_not_change_the_verbatim_words() {
     assert_eq!(
         delivery(faculty(), "", "Good morning.").flow_request(),
-        "Send.{ { Code Communication } Living.{ «MatrixMessage.{ m01ab23cd «» }» «Good morning.» } }"
+        "Send.{ { Code Communication } Living.{ m01ab23cd «Good morning.» } }"
     );
 }
 
@@ -146,41 +145,38 @@ fn a_post_inside_a_thread_is_its_text_alone() {
 }
 
 #[test]
-fn words_with_guillemets_are_quoted_so_they_read_back() {
-    use communication_emission::{
-        Compacting as _, Context, FlowContext, FlowLiving, MatrixMessage_Data,
-    };
+fn both_presentations_keep_multiline_words_verbatim() {
+    use communication_emission::{Context, FlowLiving};
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
-    let context = FlowContext::MatrixMessage(MatrixMessage_Data {
-        message_reference: message_reference(),
-        subject: Subject("«Reset» rule".into()),
-    })
-    .compact_text();
-    let living = FlowLiving {
-        context: Context(context.clone()),
-        text: Text("He said «go», then \\ and » alone.\nA second line.".into()),
-    };
-    let text = living.compact_text();
-    let mut budget = Budget {
-        remaining: 4096,
-        reader: ReaderBudget::try_from(4096usize).expect("a reader budget"),
-        depth: 0,
-        maximum_depth: 64,
-    };
-    let read = Potential::<FlowLiving>::from(text.as_str())
-        .actualize(&mut budget)
-        .expect("the words read back");
-    assert_eq!(read, living, "{text}");
-    assert!(text.contains("«MatrixMessage."), "{text}");
-    let context = Potential::<FlowContext>::from(context.as_str())
-        .actualize(&mut budget)
-        .expect("the tagged Matrix thread reads back from Context");
-    let FlowContext::MatrixMessage(context) = context else {
-        panic!("the MatrixMessage variant")
-    };
-    assert_eq!(context.message_reference, message_reference());
-    assert_eq!(context.subject, Subject("«Reset» rule".into()));
+
+    let subject = "«Reset» rule";
+    let words = "He said «go», then \\ and » alone.\nA second line.";
+    for (delivery_context, expected_context) in [
+        (DeliveryContext::SubjectOnly, subject),
+        (DeliveryContext::ShortReference, "m01ab23cd"),
+    ] {
+        let delivery = Deliver_Data {
+            delivery_context,
+            ..delivery(faculty(), subject, words)
+        };
+        let request = delivery.flow_request();
+        let living = request
+            .strip_prefix("Send.{ { Code Communication } Living.")
+            .and_then(|text| text.strip_suffix(" }"))
+            .expect("one Flow Living request");
+        let mut budget = Budget {
+            remaining: 4096,
+            reader: ReaderBudget::try_from(4096usize).expect("a reader budget"),
+            depth: 0,
+            maximum_depth: 64,
+        };
+        let read = Potential::<FlowLiving>::from(living)
+            .actualize(&mut budget)
+            .expect("the words read back");
+        assert_eq!(read.context, Context(expected_context.into()));
+        assert_eq!(read.text, Text(words.into()));
+    }
 }
 
 #[test]

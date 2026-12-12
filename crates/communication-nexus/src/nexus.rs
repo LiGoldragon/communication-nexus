@@ -8,7 +8,7 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, Set};
+use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, IntakeStatus, Set};
 use signal_communication_nexus::{
     Communication, EventId, FileCommunication, InboxMessage, InboxRequest, MatrixThread,
     MessageReference, Output, ReferencedReply, Refusal, ThreadCommunication, VerifiedReply,
@@ -24,6 +24,7 @@ use crate::emission::{
     Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data,
     Uploading_Data,
 };
+use crate::intake::ReadingIntake as _;
 use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
 
@@ -316,6 +317,37 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
         })?;
         self.changes.changed();
         Ok(set.clone())
+    }
+
+    fn hold_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
+        use meta_signal_communication_nexus::Output::IntakeRefused;
+        self.store.hold_intake().map_err(IntakeRefused)?;
+        self.store.read_intake().map_err(IntakeRefused)
+    }
+
+    fn read_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
+        self.store
+            .read_intake()
+            .map_err(meta_signal_communication_nexus::Output::IntakeRefused)
+    }
+
+    fn quarantine_prior_intake(
+        &self,
+    ) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
+        use meta_signal_communication_nexus::Output::IntakeRefused;
+        self.store
+            .quarantine_prior_intake()
+            .map_err(IntakeRefused)?;
+        let status = self.store.read_intake().map_err(IntakeRefused);
+        self.changes.changed();
+        status
+    }
+
+    fn resume_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
+        use meta_signal_communication_nexus::Output::IntakeRefused;
+        self.store.resume_intake().map_err(IntakeRefused)?;
+        self.changes.changed();
+        self.store.read_intake().map_err(IntakeRefused)
     }
 
     fn show(&self) -> Result<Configuration, meta_signal_communication_nexus::Output> {

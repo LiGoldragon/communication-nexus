@@ -1,10 +1,6 @@
 Library
-[ :signal_communication_nexus:[ Subject Text MessageReference MatrixThread ] ]
+[ :signal_communication_nexus:[ Text ] ]
 [ FlowLiving.{ Context Text }                  ; his words as Flow's Living takes them: their string context, and them whole
-  Context.String
-  FlowContext.[ MatrixMessage.{ MessageReference Subject }
-                MatrixMessageEdit.{ MessageReference Subject }
-                MatrixThread.{ MatrixThread Subject }
-                MatrixEdit.{ MatrixThread Subject } ] ]
+  Context.String ]
 []
 []

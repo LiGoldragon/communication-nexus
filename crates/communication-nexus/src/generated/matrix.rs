@@ -89,3 +89,25 @@ pub struct Chat {
 pub struct StoredConfiguration {
     pub configuration: meta_signal_communication_nexus::Configuration,
 }
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct PendingIntakeCalls(
+    pub alloc::vec::Vec<meta_signal_communication_nexus::IntakeCall>,
+);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct StoredIntake {
+    pub intake_mode: meta_signal_communication_nexus::IntakeMode,
+    pub intake_call_id: meta_signal_communication_nexus::IntakeCallId,
+    pub pending_intake_calls: PendingIntakeCalls,
+    pub intake_continuity: meta_signal_communication_nexus::IntakeContinuity,
+    pub quarantined_messages: meta_signal_communication_nexus::QuarantinedMessages,
+}

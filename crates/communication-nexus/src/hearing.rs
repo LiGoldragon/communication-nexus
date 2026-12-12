@@ -15,7 +15,9 @@
 
 use std::time::Duration;
 
-use meta_signal_communication_nexus::Pause;
+use meta_signal_communication_nexus::{
+    IntakeCallKind, IntakeMode, Listening, Pause, QuarantinedMessages,
+};
 use nexus::Unobserved;
 use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject, ThreadRoot};
 
@@ -24,11 +26,12 @@ use crate::carrying::Signing as _;
 use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, Place, RoutingIngress as _,
+    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, LocatingFlow as _, Place,
     SignIn_Data, Signing_Data, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
+use crate::intake::AdmittingIntake as _;
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::referencing::message_at;
 use crate::store::Remembering as _;
@@ -44,6 +47,9 @@ pub enum Heard {
     /// A listen's words placed and delivered, and how far the room is
     /// heard, kept; how many were delivered.
     Kept(usize),
+    /// The batch will not be replayed, but at least one notice could not be
+    /// positively accounted for.
+    KeptUnsettled(usize),
     /// The configuration or the room changed while the listen waited:
     /// nothing delivered, nothing kept, and the next listen is made anew.
     Stale,
@@ -112,13 +118,17 @@ pub trait Hearing {
     fn hear(&self) -> !;
 }
 
-impl<Translator> Hearing for Nexus<Translator>
+trait HearsAdmittedBatch {
+    fn hear_admitted(&self, mode: &IntakeMode) -> Heard;
+}
+
+impl<Translator> HearsAdmittedBatch for Nexus<Translator>
 where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
 {
-    fn hear_once(&self) -> Heard {
+    fn hear_admitted(&self, mode: &IntakeMode) -> Heard {
         let (ready, chat) = match (
             self.store
                 .configuration()
@@ -152,13 +162,17 @@ where
             session: session.clone(),
             room_id: chat.room_id.clone(),
             batch_option: chat.batch_option.clone(),
-            listening: ready.listening,
+            listening: match mode {
+                IntakeMode::Quarantining => Listening(0),
+                _ => ready.listening,
+            },
             matrix_client: ready.matrix_client.clone(),
             bounds: ready.bounds(),
         })
         .carried(&self.translator)
         {
-            Ok(Hearing_Data::Heard(heard)) => heard,
+            Ok(Hearing_Data::Heard(heard)) => Some(heard),
+            Ok(Hearing_Data::TimelineLimited) => None,
             Ok(Hearing_Data::Unheard(failure)) => {
                 self.forget_refused(&session, &failure);
                 return failed(HearingFailure::Unheard(failure));
@@ -178,6 +192,45 @@ where
             }
             (Ok(_), Ok(_)) => return Heard::Stale,
         };
+        let Some(heard) = heard else {
+            return match self.store.limit_intake() {
+                Ok(()) => Heard::Waiting,
+                Err(diagnostic) => failed(HearingFailure::Unrecorded(diagnostic)),
+            };
+        };
+        if *mode == IntakeMode::Quarantining {
+            let result = (|| {
+                let references = heard
+                    .words_vector
+                    .iter()
+                    .filter(|words| words.user_id.0 == ready.living.0)
+                    .map(|words| {
+                        let root = match &words.place {
+                            Place::InThread(root) | Place::Replying(root) => {
+                                Some(ThreadRoot(root.0.clone()))
+                            }
+                            Place::Unthreaded => None,
+                        };
+                        self.store.issue_reference(message_at(
+                            &chat.room_id,
+                            root.as_ref(),
+                            &words.event_id,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.store.keep_quarantined(
+                    Chat {
+                        room_id: chat.room_id,
+                        batch_option: Some(heard.batch),
+                    },
+                    QuarantinedMessages(references),
+                )
+            })();
+            return match result {
+                Ok(()) => Heard::Learned,
+                Err(diagnostic) => failed(HearingFailure::Unrecorded(diagnostic)),
+            };
+        }
         let first = chat.batch_option.is_none();
         let mut pending_deliveries = Vec::new();
         if !first {
@@ -185,8 +238,7 @@ where
                 if words.user_id.0 != ready.living.0 {
                     if words.user_id != session.user_id {
                         eprintln!(
-                            "Communication Nexus heard {} from {}, who is not the living: it reaches no thread",
-                            words.event_id.0, words.user_id.0
+                            "Communication Nexus heard from another account: it reaches no thread"
                         );
                     }
                     continue;
@@ -196,12 +248,10 @@ where
                     Ok(None) => {
                         match words.writing {
                             Writing::Written => eprintln!(
-                                "Communication Nexus heard {} in no thread it keeps, and no unthreaded faculty is set",
-                                words.event_id.0
+                                "Communication Nexus heard outside a kept thread, and no unthreaded faculty is set"
                             ),
                             Writing::Edited => eprintln!(
-                                "Communication Nexus heard an edit of {}, which reached no thread",
-                                words.event_id.0
+                                "Communication Nexus heard an edit of a message that reached no thread"
                             ),
                         }
                         continue;
@@ -215,7 +265,7 @@ where
                     Place::Unthreaded => None,
                 };
                 let thread = message_at(&chat.room_id, root.as_ref(), &words.event_id);
-                let message_reference = match self.store.issue_reference(thread.clone()) {
+                let message_reference = match self.store.issue_reference(thread) {
                     Ok(reference) => reference,
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
@@ -242,17 +292,13 @@ where
                     }
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 }
-                let (located_flow, delivery_context) =
-                    self.ingress_routing
-                        .delivery_route(&faculty, &ready.flow_program, thread);
                 pending_deliveries.push(Deliver_Data {
-                    located_flow,
-                    delivery_context,
+                    located_flow: self.ingress_routing.locate_flow(&ready.flow_program),
+                    delivery_context: self.ingress_routing.delivery_context.clone(),
                     faculty,
                     subject,
                     text: words.text.clone(),
                     message_reference,
-                    writing: words.writing.clone(),
                     bounds: ready.bounds(),
                 });
             }
@@ -266,24 +312,73 @@ where
         }) {
             return failed(HearingFailure::Unrecorded(diagnostic));
         }
+        if let Err(diagnostic) = self.store.checkpoint_intake() {
+            eprintln!(
+                "Communication Nexus could not attest the new checkpoint: {}",
+                diagnostic.0
+            );
+            return Heard::KeptUnsettled(0);
+        }
         if first {
             return Heard::Learned;
         }
         let mut delivered = 0;
+        let mut unsettled = false;
         for delivery in pending_deliveries {
             let reference = &delivery.message_reference.0;
             match delivery.carried(&self.translator) {
                 Ok(Delivering_Data::Delivered) => delivered += 1,
-                Ok(Delivering_Data::Undelivered(diagnostic)) => eprintln!(
-                    "Communication Nexus could not deliver {reference}: {}",
-                    diagnostic.0
-                ),
-                Err(unobserved) => eprintln!(
-                    "Communication Nexus did not observe delivery of {reference}: {unobserved:?}"
-                ),
+                Ok(Delivering_Data::Undelivered(diagnostic)) => {
+                    unsettled = true;
+                    eprintln!(
+                        "Communication Nexus could not deliver {reference}: {}",
+                        diagnostic.0
+                    );
+                }
+                Err(unobserved) => {
+                    unsettled = true;
+                    eprintln!(
+                        "Communication Nexus did not observe delivery of {reference}: {unobserved:?}"
+                    );
+                }
             }
         }
-        Heard::Kept(delivered)
+        if unsettled {
+            Heard::KeptUnsettled(delivered)
+        } else {
+            Heard::Kept(delivered)
+        }
+    }
+}
+
+impl<Translator> Hearing for Nexus<Translator>
+where
+    SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
+    Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
+    Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
+{
+    fn hear_once(&self) -> Heard {
+        let permit = match self.store.admit_intake(IntakeCallKind::MatrixBatch) {
+            Ok(Some(permit)) => permit,
+            Ok(None) => return Heard::Waiting,
+            Err(diagnostic) => {
+                eprintln!(
+                    "Communication Nexus could not admit the hearing: {}",
+                    diagnostic.0
+                );
+                return Heard::Waiting;
+            }
+        };
+        let heard = self.hear_admitted(permit.mode());
+        if !matches!(heard, Heard::KeptUnsettled(_))
+            && let Err(diagnostic) = permit.settled()
+        {
+            eprintln!(
+                "Communication Nexus could not keep the hearing's settlement: {}",
+                diagnostic.0
+            );
+        }
+        heard
     }
 
     fn hear(&self) -> ! {
@@ -300,7 +395,7 @@ where
                         Duration::from_secs(u64::try_from(pause.0).unwrap_or(0)),
                     );
                 }
-                Heard::Learned | Heard::Kept(_) | Heard::Stale => {}
+                Heard::Learned | Heard::Kept(_) | Heard::KeptUnsettled(_) | Heard::Stale => {}
             }
         }
     }

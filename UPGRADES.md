@@ -1,5 +1,21 @@
 # Upgrades
 
+## 0.8.0 — held intake and hash-free ingress (issk, 0532)
+
+The ingress declaration is now `{ <env executable> FLOW_SOCKET <main Flow ordinary socket> SubjectOnly }`.
+Configure the matched main Flow client as `FlowProgram`. `SubjectOnly` restores
+the original subject and words; `ShortReference` instead carries one g1eg
+short reference and the original words. There is no exact-ID ingress leg.
+
+Use the matched pair and Meta 0.6.8. A new Matrix family keeps intake and
+settlement. Start a handoff with `COMMUNICATION_INITIAL_INTAKE=Held`;
+an inherited cursor without an intake attestation also starts held. Read
+`ReadIntake` before opening. `QuarantinePriorIntake` keeps short references
+and advances a gap-free predecessor cursor without delivery. A limited
+timeline cannot be adopted, and `ResumeIntake` refuses unresolved work.
+Restore only a stopped predecessor checkpoint, and do not replay unknown
+operations.
+
 ## 0.7.1 — one referenced ingress route, incumbent wire kept (09ju)
 
 Before binding or opening the store, the paired daemon reads the Datom file

@@ -28,21 +28,20 @@ text as an image whose caption is the subject.
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver and its short reference is recorded.
-His reply reaches that faculty as a Flow `Living`. Its first string is a
-tagged Datom with a short reference and the subject. Its second string is his
-words, unchanged. Communication keeps the room, canonical thread root and
-event being answered; it does not send those IDs to the Thinking Machine.
+His message reaches the faculty on main as a Flow `Living`: a single
+short reference followed by his words, unchanged. Only Communication keeps
+the room, canonical thread root and event being answered. An edit carries
+the same short reference and the new words whole.
 
 ```datom
-Living.{ «MatrixMessage.{ m6432ab09 «The reset rule» }» «Is this ready?» }
+Living.{ m6432ab09 «Is this ready?» }
 ```
 
-When he edits the message, the same reference reaches the original
-faculty, marked as an edit and with his new text whole:
-
-```datom
-Living.{ «MatrixMessageEdit.{ m6432ab09 «The reset rule» }» «Is this ready now?» }
-```
+`COMMUNICATION_INGRESS_ROUTES_FILE` names the declaration
+`{ <absolute env executable> FLOW_SOCKET <main ordinary socket> ShortReference }`.
+`Configure.FlowProgram` names the matched client. `SubjectOnly` restores
+the pre-reference presentation: original subject and words, no handle or
+Matrix identifiers. The same declaration applies to every faculty.
 
 To answer there, copy the whole reference:
 
@@ -262,8 +261,7 @@ Each message of his is placed:
   empty subject, or reported and left where none is configured;
 - an edit of a message of his (`m.replace`): delivered where that message
   was delivered, with its subject, whatever is configured now, his new text
-  whole, its context `MatrixMessageEdit` in place of
-  `MatrixMessage`, with the original message's short reference. The translator reads the edited
+  whole, with the original message's short reference. The translator reads the edited
   message from the homeserver for its place; an edit of a message another
   account wrote, of one that cannot be read, or of one that reached no
   thread, is reported and reaches none.

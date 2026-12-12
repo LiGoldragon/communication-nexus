@@ -10,19 +10,20 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use communication_nexus::{
-    CommunicationNexus, Hearing as _, IngressRouting, Nexus, Opening as _, Store,
+    AdmittingIntake as _, CommunicationNexus, Hearing as _, IngressRouting, Nexus, Opening as _,
+    ReadingIntake as _, Store,
 };
 use meta_signal_communication_nexus as meta;
 use nexus_exchange::{MemoryPlacing as _, Named as _, ValidAdmission};
 use nexus_serving::{
     ConnectionServing, EmissionLane, Listeners, Listening, MetaAnswering, MetaConnection,
-    MetaServing, PeerAdmitting, PublicConnection, PublicServing, Reply, SubscriptionClosing,
-    TransportBounded,
+    MetaServing, PeerAdmitting, PublicConnection, PublicServing, Rejection, Reply,
+    SubscriptionClosing, TransportBounded, Unobserved,
 };
 use shared_translator::placement::Place;
 use shared_translator::{Caller, PeerIdentity};
 use signal::{Frame, FrameCapacity};
-use signal_communication_nexus::{Answerable as _, Input, Output};
+use signal_communication_nexus::{Answerable as _, Input, Output, Refusal};
 
 use crate::emitting::PairedTranslator;
 
@@ -67,6 +68,7 @@ pub trait DaemonStarting: Sized {
         admission: ValidAdmission,
         translator: PeerIdentity,
         ingress_routing: IngressRouting,
+        initial_intake: Option<meta::IntakeMode>,
     ) -> Result<Self, Box<dyn std::error::Error>>;
 
     /// Opens the public socket at once, so a Communicate before the
@@ -104,6 +106,7 @@ impl DaemonStarting for Daemon {
         admission: ValidAdmission,
         translator: PeerIdentity,
         ingress_routing: IngressRouting,
+        initial_intake: Option<meta::IntakeMode>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let listeners = Listeners::<CommunicationNexus>::bind(place, admission, translator)?;
         let lane = EmissionLane::from(listeners.paths().translator.clone());
@@ -115,6 +118,9 @@ impl DaemonStarting for Daemon {
                 .with_extension("matrix"),
         )
         .map_err(|diagnostic| diagnostic.0)?;
+        store
+            .prepare_intake(initial_intake)
+            .map_err(|diagnostic| diagnostic.0)?;
         Ok(Self {
             serving: Arc::new(Serving {
                 nexus: Nexus::new(store, PairedTranslator { lane, admission }, ingress_routing),
@@ -232,7 +238,33 @@ impl PublicServing for Daemon {
         input: Input,
         _configuration: Arc<Bounds>,
     ) -> Reply<Output, Infallible, Infallible> {
-        Reply::Once(input.answer(&self.serving.nexus))
+        let permit = match self
+            .serving
+            .nexus
+            .store
+            .admit_intake(meta::IntakeCallKind::PublicRequest)
+        {
+            Ok(Some(permit)) => permit,
+            Ok(None) => {
+                return Reply::Once(Output::Unobserved(Unobserved::Rejected(
+                    Rejection::Unadmitted,
+                )));
+            }
+            Err(diagnostic) => {
+                return Reply::Once(Output::CommunicateRefused(Refusal::Unrecorded(diagnostic)));
+            }
+        };
+        let read_only = matches!(input, Input::Inbox(_) | Input::VerifyReply(_));
+        let output = input.answer(&self.serving.nexus);
+        if (read_only || output.accounts_for_posting())
+            && let Err(diagnostic) = permit.settled()
+        {
+            eprintln!(
+                "Communication could not keep a public settlement: {}",
+                diagnostic.0
+            );
+        }
+        Reply::Once(output)
     }
 
     fn carried(&self, _grant: &(), _closing: &Arc<SubscriptionClosing>) -> bool {
@@ -248,5 +280,31 @@ impl PublicServing for Daemon {
             Frame::Opened(never) | Frame::Lagged(never) => match never {},
             Frame::Changed(never) => match never {},
         }
+    }
+}
+
+/// Output observed before any posting, or after the complete call succeeded.
+/// A transport miss or a refusal returned after a partial thread says nothing
+/// about the effects of the missing part.
+trait AccountsForPosting {
+    fn accounts_for_posting(&self) -> bool;
+}
+
+impl AccountsForPosting for Output {
+    fn accounts_for_posting(&self) -> bool {
+        matches!(
+            self,
+            Self::Communicated(_)
+                | Self::CommunicatedInThread(_)
+                | Self::CommunicatedFile(_)
+                | Self::CommunicatedReferenced(_)
+                | Self::Replied(_)
+                | Self::CommunicatedFileReferenced(_)
+                | Self::CommunicateRefused(
+                    Refusal::Unconfigured
+                        | Refusal::Unchosen(_)
+                        | Refusal::UnknownMessageReference(_)
+                )
+        )
     }
 }

@@ -19,8 +19,8 @@ fn tool() -> Tool {
     Tool::from_arguments([TOOL_DATOM.to_owned()].into_iter()).expect("the Tool datom is read")
 }
 
-/// A scratch directory of the test's own: a configuration home naming the
-/// place `main`, and a runtime directory with no socket in it.
+/// A scratch configuration naming a test-only place, never the configured
+/// Nexus. The child process also receives a private runtime directory.
 struct Scratch {
     root: PathBuf,
 }
@@ -31,8 +31,12 @@ impl Scratch {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("config/nexus")).expect("the configuration directory");
         std::fs::create_dir_all(root.join("runtime")).expect("the runtime directory");
-        std::fs::write(root.join("config/nexus/communication.datom"), "{ main }\n")
-            .expect("the configuration file");
+        let place = format!("mcp-test-{}-{name}", std::process::id());
+        std::fs::write(
+            root.join("config/nexus/communication.datom"),
+            format!("{{ {place} }}\n"),
+        )
+        .expect("the configuration file");
         Self { root }
     }
 
