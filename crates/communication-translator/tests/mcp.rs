@@ -274,7 +274,7 @@ fn the_binary_without_its_argument_exits_with_a_failure() {
 }
 
 #[test]
-fn the_reference_tool_uses_only_inbox_scoped_requests() {
+fn the_reference_tool_uses_only_faculty_scoped_requests() {
     use communication_translator::{ReferenceSending, RequestSending};
     use signal_communication_nexus::{Domain, Faculty, Role};
 
@@ -289,6 +289,14 @@ fn the_reference_tool_uses_only_inbox_scoped_requests() {
                 "VerifyInboxReply.{ { Direction System } m2 }" => {
                     Ok("InboxReplyVerified.{ m2 m1 }".into())
                 }
+                "CommunicateReferenced.{ { Direction System } «» morning }" => {
+                    Ok("CommunicatedReferenced.0".into())
+                }
+                "CommunicateReferenced.{ { Direction System } topic words }" => {
+                    Ok("CommunicatedReferenced.00".into())
+                }
+                "VerifySend.{ { Direction System } 00 }" => Ok("SendVerified.00".into()),
+                "VerifySend.{ { Direction System } f }" => Ok("Communicated.$raw-event".into()),
                 _ => panic!("unexpected request: {request}"),
             }
         }
@@ -308,4 +316,19 @@ fn the_reference_tool_uses_only_inbox_scoped_requests() {
         "ReplyVerified.{ m2 m1 }"
     );
     assert!(tool.send("Communicate.root").is_err());
+    assert_eq!(
+        tool.send("Send.Room.morning").unwrap(),
+        "CommunicatedReferenced.0"
+    );
+    assert_eq!(
+        tool.send("Send.Thread.{ topic words }").unwrap(),
+        "CommunicatedReferenced.00"
+    );
+    assert_eq!(tool.send("VerifySend.00").unwrap(), "SendVerified.00");
+    assert!(
+        !tool
+            .send("VerifySend.f")
+            .unwrap_err()
+            .contains("$raw-event")
+    );
 }

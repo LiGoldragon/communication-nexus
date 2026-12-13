@@ -256,7 +256,10 @@ impl PublicServing for Daemon {
         };
         let read_only = matches!(
             input,
-            Input::Inbox(_) | Input::VerifyReply(_) | Input::VerifyInboxReply(_)
+            Input::Inbox(_)
+                | Input::VerifyReply(_)
+                | Input::VerifyInboxReply(_)
+                | Input::VerifySend(_)
         );
         let output = input.answer(&self.serving.nexus);
         if (read_only || output.accounts_for_posting())

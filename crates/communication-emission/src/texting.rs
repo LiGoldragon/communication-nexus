@@ -40,25 +40,30 @@ pub trait PostBody {
 
 impl PostBody for Post_Data {
     fn body(&self) -> String {
-        match self.matrix_thread_option {
-            None => format!("{}\n\n{}", self.subject.0, self.text.0),
-            Some(_) => self.text.0.clone(),
+        match heading(self) {
+            Some(subject) => format!("{subject}\n\n{}", self.text.0),
+            None => self.text.0.clone(),
         }
     }
 
     fn formatted_body(&self) -> String {
-        let heading = match self.matrix_thread_option {
-            None => vec![
+        let heading = match heading(self) {
+            Some(subject) => vec![
                 Event::Start(Tag::Paragraph),
                 Event::Start(Tag::Strong),
-                Event::Text(self.subject.0.as_str().into()),
+                Event::Text(subject.into()),
                 Event::End(TagEnd::Strong),
                 Event::End(TagEnd::Paragraph),
             ],
-            Some(_) => Vec::new(),
+            None => Vec::new(),
         };
         html(heading, &self.text.0)
     }
+}
+
+fn heading(post: &Post_Data) -> Option<&str> {
+    (post.matrix_thread_option.is_none() && !post.subject.0.trim().is_empty())
+        .then_some(post.subject.0.as_str())
 }
 
 /// The HTML his client shows: the events written before the text, then the

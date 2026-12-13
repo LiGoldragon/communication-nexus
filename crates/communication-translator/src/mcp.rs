@@ -13,14 +13,14 @@ use datom_codec::{Actualizing, Budget, Composing, Potential};
 use serde_json::{Map, Value, json};
 use signal_communication_nexus::{
     Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, Output, ReferencedReply,
-    Refusal,
+    Refusal, SendReceipt, Subject,
 };
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
     TextInvocation, TextLane, TextRequesting,
 };
 
-use crate::generated::mcp::{ReferenceRequest, Tool};
+use crate::generated::mcp::{NewMessage, ReferenceRequest, Tool};
 
 /// The protocol's own words: the revision this server speaks, its methods,
 /// and the JSON-RPC error codes it answers with.
@@ -201,8 +201,7 @@ pub struct ReferenceSending<Sending> {
 
 impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
     fn send(&self, request: &str) -> Result<String, String> {
-        let request = read_datom::<ReferenceRequest>(request)
-            .map_err(|_| "Expected Inbox, Reply or VerifyReply.".to_owned())?;
+        let request = read_datom::<ReferenceRequest>(request)?;
         let (input, response) = match request {
             ReferenceRequest::Inbox(message_limit) => (
                 Input::Inbox(InboxRequest {
@@ -227,17 +226,35 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
                     faculty: self.faculty.clone(),
                     message_reference: receipt,
                 }),
-                ReferenceResponse::Verification,
+                ReferenceResponse::VerifyReply,
+            ),
+            ReferenceRequest::Send(message) => {
+                let (subject, text) = match message {
+                    NewMessage::Room(text) => (Subject(String::new()), text),
+                    NewMessage::Thread(thread) => (thread.subject, thread.text),
+                };
+                (
+                    Input::CommunicateReferenced(Communication {
+                        faculty: self.faculty.clone(),
+                        subject,
+                        text,
+                    }),
+                    ReferenceResponse::Send,
+                )
+            }
+            ReferenceRequest::VerifySend(receipt) => (
+                Input::VerifySend(SendReceipt {
+                    faculty: self.faculty.clone(),
+                    message_reference: receipt,
+                }),
+                ReferenceResponse::VerifySend,
             ),
         };
         let answer = self
             .sending
             .send(&input.compact_text())
             .and_then(|text| read_datom::<Output>(&text))
-            .map_err(|_| {
-                "No confirmed Communication response. Check the inbox before retrying a reply."
-                    .to_owned()
-            })?;
+            .map_err(|_| RESPONSE_UNCONFIRMED.to_owned())?;
         response.present(answer)
     }
 }
@@ -247,8 +264,13 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
 enum ReferenceResponse {
     Inbox,
     Reply,
-    Verification,
+    VerifyReply,
+    Send,
+    VerifySend,
 }
+
+const RESPONSE_UNCONFIRMED: &str =
+    "No confirmed Communication response. Do not assume the message was not posted.";
 
 impl ReferenceResponse {
     fn present(self, answer: Output) -> Result<String, String> {
@@ -256,10 +278,12 @@ impl ReferenceResponse {
             (Self::Reply, Output::InboxReplyPosted(receipt)) => {
                 Ok(Output::Replied(receipt.clone()).compact_text())
             }
-            (Self::Verification, Output::InboxReplyVerified(proof)) => {
+            (Self::VerifyReply, Output::InboxReplyVerified(proof)) => {
                 Ok(Output::ReplyVerified(proof.clone()).compact_text())
             }
             (Self::Inbox, Output::InboxListed(_))
+            | (Self::Send, Output::CommunicatedReferenced(_))
+            | (Self::VerifySend, Output::SendVerified(_))
             | (
                 _,
                 Output::CommunicateRefused(
@@ -267,6 +291,9 @@ impl ReferenceResponse {
                     | Refusal::UnknownReplyReceipt
                     | Refusal::ReplyNotRead
                     | Refusal::ReplyMismatch
+                    | Refusal::UnknownSendReceipt
+                    | Refusal::SendNotRead
+                    | Refusal::SendMismatch
                     | Refusal::ThreadRoomChanged
                     | Refusal::Unconfigured,
                 ),
@@ -274,10 +301,7 @@ impl ReferenceResponse {
             (_, Output::CommunicateRefused(Refusal::UnknownMessageReference(_))) => {
                 Err("Unknown message reference.".into())
             }
-            _ => Err(
-                "No confirmed Communication response. Check the inbox before retrying a reply."
-                    .into(),
-            ),
+            _ => Err(RESPONSE_UNCONFIRMED.into()),
         }
     }
 }

@@ -11,8 +11,8 @@ use std::time::Duration;
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, IntakeStatus, Set};
 use signal_communication_nexus::{
     Communication, EventId, FileCommunication, InboxMessage, InboxReplyReceipt, InboxRequest,
-    MatrixThread, MessageReference, Output, ReferencedReply, Refusal, ThreadCommunication,
-    VerifiedReply,
+    MatrixThread, MessageReference, Output, ReferencedReply, Refusal, SendReceipt,
+    ThreadCommunication, VerifiedReply,
 };
 
 use crate::carried::Carried;
@@ -21,9 +21,9 @@ use crate::configuring::{Bounding as _, Readying as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
     Hearing_Data, IngressRouting, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data,
-    Opening_Data, Post_Data, Posting_Data, ReadReply_Data, ReplyReading_Data, Session, Show_Data,
-    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Upload_Data,
-    Uploading_Data,
+    Opening_Data, Post_Data, PostReading_Data, PostRelation, Posting_Data, ReadPost_Data, RoomId,
+    Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Thread_Data, Upload_Data, Uploading_Data,
 };
 use crate::generated::matrix::RecordedReply;
 use crate::intake::ReadingIntake as _;
@@ -156,7 +156,7 @@ where
     Load_Data: Carried<Translator, Outcome = Loading_Data>,
     Upload_Data: Carried<Translator, Outcome = Uploading_Data>,
     Extend_Data: Carried<Translator, Outcome = Extending_Data>,
-    ReadReply_Data: Carried<Translator, Outcome = ReplyReading_Data>,
+    ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
 {
     fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
         let _serial = self.serial.locked();
@@ -248,6 +248,29 @@ where
         }
         self.verify_recorded_reply(reply)
     }
+
+    fn verify_send(&self, receipt: &SendReceipt) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let unknown = || refused(Refusal::UnknownSendReceipt);
+        let posted = self
+            .store
+            .referenced_thread(&receipt.message_reference)
+            .map_err(unrecorded)?
+            .filter(|post| post.thread_root.0 == post.reply_to.0)
+            .ok_or_else(unknown)?;
+        let event = EventId(posted.reply_to.0.clone());
+        self.store
+            .root(&event)
+            .map_err(unrecorded)?
+            .filter(|root| root.faculty == receipt.faculty)
+            .ok_or_else(unknown)?;
+        let room = self.current_room(&posted)?;
+        match self.read_post(room, event, PostRelation::Standalone)? {
+            PostReading_Data::ReadBack => Ok(receipt.message_reference.clone()),
+            PostReading_Data::Different => Err(refused(Refusal::SendMismatch)),
+            PostReading_Data::Unread(_) => Err(refused(Refusal::SendNotRead)),
+        }
+    }
 }
 
 impl<Translator> Nexus<Translator> {
@@ -275,7 +298,7 @@ impl<Translator> Nexus<Translator> {
     fn verify_recorded_reply(&self, reply: RecordedReply) -> Result<VerifiedReply, Output>
     where
         Self: Signing,
-        ReadReply_Data: Carried<Translator, Outcome = ReplyReading_Data>,
+        ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
     {
         let root = self
             .store
@@ -287,15 +310,46 @@ impl<Translator> Nexus<Translator> {
             .referenced_thread(&MessageReference(reply.in_reply_to_reference.0.clone()))
             .map_err(unrecorded)?
             .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
-        let chat = self
-            .store
-            .chat()
-            .map_err(unrecorded)?
-            .filter(|chat| chat.room_id.0 == root.thread_room.0)
-            .ok_or_else(|| refused(Refusal::ThreadRoomChanged))?;
-        if chat.room_id.0 != target.thread_room.0 || root.thread_root != target.thread_root {
+        let room = self.current_room(&root)?;
+        if room.0 != target.thread_room.0 || root.thread_root != target.thread_root {
             return Err(refused(Refusal::ReplyMismatch));
         }
+        let relation = PostRelation::Thread(Thread_Data {
+            thread_root: target.thread_root,
+            reply_to: target.reply_to,
+        });
+        match self.read_post(room, EventId(root.reply_to.0), relation)? {
+            PostReading_Data::ReadBack => {}
+            PostReading_Data::Different => return Err(refused(Refusal::ReplyMismatch)),
+            PostReading_Data::Unread(_) => return Err(refused(Refusal::ReplyNotRead)),
+        }
+        let proof = VerifiedReply {
+            message_reference: reply.message_reference.clone(),
+            in_reply_to_reference: reply.in_reply_to_reference.clone(),
+        };
+        self.store.keep_readback(reply).map_err(unrecorded)?;
+        Ok(proof)
+    }
+
+    fn current_room(&self, target: &MatrixThread) -> Result<RoomId, Output> {
+        self.store
+            .chat()
+            .map_err(unrecorded)?
+            .filter(|chat| chat.room_id.0 == target.thread_room.0)
+            .map(|chat| chat.room_id)
+            .ok_or_else(|| refused(Refusal::ThreadRoomChanged))
+    }
+
+    fn read_post(
+        &self,
+        room_id: RoomId,
+        event_id: EventId,
+        post_relation: PostRelation,
+    ) -> Result<PostReading_Data, Output>
+    where
+        Self: Signing,
+        ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
+    {
         let ready = self
             .store
             .configuration()
@@ -306,29 +360,20 @@ impl<Translator> Nexus<Translator> {
             Signing_Data::SignedIn(session) => session,
             Signing_Data::Unsigned(failure) => return Err(refused(Refusal::Unsigned(failure))),
         };
-        let reading = ReadReply_Data {
+        let reading = ReadPost_Data {
             matrix_client: ready.matrix_client.clone(),
             session: session.clone(),
-            matrix_thread: target,
-            event_id: EventId(root.reply_to.0),
+            room_id,
+            event_id,
+            post_relation,
             bounds: ready.bounds(),
         }
         .carried(&self.translator)
         .map_err(Output::Unobserved)?;
-        match reading {
-            ReplyReading_Data::ReadBack => {}
-            ReplyReading_Data::Different => return Err(refused(Refusal::ReplyMismatch)),
-            ReplyReading_Data::Unread(failure) => {
-                self.forget_refused(&session, &failure);
-                return Err(refused(Refusal::ReplyNotRead));
-            }
+        if let PostReading_Data::Unread(failure) = &reading {
+            self.forget_refused(&session, failure);
         }
-        let proof = VerifiedReply {
-            message_reference: reply.message_reference.clone(),
-            in_reply_to_reference: reply.in_reply_to_reference.clone(),
-        };
-        self.store.keep_readback(reply).map_err(unrecorded)?;
-        Ok(proof)
+        Ok(reading)
     }
 }
 

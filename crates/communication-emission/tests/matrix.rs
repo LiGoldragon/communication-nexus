@@ -387,24 +387,36 @@ fn a_refusal_without_its_status_is_unintelligible() {
 
 #[test]
 fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
-    use communication_emission::ReplyEventReading as _;
-    use signal_communication_nexus::{
-        EventId, MatrixThread, ReplyTo, ThreadRoom, ThreadRoot, UserId,
-    };
+    use communication_emission::{PostEventReading as _, PostRelation, ReadPost_Data, Thread_Data};
+    use signal_communication_nexus::{ReplyTo, ThreadRoot};
 
-    let target = MatrixThread {
-        thread_room: ThreadRoom("!fixture:example.org".into()),
+    let target = Thread_Data {
         thread_root: ThreadRoot("$root".into()),
         reply_to: ReplyTo("$original".into()),
     };
-    let sender = UserId("@bot:example.org".into());
-    let posted = EventId("$posted".into());
+    let post = ReadPost_Data {
+        matrix_client: MatrixClient(Program("/unused".into())),
+        session: Session {
+            homeserver: Homeserver("https://example.org".into()),
+            user_id: UserId("@bot:example.org".into()),
+            access_token: AccessToken("unused".into()),
+            device: Device("fixture".into()),
+        },
+        room_id: RoomId("!fixture:example.org".into()),
+        event_id: EventId("$posted".into()),
+        bounds: Bounds {
+            timeout: Timeout(1),
+            output_limit: OutputLimit(1),
+        },
+        post_relation: PostRelation::Thread(target.clone()),
+    };
     let mut event = serde_json::json!({
         "type": "m.room.message",
-        "room_id": target.thread_room.0,
-        "sender": sender.0,
-        "event_id": posted.0,
+        "room_id": post.room_id.0,
+        "sender": post.session.user_id.0,
+        "event_id": post.event_id.0,
         "content": {
+            "msgtype": "m.text",
             "body": "A reply",
             "m.relates_to": {
                 "rel_type": "m.thread",
@@ -414,10 +426,24 @@ fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
             },
         },
     });
-    assert!(event.matches_reply(&posted, &sender, &target));
+    assert!(event.matches_post(&post));
     event["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] = "$wrong".into();
-    assert!(!event.matches_reply(&posted, &sender, &target));
+    assert!(!event.matches_post(&post));
     event["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] = "$original".into();
     event["sender"] = "@other:example.org".into();
-    assert!(!event.matches_reply(&posted, &sender, &target));
+    assert!(!event.matches_post(&post));
+
+    let standalone = ReadPost_Data {
+        post_relation: PostRelation::Standalone,
+        ..post
+    };
+    event["sender"] = json!(standalone.session.user_id.0);
+    assert!(!event.matches_post(&standalone));
+    event["content"]
+        .as_object_mut()
+        .unwrap()
+        .remove("m.relates_to");
+    assert!(event.matches_post(&standalone));
+    event["room_id"] = "!other:example.org".into();
+    assert!(!event.matches_post(&standalone));
 }

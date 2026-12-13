@@ -84,7 +84,7 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
             Emission::Load(_) => "Load",
             Emission::Upload(_) => "Upload",
             Emission::Extend(_) => "Extend",
-            Emission::ReadReply(_) => "ReadReply",
+            Emission::ReadPost(_) => "ReadPost",
         })
         .collect();
     assert_eq!(
@@ -200,7 +200,7 @@ fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
             Emission::Load(_) => "Load",
             Emission::Upload(_) => "Upload",
             Emission::Extend(_) => "Extend",
-            Emission::ReadReply(_) => "ReadReply",
+            Emission::ReadPost(_) => "ReadPost",
         })
         .collect()
 }

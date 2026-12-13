@@ -53,7 +53,7 @@ fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
             Emission::Load(_) => "Load",
             Emission::Upload(_) => "Upload",
             Emission::Extend(_) => "Extend",
-            Emission::ReadReply(_) => "ReadReply",
+            Emission::ReadPost(_) => "ReadPost",
         })
         .collect()
 }

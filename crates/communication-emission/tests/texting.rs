@@ -134,6 +134,17 @@ fn a_root_reads_its_subject_then_its_text() {
 }
 
 #[test]
+fn a_room_post_has_no_empty_heading_or_relation() {
+    let post = Post_Data {
+        subject: Subject(String::new()),
+        ..post(None)
+    };
+    assert_eq!(post.body(), post.text.0);
+    assert_eq!(post.formatted_body(), format!("<p>{}</p>\n", post.text.0));
+    assert!(post.content().get("m.relates_to").is_none());
+}
+
+#[test]
 fn a_post_inside_a_thread_is_its_text_alone() {
     let post = post(Some(matrix_thread()));
     assert_eq!(

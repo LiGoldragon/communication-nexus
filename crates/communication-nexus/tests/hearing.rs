@@ -613,7 +613,7 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
 
 #[test]
 fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
-    use communication_nexus::emission::ReplyReading_Data;
+    use communication_nexus::emission::PostReading_Data;
     use signal_communication_nexus::{
         AnswerStatus, InboxReplyReceipt, InboxRequest, MessageLimit, Output, ReferencedReply,
         Refusal,
@@ -718,7 +718,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         .readbacks
         .lock()
         .unwrap()
-        .push_back(ReplyReading_Data::ReadBack);
+        .push_back(PostReading_Data::ReadBack);
     let confirmed = nexus.verify_inbox_reply(&receipt).unwrap();
     assert_eq!(confirmed.in_reply_to_reference.0, target.0);
     assert_eq!(confirmed.message_reference, reply);

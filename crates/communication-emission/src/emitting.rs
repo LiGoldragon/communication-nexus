@@ -21,7 +21,7 @@ use crate::calling::{
     Called as _, Calling as _, LastWord as _, MatrixCalling as _, Request, Verb, Waiting as _,
 };
 use crate::matrix::{
-    Fielded as _, Filtering as _, InSession, Message, ReplyEventReading as _, Resolving as _,
+    Fielded as _, Filtering as _, InSession, Message, PostEventReading as _, Resolving as _,
     RoomMessage, Surveyable as _, Syncing as _,
 };
 use crate::picturing::Png;
@@ -30,7 +30,7 @@ use crate::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
     Extend_Data, Extending_Data, Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver,
     Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data,
-    Posting_Data, ReadReply_Data, ReplyReading_Data, RoomId, Session, Show_Data, Showing_Data,
+    PostReading_Data, Posting_Data, ReadPost_Data, RoomId, Session, Show_Data, Showing_Data,
     SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
     Width,
 };
@@ -230,7 +230,7 @@ sessioned!(
     Listen_Data,
     Upload_Data,
     Extend_Data,
-    ReadReply_Data
+    ReadPost_Data
 );
 
 impl Emittable for OpenRoom_Data {
@@ -546,30 +546,21 @@ impl Emittable for Deliver_Data {
     }
 }
 
-/// Read a posted reply from Matrix, separate from the send response. Both
-/// the canonical thread root and the immediate target must match.
-impl Emittable for ReadReply_Data {
-    type Outcome = ReplyReading_Data;
+/// Read a posted event from Matrix, separate from the send response.
+impl Emittable for ReadPost_Data {
+    type Outcome = PostReading_Data;
 
-    fn emit(&self) -> ReplyReading_Data {
+    fn emit(&self) -> PostReading_Data {
         match self.in_session().call(
             Verb::Event,
             json!({
-                "room_id": self.matrix_thread.thread_room.0,
+                "room_id": self.room_id.0,
                 "event_id": self.event_id.0,
             }),
         ) {
-            Ok(event)
-                if event.matches_reply(
-                    &self.event_id,
-                    &self.session.user_id,
-                    &self.matrix_thread,
-                ) =>
-            {
-                ReplyReading_Data::ReadBack
-            }
-            Ok(_) => ReplyReading_Data::Different,
-            Err(failure) => ReplyReading_Data::Unread(failure),
+            Ok(event) if event.matches_post(self) => PostReading_Data::ReadBack,
+            Ok(_) => PostReading_Data::Different,
+            Err(failure) => PostReading_Data::Unread(failure),
         }
     }
 }
@@ -592,7 +583,7 @@ impl Emittable for Emission {
             Emission::Load(loading) => Outcome::Loading(loading.emit()),
             Emission::Upload(uploading) => Outcome::Uploading(uploading.emit()),
             Emission::Extend(extending) => Outcome::Extending(extending.emit()),
-            Emission::ReadReply(reading) => Outcome::ReplyReading(reading.emit()),
+            Emission::ReadPost(reading) => Outcome::PostReading(reading.emit()),
         }
     }
 }

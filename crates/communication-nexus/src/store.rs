@@ -10,6 +10,7 @@
 //! A value set that changes who the living is forgets the room kept, in the
 //! same commit: the room was his who was the living before.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -30,7 +31,7 @@ use crate::generated::matrix::{
     Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration, StoredIntake,
 };
 use crate::nexus::Locking as _;
-use crate::referencing::{message_reference, reference_slot};
+use crate::referencing::reference_spellings;
 
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(1);
 const REFERENCES: TableName = TableName::new("communication_references_v1");
@@ -579,33 +580,34 @@ impl Remembering for Store {
 
     fn issue_reference(&self, thread: MatrixThread) -> Result<MessageReference, Diagnostic> {
         let engine = self.engine.locked();
-        let first = reference_slot(&thread);
-        let mut slot = first;
-        loop {
-            let reference = message_reference(slot);
-            match self.find_reference(&engine, &reference)? {
-                Some(kept) if kept == thread => return Ok(reference),
-                Some(_) => {
-                    slot = slot.wrapping_add(1);
-                    if slot == first {
-                        return Err(Diagnostic("message reference space exhausted".into()));
-                    }
-                }
-                None => {
-                    let commit = engine.begin_atomic_commit().assert(
-                        self.references,
-                        ReferencedMessage {
-                            message_reference: reference.clone(),
-                            matrix_thread: thread,
-                        },
-                    );
-                    engine
-                        .commit_atomic(commit)
-                        .map_err(|error| error.diagnostic())?;
-                    return Ok(reference);
-                }
-            }
+        let snapshot = engine
+            .match_records(QueryPlan::all(self.references))
+            .map_err(|error| error.diagnostic())?;
+        let records = snapshot.records();
+        if let Some(kept) = records.iter().find(|record| record.matrix_thread == thread) {
+            return Ok(kept.message_reference.clone());
         }
+        let occupied: HashSet<_> = records
+            .iter()
+            .map(|record| record.message_reference.0.as_str())
+            .collect();
+        // At most one candidate per occupied reference, and one more.
+        let reference = reference_spellings()
+            .take(occupied.len().saturating_add(1))
+            .find(|candidate| !occupied.contains(candidate.as_str()))
+            .map(MessageReference)
+            .ok_or_else(|| Diagnostic("message reference space exhausted".into()))?;
+        let commit = engine.begin_atomic_commit().assert(
+            self.references,
+            ReferencedMessage {
+                message_reference: reference.clone(),
+                matrix_thread: thread,
+            },
+        );
+        engine
+            .commit_atomic(commit)
+            .map_err(|error| error.diagnostic())?;
+        Ok(reference)
     }
 
     fn referenced_thread(
@@ -643,52 +645,66 @@ mod tests {
     use crate::referencing::message_at;
 
     #[test]
-    fn a_reference_collision_keeps_both_exact_targets_and_rejects_prefixes() {
-        // A known collision in the initial 32-bit slots. Distinct exact
-        // event IDs (even ones that look alike) never become aliases.
+    fn references_grow_only_after_saturation_and_keep_existing_targets_on_reopen() {
         let room = RoomId("!test:example.org".into());
         let make = |event: &str| message_at(&room, None, &EventId(event.into()));
-        let first = make(COLLIDING_EVENT_IDS.0);
-        let second = make(COLLIDING_EVENT_IDS.1);
-        assert_ne!(first, second);
-        assert_eq!(reference_slot(&first), reference_slot(&second));
-
-        let path =
-            std::env::temp_dir().join(format!("communication-collision-{}", std::process::id()));
+        let legacy_target = make("$old");
+        let legacy = MessageReference("ma61cd10c".into());
+        let path = std::env::temp_dir().join(format!(
+            "communication-reference-reopen-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&path);
+        let matrix = path.join("memory");
         {
-            let store = Store::open(&path.join("memory")).unwrap();
-            let first_reference = store.issue_reference(first.clone()).unwrap();
-            let second_reference = store.issue_reference(second.clone()).unwrap();
-            assert_ne!(first_reference, second_reference);
+            let store = Store::open(&matrix).unwrap();
+            {
+                let engine = store.engine.locked();
+                let commit = engine.begin_atomic_commit().assert(
+                    store.references,
+                    ReferencedMessage {
+                        message_reference: legacy.clone(),
+                        matrix_thread: legacy_target.clone(),
+                    },
+                );
+                engine.commit_atomic(commit).unwrap();
+            }
             assert_eq!(
-                store.issue_reference(first.clone()).unwrap(),
-                first_reference
+                store.issue_reference(legacy_target.clone()).unwrap(),
+                legacy
             );
-            assert_eq!(
-                store.issue_reference(second.clone()).unwrap(),
-                second_reference
-            );
-            let length = first_reference
-                .0
-                .bytes()
-                .zip(second_reference.0.bytes())
-                .take_while(|(left, right)| left == right)
-                .count();
-            assert!(length > 1);
-            let prefix = MessageReference(first_reference.0[..length].into());
-            assert_eq!(store.referenced_thread(&prefix).unwrap(), None);
-            assert_eq!(
-                store.referenced_thread(&first_reference).unwrap(),
-                Some(first)
-            );
-            assert_eq!(
-                store.referenced_thread(&second_reference).unwrap(),
-                Some(second)
-            );
+            for slot in 0..16 {
+                let target = make(&format!("$event{slot:x}"));
+                assert_eq!(
+                    store.issue_reference(target).unwrap(),
+                    MessageReference(format!("{slot:x}"))
+                );
+            }
+            assert_eq!(store.issue_reference(make("$next")).unwrap().0, "00");
+        }
+        {
+            let store = Store::open(&matrix).unwrap();
+            for (handle, event) in [
+                ("0", "$event0"),
+                ("a", "$eventa"),
+                ("00", "$next"),
+                (&legacy.0, "$old"),
+            ] {
+                let target = make(event);
+                let reference = MessageReference(handle.into());
+                assert_eq!(store.issue_reference(target.clone()).unwrap(), reference);
+                assert_eq!(store.referenced_thread(&reference).unwrap(), Some(target));
+            }
+            for invalid in ["m", "ma61cd10", "A", "000"] {
+                assert_eq!(
+                    store
+                        .referenced_thread(&MessageReference(invalid.into()))
+                        .unwrap(),
+                    None
+                );
+            }
+            assert_eq!(store.issue_reference(make("$after")).unwrap().0, "01");
         }
         std::fs::remove_dir_all(&path).unwrap();
     }
-
-    const COLLIDING_EVENT_IDS: (&str, &str) = ("$message1234", "$message94042");
 }

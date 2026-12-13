@@ -53,7 +53,7 @@ communication 'Reply.{ m6432ab09 { { Code Communication } «The reset rule» «Y
 Replied.m99ac1234
 ```
 
-A thread with only Flow can ask Operation Messenger to relay that request.
+A thread with only Flow can ask Operation Mail to relay that request.
 With `communication-mcp`, pass it as the tool's `request`. The receipt is
 the new post's reference and can itself be used in `Reply`. References
 persist across restarts and are never reassigned. They are not Matrix ID
@@ -69,13 +69,13 @@ the current kept chat; no thread reply opens a room, and each send still
 checks the single-account audience. If he wrote in the room timeline rather
 than a thread, his event is the root of the thread the reply starts.
 
-## Direct inbox and reply tool
+## Direct Matrix tool
 
 A shell-free caller starts the stdio MCP program `communication-reference-mcp`.
 Its one argument is `{ <Tool> <Faculty> }`, for example:
 
 ```datom
-{ { direction_matrix «Read and answer addressed Matrix messages by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, or VerifyReply.<receipt>.» } { Direction System } }
+{ { direction_matrix «Read, reply, and send Matrix messages by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, VerifyReply.<receipt>, Send.Room.<text>, Send.Thread.{ <subject> <text> }, or VerifySend.<receipt>.» } { Direction System } }
 ```
 
 The tool accepts a single JSON argument `request`. No shell, file handoff,
@@ -86,6 +86,13 @@ room ID, event ID, or user-supplied faculty is needed. Examples:
 | `Inbox.10` | Newest ten addressed messages in the current room for the configured faculty. |
 | `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Send to this message's exact Matrix thread, yielding `Replied.<receipt>` after the homeserver acknowledges the post. |
 | `VerifyReply.m99ac1234` | Read the posted event from Matrix; on a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
+| `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
+| `Send.Thread.{ «The reset rule» «It is ready.» }` | Start a new thread with a subject; returns `CommunicatedReferenced.<receipt>`. |
+| `VerifySend.0a` | Read the exact recorded standalone event from Matrix; on a match, `SendVerified.0a`. |
+
+Each new reference is the shortest available lowercase hexadecimal string
+at issuance. Old handles retain their exact spelling. Leading zeroes count:
+`0` and `00` can name different events, and names are case-sensitive.
 
 The inbox keeps addressed messages independently of Flow delivery, including
 when the Flow notification is refused. An edit updates the same reference.
@@ -93,9 +100,10 @@ when the Flow notification is refused. An edit updates the same reference.
 acknowledged the post but readback is not yet confirmed; only `Answered.<receipt>`
 means the receipt was independently verified. No Flow admission is evidence
 of an outbound reply. Verification matches the bot author, posted event,
-canonical thread and immediate reply target. If verification fails, check
-the inbox and retry verification, not the send. A reply with no confirmable
-response might have posted already.
+canonical thread and immediate reply target. Send verification matches the
+bot author and exact event in the kept room and requires no reply relation.
+If verification fails, retry verification, not posting; a send with no
+confirmable response might already have posted.
 
 The inbox is populated by messages heard with this version. It does not
 infer whether historic messages were answered or replay the old timeline.

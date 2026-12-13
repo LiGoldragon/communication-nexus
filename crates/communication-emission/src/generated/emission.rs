@@ -77,6 +77,26 @@ pub struct AccessToken(pub alloc::string::String);
 )]
 pub struct RoomId(pub alloc::string::String);
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Thread_Data {
+    pub thread_root: signal_communication_nexus::ThreadRoot,
+    pub reply_to: signal_communication_nexus::ReplyTo,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum PostRelation {
+    Standalone,
+    Thread(Thread_Data),
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -358,11 +378,12 @@ pub struct Extend_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct ReadReply_Data {
+pub struct ReadPost_Data {
     pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
-    pub matrix_thread: signal_communication_nexus::MatrixThread,
+    pub room_id: RoomId,
     pub event_id: signal_communication_nexus::EventId,
+    pub post_relation: PostRelation,
     pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]
@@ -383,7 +404,7 @@ pub enum Emission {
     Load(Load_Data),
     Upload(Upload_Data),
     Extend(Extend_Data),
-    ReadReply(ReadReply_Data),
+    ReadPost(ReadPost_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -513,7 +534,7 @@ pub enum Extending_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum ReplyReading_Data {
+pub enum PostReading_Data {
     ReadBack,
     Different,
     Unread(signal_communication_nexus::Failure),
@@ -536,7 +557,7 @@ pub enum Outcome {
     Loading(Loading_Data),
     Uploading(Uploading_Data),
     Extending(Extending_Data),
-    ReplyReading(ReplyReading_Data),
+    PostReading(PostReading_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -591,6 +612,6 @@ impl Emitted for Extend_Data {
     type Outcome = Extending_Data;
 }
 #[rustfmt::skip]
-impl Emitted for ReadReply_Data {
-    type Outcome = ReplyReading_Data;
+impl Emitted for ReadPost_Data {
+    type Outcome = PostReading_Data;
 }
