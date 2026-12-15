@@ -238,6 +238,11 @@ impl PublicServing for Daemon {
         input: Input,
         _configuration: Arc<Bounds>,
     ) -> Reply<Output, Infallible, Infallible> {
+        // Inbox reads the persisted view without contacting Matrix or
+        // changing the store. It is not an intake call, even while held.
+        if let Input::Inbox(_) = &input {
+            return Reply::Once(input.answer(&self.serving.nexus));
+        }
         let permit = match self
             .serving
             .nexus
@@ -256,8 +261,7 @@ impl PublicServing for Daemon {
         };
         let read_only = matches!(
             input,
-            Input::Inbox(_)
-                | Input::VerifyReply(_)
+            Input::VerifyReply(_)
                 | Input::VerifyInboxReply(_)
                 | Input::VerifySend(_)
                 | Input::VerifyThreadPost(_)

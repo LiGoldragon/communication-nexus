@@ -1,5 +1,15 @@
 # Upgrades
 
+## 0.9.1 — Inbox while intake is held (rwtd)
+
+`Inbox` reads the persisted view even while intake is held on an
+interrupted call. This read does not contact Matrix or Flow, create an
+admission, or settle any call. It may not contain messages received
+after the last kept checkpoint. Posting and verification keep their
+existing intake rules; this release does not reconcile or reopen intake.
+The Matrix schema and Signal, Meta and tool vocabulary are unchanged.
+An existing scoped 0.9.0 tool can read from the 0.9.1 service.
+
 ## 0.9.0 — scoped replies inside Matrix threads (gcsm)
 
 The scoped `Reply` now addresses the exact comment inside its canonical

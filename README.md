@@ -83,7 +83,7 @@ room ID, event ID, or user-supplied faculty is needed. Examples:
 
 | `request` | Meaning |
 |---|---|
-| `Inbox.10` | Newest ten addressed messages in the current room for the configured faculty. |
+| `Inbox.10` | Newest ten kept messages in the current room for the configured faculty, even while intake is held. |
 | `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `Replied.<receipt>` after the homeserver acknowledges the post. |
 | `VerifyReply.m99ac1234` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
 | `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
