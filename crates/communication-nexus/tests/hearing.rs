@@ -3,8 +3,8 @@
 mod fake;
 
 use communication_nexus::emission::{
-    Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, RoomId, Words,
-    Writing,
+    Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, PostRelation,
+    RoomId, Thread_Data, ThreadPurpose, Words, Writing,
 };
 use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
@@ -600,7 +600,9 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
         reply_to: ReplyTo("$living".into()),
     };
     assert!(restarted.translator.sent().into_iter().any(|emission| {
-        matches!(emission, Emission::Post(post) if post.matrix_thread_option == Some(target.clone()))
+        matches!(emission, Emission::Post(post) if post.post_relation == PostRelation::Thread(
+            Thread_Data::targeted(&target, ThreadPurpose::Continuation)
+        ))
     }));
     assert_eq!(
         restarted.store.referenced_thread(&reply).unwrap(),
@@ -695,6 +697,14 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         })
         .unwrap();
     assert_eq!(status(), AnswerStatus::ReplyPosted(reply.clone()));
+    let direct = PostRelation::Thread(Thread_Data {
+        thread_root: ThreadRoot("$post0".into()),
+        reply_to: ReplyTo("$question".into()),
+        thread_purpose: ThreadPurpose::DirectReply,
+    });
+    assert!(nexus.translator.sent().into_iter().any(|emission| {
+        matches!(emission, Emission::Post(post) if post.post_relation == direct)
+    }));
     let calls = nexus.translator.sent().len();
     assert_eq!(
         nexus.verify_inbox_reply(&InboxReplyReceipt {
@@ -723,4 +733,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
     assert_eq!(confirmed.in_reply_to_reference.0, target.0);
     assert_eq!(confirmed.message_reference, reply);
     assert_eq!(status(), AnswerStatus::Answered(reply));
+    assert!(nexus.translator.sent().into_iter().any(|emission| {
+        matches!(emission, Emission::ReadPost(read) if read.post_relation == direct)
+    }));
 }

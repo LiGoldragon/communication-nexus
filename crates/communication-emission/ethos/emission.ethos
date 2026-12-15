@@ -7,7 +7,7 @@ Emission
   OpenRoom.{ MatrixClient Session Living Bounds }
   Survey.{ MatrixClient Session RoomId Bounds }
   Draw.{ MatrixClient Session Renderer Chart Bounds }
-  Post.{ MatrixClient Session RoomId Living Subject Text Option<MatrixThread> Bounds }
+  Post.{ MatrixClient Session RoomId Living Subject Text PostRelation Bounds }
   Show.{ MatrixClient Session RoomId Picture Caption Option<MatrixThread> Bounds }
   Listen.{ MatrixClient Session RoomId Option<Batch> Listening Bounds }  ; the bounds of the call beyond its listening
   Deliver.{ LocatedFlow Faculty Subject Text MessageReference DeliveryContext Bounds }
@@ -50,8 +50,10 @@ Emission
   Homeserver.String
   AccessToken.String
   RoomId.String
+  ThreadPurpose.[ Continuation              ; reply relation is only a fallback for unthreaded clients
+                  DirectReply ]             ; reply to a particular event within the thread
   PostRelation.[ Standalone                  ; a room message or a new thread's first message
-                 Thread.{ ThreadRoot ReplyTo } ]
+                 Thread.{ ThreadRoot ReplyTo ThreadPurpose } ]
   Batch.String                               ; how far the room is heard
   Chart.String                               ; a Mermaid chart, as written
   ContentUri.String                          ; the homeserver's name for an uploaded file

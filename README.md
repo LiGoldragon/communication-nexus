@@ -84,8 +84,8 @@ room ID, event ID, or user-supplied faculty is needed. Examples:
 | `request` | Meaning |
 |---|---|
 | `Inbox.10` | Newest ten addressed messages in the current room for the configured faculty. |
-| `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Send to this message's exact Matrix thread, yielding `Replied.<receipt>` after the homeserver acknowledges the post. |
-| `VerifyReply.m99ac1234` | Read the posted event from Matrix; on a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
+| `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `Replied.<receipt>` after the homeserver acknowledges the post. |
+| `VerifyReply.m99ac1234` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
 | `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
 | `Send.Thread.«The reset rule»` | Post just this brief description as the root; returns `ThreadStarted.<thread>`. |
 | `Send.InThread.{ 0a «It is ready.» }` | Put the content inside the thread `0a` without another mention; returns `ThreadPosted.<receipt>`. |
@@ -203,7 +203,7 @@ object is `Unintelligible`.
 | `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
 | `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Surveyed.Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
-| `Post` | posts a thing communicated that mentions him, its Markdown as the HTML his client shows: as a thread root under its subject, or inside a named thread as its text alone | `Posted.EventId` |
+| `Post` | posts Markdown as the HTML his client shows: standalone, as a thread continuation, or as a direct reply to an exact message with no mention | `Posted.EventId` |
 | `Show` | posts a picture as an image with its caption: the subject for a chart, the alternative text for a picture a file names | `Shown.EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |

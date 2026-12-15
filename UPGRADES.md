@@ -1,5 +1,23 @@
 # Upgrades
 
+## 0.9.0 — scoped replies inside Matrix threads (gcsm)
+
+The scoped `Reply` now addresses the exact comment inside its canonical
+thread, without mentioning anyone. `VerifyReply` checks the stored
+relation kind as well as the root and target. `Send.InThread` and file
+continuations are unchanged. The client vocabulary and ordinary and Meta
+Signal contracts are unchanged; use the matched daemon and translator
+because the private emission contract changed.
+
+On open, Matrix upgrades the reply receipt family in place. Existing
+receipts retain their handles, targets, ordering and verification state,
+and verify as historical fallback posts, even if they mentioned the
+living. The overall Matrix schema version stays 1. Hold intake, settle
+and stop the predecessor, then seal a stopped copy before starting this
+version. Never open upgraded bytes with the predecessor. Restore the
+predecessor seal only with both versions stopped and before any new
+effects; do not replay a previous post.
+
 ## 0.8.2 — reply handle and optional subject (ne42)
 
 ShortReference ingress sends Flow a typed `MatrixReply` context containing

@@ -35,6 +35,18 @@ pub use generated::emission::*;
 pub use markdown::Markdown;
 
 use meta_signal_communication_nexus::FlowProgram;
+use signal_communication_nexus::MatrixThread;
+
+impl Thread_Data {
+    pub fn targeted(thread: &MatrixThread, thread_purpose: ThreadPurpose) -> Self {
+        Self {
+            thread_root: thread.thread_root.clone(),
+            reply_to: thread.reply_to.clone(),
+            thread_purpose,
+        }
+    }
+}
+
 /// Locate the one receiver for every addressed faculty.
 pub trait LocatingFlow {
     fn locate_flow(&self, client: &FlowProgram) -> LocatedFlow;

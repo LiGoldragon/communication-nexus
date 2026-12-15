@@ -4,8 +4,8 @@ mod fake;
 
 use communication_nexus::emission::{
     Access, Audience, Batch, Caption, ContentUri, Drawing_Data, Emission, Hearing_Data,
-    Hearing_Data_Heard_Data, Height, Picture, Place, Posting_Data, Showing_Data, Size,
-    Surveying_Data, Width, Words, Writing,
+    Hearing_Data_Heard_Data, Height, Picture, Place, PostRelation, Posting_Data, Showing_Data,
+    Size, Surveying_Data, Thread_Data, ThreadPurpose, Width, Words, Writing,
 };
 use communication_nexus::{Heard, Hearing as _, Remembering as _, Root};
 use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private, session};
@@ -623,8 +623,11 @@ fn a_thread_reply_and_its_picture_stay_in_his_thread_after_the_audience_check() 
         unreachable!()
     };
     assert_eq!(
-        post.matrix_thread_option.as_ref(),
-        Some(&reply.matrix_thread)
+        post.post_relation,
+        PostRelation::Thread(Thread_Data::targeted(
+            &reply.matrix_thread,
+            ThreadPurpose::Continuation
+        ))
     );
     assert_eq!(
         show.matrix_thread_option.as_ref(),

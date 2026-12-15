@@ -387,12 +387,15 @@ fn a_refusal_without_its_status_is_unintelligible() {
 
 #[test]
 fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
-    use communication_emission::{PostEventReading as _, PostRelation, ReadPost_Data, Thread_Data};
+    use communication_emission::{
+        PostEventReading as _, PostRelation, ReadPost_Data, Thread_Data, ThreadPurpose,
+    };
     use signal_communication_nexus::{ReplyTo, ThreadRoot};
 
     let target = Thread_Data {
         thread_root: ThreadRoot("$root".into()),
         reply_to: ReplyTo("$original".into()),
+        thread_purpose: ThreadPurpose::Continuation,
     };
     let post = ReadPost_Data {
         matrix_client: MatrixClient(Program("/unused".into())),

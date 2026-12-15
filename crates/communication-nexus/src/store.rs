@@ -30,6 +30,7 @@ use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
     Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration, StoredIntake,
 };
+use crate::inbox::open_replies;
 use crate::nexus::Locking as _;
 use crate::referencing::reference_spellings;
 
@@ -324,9 +325,7 @@ impl Opening for Store {
         let inbox = engine
             .register_table(InboxRecord::descriptor())
             .map_err(|error| error.diagnostic())?;
-        let replies = engine
-            .register_table(RecordedReply::descriptor())
-            .map_err(|error| error.diagnostic())?;
+        let replies = open_replies(&mut engine)?;
         let roots = engine
             .register_table(Root::descriptor())
             .map_err(|error| error.diagnostic())?;

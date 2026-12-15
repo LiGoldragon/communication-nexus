@@ -3,7 +3,10 @@
 //! that carries his words to Flow.
 
 use crate::Markdown;
-use crate::{Deliver_Data, DeliveryContext, Extend_Data, Post_Data, Show_Data};
+use crate::{
+    Deliver_Data, DeliveryContext, Extend_Data, Post_Data, PostRelation, Show_Data, Thread_Data,
+    ThreadPurpose,
+};
 use datom_codec::{Datomizable, Variantizing as _};
 use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -63,7 +66,7 @@ impl PostBody for Post_Data {
 }
 
 fn heading(post: &Post_Data) -> Option<&str> {
-    (post.matrix_thread_option.is_none() && !post.subject.0.trim().is_empty())
+    (matches!(post.post_relation, PostRelation::Standalone) && !post.subject.0.trim().is_empty())
         .then_some(post.subject.0.as_str())
 }
 
@@ -80,20 +83,25 @@ fn html<'text>(before: Vec<Event<'text>>, text: &'text str) -> String {
     html
 }
 
-/// The Matrix relationship of a message sent in an existing thread: the
-/// thread alone. Every event in a thread names its canonical root; the event
-/// it answers is named only as the reply fallback for a client that shows no
-/// threads, marked as a fallback, so a client with threads draws no quote.
+/// The Matrix relationship of a message sent in an existing thread. A
+/// continuation names its reply target only for compatibility; a direct
+/// reply names an event the client should render as the message answered.
 pub trait ThreadRelation {
     fn relation(&self) -> Value;
 }
 
 impl ThreadRelation for SignalMatrixThread {
     fn relation(&self) -> Value {
+        Thread_Data::targeted(self, ThreadPurpose::Continuation).relation()
+    }
+}
+
+impl ThreadRelation for Thread_Data {
+    fn relation(&self) -> Value {
         json!({
             "rel_type": "m.thread",
             "event_id": self.thread_root.0,
-            "is_falling_back": true,
+            "is_falling_back": self.thread_purpose == ThreadPurpose::Continuation,
             "m.in_reply_to": { "event_id": self.reply_to.0 },
         })
     }
@@ -113,14 +121,22 @@ fn relate(content: &mut Value, matrix_thread: Option<&SignalMatrixThread>) {
 
 impl MessageContent for Post_Data {
     fn content(&self) -> Value {
+        let mentions = match &self.post_relation {
+            PostRelation::Thread(thread) if thread.thread_purpose == ThreadPurpose::DirectReply => {
+                json!({})
+            }
+            _ => json!({ "user_ids": [self.living.0] }),
+        };
         let mut content = json!({
             "msgtype": "m.text",
             "body": self.body(),
             "format": "org.matrix.custom.html",
             "formatted_body": self.formatted_body(),
-            "m.mentions": { "user_ids": [self.living.0] },
+            "m.mentions": mentions,
         });
-        relate(&mut content, self.matrix_thread_option.as_ref());
+        if let PostRelation::Thread(thread) = &self.post_relation {
+            content["m.relates_to"] = thread.relation();
+        }
         content
     }
 }

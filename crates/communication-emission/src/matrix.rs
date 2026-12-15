@@ -11,7 +11,8 @@ use translator_contract::Bounds;
 
 use crate::calling::{MatrixCalling as _, Request, Verb};
 use crate::{
-    Access, Audience, Batch, Place, PostRelation, ReadPost_Data, RoomId, Session, Words, Writing,
+    Access, Audience, Batch, Place, PostRelation, ReadPost_Data, RoomId, Session, ThreadPurpose,
+    Words, Writing,
 };
 
 /// The session as the Matrix client reads it: the homeserver, the access
@@ -99,10 +100,21 @@ impl PostEventReading for Value {
                             == Some(target.thread_root.0.as_str())
                         && field("/content/m.relates_to/m.in_reply_to/event_id")
                             == Some(target.reply_to.0.as_str())
-                        && self
-                            .pointer("/content/m.relates_to/is_falling_back")
-                            .and_then(Value::as_bool)
-                            == Some(true)
+                        && match target.thread_purpose {
+                            ThreadPurpose::Continuation => {
+                                self.pointer("/content/m.relates_to/is_falling_back")
+                                    == Some(&Value::Bool(true))
+                            }
+                            ThreadPurpose::DirectReply => {
+                                matches!(
+                                    self.pointer("/content/m.relates_to/is_falling_back"),
+                                    None | Some(Value::Bool(false))
+                                ) && self
+                                    .pointer("/content/m.mentions")
+                                    .and_then(Value::as_object)
+                                    .is_some_and(serde_json::Map::is_empty)
+                            }
+                        }
                 }
             }
     }

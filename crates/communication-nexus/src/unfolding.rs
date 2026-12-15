@@ -13,7 +13,7 @@ use signal_communication_nexus::{
 };
 
 use crate::carried::Carried;
-use crate::carrying::{Begun, Signing as _, Uncarried};
+use crate::carrying::{Begun, PostDestination, Signing as _, Uncarried};
 use crate::configuring::Bounding as _;
 use crate::emission::{
     Caption, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, Load_Data, Loading_Data,
@@ -181,7 +181,7 @@ where
             &communication.faculty,
             &communication.subject,
             communication.text.clone(),
-            None,
+            &PostDestination::Standalone,
         )?;
         let root = message_at(&begun.room_id, None, &root);
         let mut thread = root.clone();

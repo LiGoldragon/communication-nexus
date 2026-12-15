@@ -6,7 +6,8 @@
 use communication_emission::{
     AccessToken, Caption, ContentUri, Deliver_Data, DeliveryContext, Extend_Data, FlowRequest as _,
     FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow, MessageContent as _, Picture,
-    Post_Data, PostBody as _, RoomId, Session, Show_Data, Size, Width,
+    Post_Data, PostBody as _, PostRelation, RoomId, Session, Show_Data, Size, Thread_Data,
+    ThreadPurpose, Width,
 };
 use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
@@ -73,7 +74,7 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     }
 }
 
-fn post(matrix_thread_option: Option<MatrixThread>) -> Post_Data {
+fn post(post_relation: PostRelation) -> Post_Data {
     Post_Data {
         matrix_client: matrix_client(),
         session: session(),
@@ -81,9 +82,13 @@ fn post(matrix_thread_option: Option<MatrixThread>) -> Post_Data {
         living: Living("@li:example.org".into()),
         subject: Subject("The reset rule".into()),
         text: Text("Reset.2 is published; it holds one question for you.".into()),
-        matrix_thread_option,
+        post_relation,
         bounds: bounds(),
     }
+}
+
+fn in_thread(purpose: ThreadPurpose) -> PostRelation {
+    PostRelation::Thread(Thread_Data::targeted(&matrix_thread(), purpose))
 }
 
 fn relation() -> serde_json::Value {
@@ -128,7 +133,7 @@ fn empty_subject_does_not_change_the_verbatim_words() {
 #[test]
 fn a_root_reads_its_subject_then_its_text() {
     assert_eq!(
-        post(None).body(),
+        post(PostRelation::Standalone).body(),
         "The reset rule\n\nReset.2 is published; it holds one question for you."
     );
 }
@@ -137,7 +142,7 @@ fn a_root_reads_its_subject_then_its_text() {
 fn a_room_post_has_no_empty_heading_or_relation() {
     let post = Post_Data {
         subject: Subject(String::new()),
-        ..post(None)
+        ..post(PostRelation::Standalone)
     };
     assert_eq!(post.body(), post.text.0);
     assert_eq!(post.formatted_body(), format!("<p>{}</p>\n", post.text.0));
@@ -146,7 +151,7 @@ fn a_room_post_has_no_empty_heading_or_relation() {
 
 #[test]
 fn a_post_inside_a_thread_is_its_text_alone() {
-    let post = post(Some(matrix_thread()));
+    let post = post(in_thread(ThreadPurpose::Continuation));
     assert_eq!(
         post.body(),
         "Reset.2 is published; it holds one question for you."
@@ -208,7 +213,7 @@ fn both_presentations_keep_multiline_words_verbatim() {
 
 #[test]
 fn a_post_is_shown_as_html_its_heading_escaped() {
-    let mut post = post(None);
+    let mut post = post(PostRelation::Standalone);
     post.subject = Subject("The <reset> rule".into());
     post.text = Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into());
     assert_eq!(
@@ -221,7 +226,7 @@ fn a_post_is_shown_as_html_its_heading_escaped() {
 
 #[test]
 fn a_post_in_an_existing_thread_names_its_root_and_its_reply_only_as_fallback() {
-    let post = post(Some(matrix_thread()));
+    let post = post(in_thread(ThreadPurpose::Continuation));
     assert_eq!(post.content()["m.relates_to"], relation());
     // The context's room is not used as a replacement for the request's
     // destination room.
@@ -230,7 +235,21 @@ fn a_post_in_an_existing_thread_names_its_root_and_its_reply_only_as_fallback() 
 
 #[test]
 fn a_root_post_has_no_matrix_relationship() {
-    assert!(post(None).content().get("m.relates_to").is_none());
+    let content = post(PostRelation::Standalone).content();
+    assert!(content.get("m.relates_to").is_none());
+    assert_eq!(
+        content["m.mentions"],
+        serde_json::json!({ "user_ids": ["@li:example.org"] })
+    );
+}
+
+#[test]
+fn a_direct_reply_names_the_same_root_and_exact_target_without_mentioning_anyone() {
+    let content = post(in_thread(ThreadPurpose::DirectReply)).content();
+    let mut expected = relation();
+    expected["is_falling_back"] = false.into();
+    assert_eq!(content["m.relates_to"], expected);
+    assert_eq!(content["m.mentions"], serde_json::json!({}));
 }
 
 #[test]

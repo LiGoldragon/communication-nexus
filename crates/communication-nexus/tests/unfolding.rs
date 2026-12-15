@@ -5,8 +5,8 @@
 mod fake;
 
 use communication_nexus::emission::{
-    Access, Audience, Caption, Emission, Extending_Data, Loading_Data, Surveying_Data,
-    Uploading_Data,
+    Access, Audience, Caption, Emission, Extending_Data, Loading_Data, PostRelation,
+    Surveying_Data, Uploading_Data,
 };
 use communication_nexus::{Remembering as _, Root};
 use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private};
@@ -127,7 +127,7 @@ fn a_file_is_its_root_then_its_parts_in_order_each_after_the_one_before() {
     let Emission::Post(root) = &sent[6] else {
         panic!("the root");
     };
-    assert_eq!(root.matrix_thread_option, None);
+    assert_eq!(root.post_relation, PostRelation::Standalone);
     assert_eq!(root.subject, Subject("The mautrix fit".into()));
     assert_eq!(
         root.text,

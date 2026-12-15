@@ -82,9 +82,20 @@ pub struct RoomId(pub alloc::string::String);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum ThreadPurpose {
+    Continuation,
+    DirectReply,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Thread_Data {
     pub thread_root: signal_communication_nexus::ThreadRoot,
     pub reply_to: signal_communication_nexus::ReplyTo,
+    pub thread_purpose: ThreadPurpose,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -286,9 +297,7 @@ pub struct Post_Data {
     pub living: meta_signal_communication_nexus::Living,
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
-    pub matrix_thread_option: core::option::Option<
-        signal_communication_nexus::MatrixThread,
-    >,
+    pub post_relation: PostRelation,
     pub bounds: translator_contract::Bounds,
 }
 #[rustfmt::skip]

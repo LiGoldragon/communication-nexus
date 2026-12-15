@@ -54,11 +54,24 @@ pub enum ReplyReadback {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct RecordedReplyBeforePurpose {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub in_reply_to_reference: signal_communication_nexus::InReplyToReference,
+    pub inbox_sequence: InboxSequence,
+    pub reply_readback: ReplyReadback,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct RecordedReply {
     pub message_reference: signal_communication_nexus::MessageReference,
     pub in_reply_to_reference: signal_communication_nexus::InReplyToReference,
     pub inbox_sequence: InboxSequence,
     pub reply_readback: ReplyReadback,
+    pub thread_purpose: communication_emission::ThreadPurpose,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

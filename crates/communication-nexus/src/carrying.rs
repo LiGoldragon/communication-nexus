@@ -17,8 +17,9 @@ use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
     Caption, Chart, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, OpenRoom_Data,
-    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
+    Opening_Data, Picture, Post_Data, PostRelation, Posting_Data, RoomId, Session, Show_Data,
+    Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data, Thread_Data,
+    ThreadPurpose,
 };
 use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
@@ -132,12 +133,36 @@ where
     }
 }
 
+/// A new root, or a post in an exact thread in the kept room.
+pub(crate) enum PostDestination<'a> {
+    Standalone,
+    InThread(&'a MatrixThread, ThreadPurpose),
+}
+
+impl<'a> PostDestination<'a> {
+    fn thread(&self) -> Option<&'a MatrixThread> {
+        match self {
+            Self::Standalone => None,
+            Self::InThread(thread, _) => Some(thread),
+        }
+    }
+
+    fn relation(&self) -> PostRelation {
+        match self {
+            Self::Standalone => PostRelation::Standalone,
+            Self::InThread(thread, purpose) => {
+                PostRelation::Thread(Thread_Data::targeted(thread, purpose.clone()))
+            }
+        }
+    }
+}
+
 /// A Communicate under the caller's serial lock.
 pub(crate) trait Carrying {
     fn carry(
         &self,
         communication: &Communication,
-        thread: Option<&MatrixThread>,
+        destination: PostDestination<'_>,
     ) -> Result<MatrixThread, Uncarried>;
 }
 
@@ -264,13 +289,13 @@ where
     /// The text posted once the room is surveyed: a thread's root, or a post
     /// inside the thread named. It is kept as a root of the faculty and
     /// subject, so that a reply to it goes back alike.
-    pub fn rooted(
+    pub(crate) fn rooted(
         &self,
         begun: &Begun,
         faculty: &Faculty,
         subject: &Subject,
         text: Text,
-        thread: Option<&MatrixThread>,
+        destination: &PostDestination<'_>,
     ) -> Result<EventId, Uncarried> {
         self.surveyed(&begun.ready, &begun.session, &begun.room_id)?;
         match (Post_Data {
@@ -279,7 +304,7 @@ where
             living: begun.ready.living.clone(),
             subject: subject.clone(),
             text,
-            matrix_thread_option: thread.cloned(),
+            post_relation: destination.relation(),
             matrix_client: begun.ready.matrix_client.clone(),
             bounds: begun.ready.bounds(),
         })
@@ -296,7 +321,7 @@ where
                 // A thread he began may not have a stored route yet. Once
                 // answered, its later messages go back to this faculty. A known
                 // root keeps its original route.
-                if let Some(thread) = thread {
+                if let Some(thread) = destination.thread() {
                     let root = EventId(thread.thread_root.0.clone());
                     if self
                         .store
@@ -416,8 +441,9 @@ where
     fn carry(
         &self,
         communication: &Communication,
-        thread: Option<&MatrixThread>,
+        destination: PostDestination<'_>,
     ) -> Result<MatrixThread, Uncarried> {
+        let thread = destination.thread();
         let begun = self.begun(&communication.faculty, thread)?;
         let figures = communication.text.figures();
         let pictures = figures
@@ -430,7 +456,7 @@ where
             &communication.faculty,
             &communication.subject,
             figures.text,
-            thread,
+            &destination,
         )?;
         self.show(
             &begun,
