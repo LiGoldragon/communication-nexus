@@ -13,7 +13,7 @@ use datom_codec::{Actualizing, Budget, Composing, Potential};
 use serde_json::{Map, Value, json};
 use signal_communication_nexus::{
     Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, Output, ReferencedReply,
-    Refusal, SendReceipt, Subject,
+    Refusal, SendReceipt, Subject, ThreadPost, ThreadStart,
 };
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
@@ -228,26 +228,42 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
                 }),
                 ReferenceResponse::VerifyReply,
             ),
-            ReferenceRequest::Send(message) => {
-                let (subject, text) = match message {
-                    NewMessage::Room(text) => (Subject(String::new()), text),
-                    NewMessage::Thread(thread) => (thread.subject, thread.text),
-                };
-                (
-                    Input::CommunicateReferenced(Communication {
-                        faculty: self.faculty.clone(),
-                        subject,
-                        text,
-                    }),
-                    ReferenceResponse::Send,
-                )
-            }
+            ReferenceRequest::Send(NewMessage::Room(text)) => (
+                Input::CommunicateReferenced(Communication {
+                    faculty: self.faculty.clone(),
+                    subject: Subject(String::new()),
+                    text,
+                }),
+                ReferenceResponse::Send,
+            ),
+            ReferenceRequest::Send(NewMessage::Thread(subject)) => (
+                Input::StartThread(ThreadStart {
+                    faculty: self.faculty.clone(),
+                    subject,
+                }),
+                ReferenceResponse::StartThread,
+            ),
+            ReferenceRequest::Send(NewMessage::InThread(post)) => (
+                Input::PostInThread(ThreadPost {
+                    faculty: self.faculty.clone(),
+                    message_reference: post.message_reference,
+                    text: post.text,
+                }),
+                ReferenceResponse::PostInThread,
+            ),
             ReferenceRequest::VerifySend(receipt) => (
                 Input::VerifySend(SendReceipt {
                     faculty: self.faculty.clone(),
                     message_reference: receipt,
                 }),
                 ReferenceResponse::VerifySend,
+            ),
+            ReferenceRequest::VerifyThreadPost(receipt) => (
+                Input::VerifyThreadPost(SendReceipt {
+                    faculty: self.faculty.clone(),
+                    message_reference: receipt,
+                }),
+                ReferenceResponse::VerifyThreadPost,
             ),
         };
         let answer = self
@@ -267,6 +283,9 @@ enum ReferenceResponse {
     VerifyReply,
     Send,
     VerifySend,
+    StartThread,
+    PostInThread,
+    VerifyThreadPost,
 }
 
 const RESPONSE_UNCONFIRMED: &str =
@@ -284,6 +303,9 @@ impl ReferenceResponse {
             (Self::Inbox, Output::InboxListed(_))
             | (Self::Send, Output::CommunicatedReferenced(_))
             | (Self::VerifySend, Output::SendVerified(_))
+            | (Self::StartThread, Output::ThreadStarted(_))
+            | (Self::PostInThread, Output::ThreadPosted(_))
+            | (Self::VerifyThreadPost, Output::ThreadPostVerified(_))
             | (
                 _,
                 Output::CommunicateRefused(
@@ -294,6 +316,8 @@ impl ReferenceResponse {
                     | Refusal::UnknownSendReceipt
                     | Refusal::SendNotRead
                     | Refusal::SendMismatch
+                    | Refusal::EmptyThreadDescription
+                    | Refusal::UnknownThread
                     | Refusal::ThreadRoomChanged
                     | Refusal::Unconfigured,
                 ),

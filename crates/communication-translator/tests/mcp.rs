@@ -292,8 +292,10 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
                 "CommunicateReferenced.{ { Direction System } «» morning }" => {
                     Ok("CommunicatedReferenced.0".into())
                 }
-                "CommunicateReferenced.{ { Direction System } topic words }" => {
-                    Ok("CommunicatedReferenced.00".into())
+                "StartThread.{ { Direction System } topic }" => Ok("ThreadStarted.00".into()),
+                "PostInThread.{ { Direction System } 00 words }" => Ok("ThreadPosted.01".into()),
+                "VerifyThreadPost.{ { Direction System } 01 }" => {
+                    Ok("ThreadPostVerified.{ 01 00 }".into())
                 }
                 "VerifySend.{ { Direction System } 00 }" => Ok("SendVerified.00".into()),
                 "VerifySend.{ { Direction System } f }" => Ok("Communicated.$raw-event".into()),
@@ -320,9 +322,15 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
         tool.send("Send.Room.morning").unwrap(),
         "CommunicatedReferenced.0"
     );
+    assert_eq!(tool.send("Send.Thread.topic").unwrap(), "ThreadStarted.00");
+    assert!(tool.send("Send.Thread.{ topic words }").is_err());
     assert_eq!(
-        tool.send("Send.Thread.{ topic words }").unwrap(),
-        "CommunicatedReferenced.00"
+        tool.send("Send.InThread.{ 00 words }").unwrap(),
+        "ThreadPosted.01"
+    );
+    assert_eq!(
+        tool.send("VerifyThreadPost.01").unwrap(),
+        "ThreadPostVerified.{ 01 00 }"
     );
     assert_eq!(tool.send("VerifySend.00").unwrap(), "SendVerified.00");
     assert!(

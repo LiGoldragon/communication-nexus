@@ -41,6 +41,7 @@ pub trait PostBody {
 impl PostBody for Post_Data {
     fn body(&self) -> String {
         match heading(self) {
+            Some(subject) if self.text.0.is_empty() => subject.to_owned(),
             Some(subject) => format!("{subject}\n\n{}", self.text.0),
             None => self.text.0.clone(),
         }

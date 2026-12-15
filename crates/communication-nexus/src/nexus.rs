@@ -10,9 +10,9 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, IntakeStatus, Set};
 use signal_communication_nexus::{
-    Communication, EventId, FileCommunication, InboxMessage, InboxReplyReceipt, InboxRequest,
-    MatrixThread, MessageReference, Output, ReferencedReply, Refusal, SendReceipt,
-    ThreadCommunication, VerifiedReply,
+    Communication, EventId, Faculty, FileCommunication, InboxMessage, InboxReplyReceipt,
+    InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply, Refusal, SendReceipt,
+    Subject, Text, ThreadCommunication, ThreadPost, ThreadStart, VerifiedReply,
 };
 
 use crate::carried::Carried;
@@ -25,9 +25,12 @@ use crate::emission::{
     Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
     Thread_Data, Upload_Data, Uploading_Data,
 };
-use crate::generated::matrix::RecordedReply;
+use crate::figuring::Figuring as _;
+use crate::generated::matrix::{RecordedReply, Root};
 use crate::intake::ReadingIntake as _;
+use crate::referencing::message_at;
 use crate::store::{Remembering as _, Store};
+use crate::surveying::Surveying as _;
 use crate::unfolding::Unfolding as _;
 
 /// The Nexus whole. Its locks are taken in one order: the serial lock, then
@@ -271,9 +274,116 @@ where
             PostReading_Data::Unread(_) => Err(refused(Refusal::SendNotRead)),
         }
     }
+
+    fn start_thread(&self, start: &ThreadStart) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        if start.subject.0.trim().is_empty() {
+            return Err(refused(Refusal::EmptyThreadDescription));
+        }
+        let begun = self.begun(&start.faculty, None)?;
+        let root = self.rooted(
+            &begun,
+            &start.faculty,
+            &start.subject,
+            Text(String::new()),
+            None,
+        )?;
+        self.store
+            .issue_reference(message_at(&begun.room_id, None, &root))
+            .map_err(unrecorded)
+    }
+
+    fn post_in_thread(&self, post: &ThreadPost) -> Result<MessageReference, Output> {
+        let _serial = self.serial.locked();
+        let (thread, subject) = self.own_thread(&post.faculty, &post.message_reference)?;
+        let begun = self.begun(&post.faculty, Some(&thread))?;
+        let figures = post.text.figures();
+        let pictures = figures
+            .charts
+            .into_iter()
+            .map(|chart| self.drawn(&begun, chart))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.surveyed(&begun.ready, &begun.session, &begun.room_id)?;
+        let event = match self
+            .extend_text(&begun, &thread, figures.text)
+            .map_err(Output::Unobserved)?
+        {
+            Extending_Data::Extended(event) => event,
+            Extending_Data::Unextended(failure) => {
+                self.forget_refused(&begun.session, &failure);
+                return Err(refused(Refusal::Unposted(failure)));
+            }
+        };
+        self.store
+            .keep_root(Root {
+                event_id: event.clone(),
+                faculty: post.faculty.clone(),
+                subject: subject.clone(),
+            })
+            .map_err(unrecorded)?;
+        let receipt = self
+            .keep_reply(
+                message_at(&begun.room_id, Some(&thread.thread_root), &event),
+                &post.message_reference,
+            )
+            .map_err(unrecorded)?;
+        self.show(&begun, &post.faculty, &subject, Some(&thread), pictures);
+        Ok(receipt)
+    }
+
+    fn verify_thread_post(&self, receipt: &SendReceipt) -> Result<VerifiedReply, Output> {
+        let _serial = self.serial.locked();
+        let reply = self.reply_for_receipt(&receipt.message_reference)?;
+        let posted = self
+            .store
+            .referenced_thread(&reply.message_reference)
+            .map_err(unrecorded)?
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+        self.store
+            .root(&EventId(posted.reply_to.0))
+            .map_err(unrecorded)?
+            .filter(|post| post.faculty == receipt.faculty)
+            .ok_or_else(|| refused(Refusal::UnknownReplyReceipt))?;
+        let target = MessageReference(reply.in_reply_to_reference.0.clone());
+        self.own_thread(&receipt.faculty, &target)?;
+        self.verify_recorded_reply(reply)
+    }
 }
 
 impl<Translator> Nexus<Translator> {
+    /// A named, standalone root this faculty sent. A route alone is not
+    /// ownership: replying to a thread started by the living keeps a route too.
+    fn own_thread(
+        &self,
+        faculty: &Faculty,
+        reference: &MessageReference,
+    ) -> Result<(MatrixThread, Subject), Output>
+    where
+        Self: Signing,
+        ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
+    {
+        let unknown = || refused(Refusal::UnknownThread);
+        let thread = self
+            .store
+            .referenced_thread(reference)
+            .map_err(unrecorded)?
+            .filter(|thread| thread.thread_root.0 == thread.reply_to.0)
+            .ok_or_else(unknown)?;
+        let event = EventId(thread.thread_root.0.clone());
+        let root = self
+            .store
+            .root(&event)
+            .map_err(unrecorded)?
+            .filter(|root| &root.faculty == faculty && !root.subject.0.trim().is_empty())
+            .ok_or_else(unknown)?;
+        let room = self.current_room(&thread)?;
+        match self.read_post(room, event, PostRelation::Standalone)? {
+            PostReading_Data::ReadBack => Ok((thread, root.subject)),
+            PostReading_Data::Different => Err(unknown()),
+            PostReading_Data::Unread(_) => Err(refused(Refusal::SendNotRead)),
+        }
+    }
+
     fn post_referenced_reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output>
     where
         Self: Carrying,

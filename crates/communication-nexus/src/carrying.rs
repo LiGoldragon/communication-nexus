@@ -9,16 +9,16 @@
 use meta_signal_communication_nexus::Choosing;
 use nexus::Unobserved;
 use signal_communication_nexus::{
-    Communication, EventId, Faculty, Failure, MatrixThread, Refusal, Text,
+    Communication, EventId, Faculty, Failure, MatrixThread, Refusal, Subject, Text,
 };
 
 use crate::carried::Carried;
 use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Caption, Chart, Draw_Data, Drawing_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
-    Posting_Data, RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data,
-    Surveying_Data,
+    Caption, Chart, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, OpenRoom_Data,
+    Opening_Data, Picture, Post_Data, Posting_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
 use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
@@ -267,7 +267,8 @@ where
     pub fn rooted(
         &self,
         begun: &Begun,
-        communication: &Communication,
+        faculty: &Faculty,
+        subject: &Subject,
         text: Text,
         thread: Option<&MatrixThread>,
     ) -> Result<EventId, Uncarried> {
@@ -276,7 +277,7 @@ where
             session: begun.session.clone(),
             room_id: begun.room_id.clone(),
             living: begun.ready.living.clone(),
-            subject: communication.subject.clone(),
+            subject: subject.clone(),
             text,
             matrix_thread_option: thread.cloned(),
             matrix_client: begun.ready.matrix_client.clone(),
@@ -288,8 +289,8 @@ where
                 self.store
                     .keep_root(Root {
                         event_id: event_id.clone(),
-                        faculty: communication.faculty.clone(),
-                        subject: communication.subject.clone(),
+                        faculty: faculty.clone(),
+                        subject: subject.clone(),
                     })
                     .map_err(Refusal::Unrecorded)?;
                 // A thread he began may not have a stored route yet. Once
@@ -306,8 +307,8 @@ where
                         self.store
                             .keep_root(Root {
                                 event_id: root,
-                                faculty: communication.faculty.clone(),
-                                subject: communication.subject.clone(),
+                                faculty: faculty.clone(),
+                                subject: subject.clone(),
                             })
                             .map_err(Refusal::Unrecorded)?;
                     }
@@ -333,10 +334,11 @@ where
     /// goes back alike. The text is posted already, so a picture that fails
     /// is reported and the rest go on; a room overheard, or not surveyed,
     /// takes none of the rest.
-    fn show(
+    pub(crate) fn show(
         &self,
         begun: &Begun,
-        communication: &Communication,
+        faculty: &Faculty,
+        subject: &Subject,
         thread: Option<&MatrixThread>,
         pictures: Vec<Picture>,
     ) {
@@ -349,7 +351,7 @@ where
                 session: begun.session.clone(),
                 room_id: begun.room_id.clone(),
                 picture,
-                caption: Caption(communication.subject.0.clone()),
+                caption: Caption(subject.0.clone()),
                 matrix_thread_option: thread.cloned(),
                 matrix_client: begun.ready.matrix_client.clone(),
                 bounds: begun.ready.bounds(),
@@ -359,8 +361,8 @@ where
                 Ok(Showing_Data::Shown(event_id)) => {
                     if let Err(diagnostic) = self.store.keep_root(Root {
                         event_id,
-                        faculty: communication.faculty.clone(),
-                        subject: communication.subject.clone(),
+                        faculty: faculty.clone(),
+                        subject: subject.clone(),
                     }) {
                         eprintln!(
                             "Communication Nexus could not keep a picture's root: {diagnostic:?}"
@@ -376,6 +378,29 @@ where
                 }
             }
         }
+    }
+}
+
+impl<Translator> Nexus<Translator>
+where
+    Extend_Data: Carried<Translator, Outcome = Extending_Data>,
+{
+    /// Text belonging inside a known thread, without mentioning the living again.
+    pub(crate) fn extend_text(
+        &self,
+        begun: &Begun,
+        thread: &MatrixThread,
+        text: Text,
+    ) -> Result<Extending_Data, Unobserved> {
+        Extend_Data {
+            session: begun.session.clone(),
+            room_id: begun.room_id.clone(),
+            text,
+            matrix_thread: thread.clone(),
+            matrix_client: begun.ready.matrix_client.clone(),
+            bounds: begun.ready.bounds(),
+        }
+        .carried(&self.translator)
     }
 }
 
@@ -400,8 +425,20 @@ where
             .into_iter()
             .map(|chart| self.drawn(&begun, chart))
             .collect::<Result<Vec<Picture>, Uncarried>>()?;
-        let event_id = self.rooted(&begun, communication, figures.text, thread)?;
-        self.show(&begun, communication, thread, pictures);
+        let event_id = self.rooted(
+            &begun,
+            &communication.faculty,
+            &communication.subject,
+            figures.text,
+            thread,
+        )?;
+        self.show(
+            &begun,
+            &communication.faculty,
+            &communication.subject,
+            thread,
+            pictures,
+        );
         Ok(message_at(
             &begun.room_id,
             thread.map(|thread| &thread.thread_root),

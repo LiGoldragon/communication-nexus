@@ -75,7 +75,7 @@ A shell-free caller starts the stdio MCP program `communication-reference-mcp`.
 Its one argument is `{ <Tool> <Faculty> }`, for example:
 
 ```datom
-{ { direction_matrix «Read, reply, and send Matrix messages by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, VerifyReply.<receipt>, Send.Room.<text>, Send.Thread.{ <subject> <text> }, or VerifySend.<receipt>.» } { Direction System } }
+{ { direction_matrix «Read Matrix messages and post by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, VerifyReply.<receipt>, Send.Room.<text>, Send.Thread.<description>, Send.InThread.{ <thread> <text> }, VerifySend.<thread-or-room-receipt>, or VerifyThreadPost.<receipt>.» } { Direction System } }
 ```
 
 The tool accepts a single JSON argument `request`. No shell, file handoff,
@@ -87,12 +87,18 @@ room ID, event ID, or user-supplied faculty is needed. Examples:
 | `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Send to this message's exact Matrix thread, yielding `Replied.<receipt>` after the homeserver acknowledges the post. |
 | `VerifyReply.m99ac1234` | Read the posted event from Matrix; on a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
 | `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
-| `Send.Thread.{ «The reset rule» «It is ready.» }` | Start a new thread with a subject; returns `CommunicatedReferenced.<receipt>`. |
+| `Send.Thread.«The reset rule»` | Post just this brief description as the root; returns `ThreadStarted.<thread>`. |
+| `Send.InThread.{ 0a «It is ready.» }` | Put the content inside the thread `0a` without another mention; returns `ThreadPosted.<receipt>`. |
+| `VerifyThreadPost.0b` | Read the exact child, its root and its relation from Matrix; on a match, `ThreadPostVerified.{ 0b 0a }`. |
 | `VerifySend.0a` | Read the exact recorded standalone event from Matrix; on a match, `SendVerified.0a`. |
 
 Each new reference is the shortest available lowercase hexadecimal string
 at issuance. Old handles retain their exact spelling. Leading zeroes count:
 `0` and `00` can name different events, and names are case-sensitive.
+Put only the description in `Send.Thread`; copy its returned thread
+reference into `Send.InThread` for each piece of content. Neither a room
+post nor a child receipt can stand in for the thread. The tool can append
+only to a named root its configured faculty started in the kept room.
 
 The inbox keeps addressed messages independently of Flow delivery, including
 when the Flow notification is refused. An edit updates the same reference.

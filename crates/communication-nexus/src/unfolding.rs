@@ -104,19 +104,13 @@ where
         file: &FilePath,
     ) -> Option<EventId> {
         let posted = match part {
-            Prepared::Written(text) => (Extend_Data {
-                session: begun.session.clone(),
-                room_id: begun.room_id.clone(),
-                text,
-                matrix_thread: thread.clone(),
-                matrix_client: begun.ready.matrix_client.clone(),
-                bounds: begun.ready.bounds(),
-            })
-            .carried(&self.translator)
-            .map(|extending| match extending {
-                Extending_Data::Extended(event_id) => Ok(event_id),
-                Extending_Data::Unextended(failure) => Err(failure),
-            }),
+            Prepared::Written(text) => {
+                self.extend_text(begun, thread, text)
+                    .map(|extending| match extending {
+                        Extending_Data::Extended(event_id) => Ok(event_id),
+                        Extending_Data::Unextended(failure) => Err(failure),
+                    })
+            }
             Prepared::Shown(picture, caption) => (Show_Data {
                 session: begun.session.clone(),
                 room_id: begun.room_id.clone(),
@@ -182,7 +176,13 @@ where
                 }
             });
         }
-        let root = self.rooted(&begun, communication, communication.text.clone(), None)?;
+        let root = self.rooted(
+            &begun,
+            &communication.faculty,
+            &communication.subject,
+            communication.text.clone(),
+            None,
+        )?;
         let root = message_at(&begun.room_id, None, &root);
         let mut thread = root.clone();
         for part in prepared {

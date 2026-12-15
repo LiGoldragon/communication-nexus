@@ -6,11 +6,13 @@ Library
   Tool.{ ToolName ToolDescription RequestDescription }
   ReferenceTool.{ Tool Faculty }
   NewMessage.[ Room.Text
-               Thread.{ Subject Text } ]
+               Thread.Subject
+               InThread.{ MessageReference Text } ]
   ReferenceRequest.[ Inbox.MessageLimit
                      Reply.{ MessageReference Subject Text }
                      VerifyReply.MessageReference
                      Send.NewMessage
-                     VerifySend.MessageReference ] ]
+                     VerifySend.MessageReference
+                     VerifyThreadPost.MessageReference ] ]
 []
 []

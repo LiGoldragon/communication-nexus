@@ -260,6 +260,7 @@ impl PublicServing for Daemon {
                 | Input::VerifyReply(_)
                 | Input::VerifyInboxReply(_)
                 | Input::VerifySend(_)
+                | Input::VerifyThreadPost(_)
         );
         let output = input.answer(&self.serving.nexus);
         if (read_only || output.accounts_for_posting())
@@ -307,10 +308,15 @@ impl AccountsForPosting for Output {
                 | Self::Replied(_)
                 | Self::InboxReplyPosted(_)
                 | Self::CommunicatedFileReferenced(_)
+                | Self::ThreadStarted(_)
+                | Self::ThreadPosted(_)
                 | Self::CommunicateRefused(
                     Refusal::Unconfigured
                         | Refusal::Unchosen(_)
                         | Refusal::UnknownMessageReference(_)
+                        | Refusal::EmptyThreadDescription
+                        | Refusal::UnknownThread
+                        | Refusal::SendNotRead
                 )
         )
     }
