@@ -26,6 +26,7 @@ mod naming;
 mod nexus;
 mod parting;
 mod reconciling;
+mod reference_migration;
 mod referencing;
 mod store;
 mod surveying;

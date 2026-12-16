@@ -6,6 +6,7 @@
 //! started with, a `Tool`.
 
 use std::io::{BufRead, Write};
+use std::process::ExitCode;
 
 use communication_emission::Compacting as _;
 use communication_nexus::CommunicationNexus;
@@ -17,10 +18,10 @@ use signal_communication_nexus::{
 };
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
-    TextInvocation, TextLane, TextRequesting,
+    TextCommand, TextInvocation, TextLane, TextRequesting,
 };
 
-use crate::generated::mcp::{NewMessage, ReferenceRequest, Tool};
+use crate::generated::mcp::{NewMessage, ReferenceRequest, Tool, ToolRequest};
 
 /// The protocol's own words: the revision this server speaks, its methods,
 /// and the JSON-RPC error codes it answers with.
@@ -110,6 +111,21 @@ fn read_datom<Value: Composing>(text: &str) -> Result<Value, String> {
         .map_err(|error| format!("{error:?}"))
 }
 
+/// The ordinary CLI and MCP expose the same reference-only grammar. The
+/// machine Signal lane still admits its own exact-ID operations.
+pub fn run_reference_command(mut arguments: impl Iterator<Item = String>) -> ExitCode {
+    let (Some(text), None) = (arguments.next(), arguments.next()) else {
+        let refusal = InvocationRefusal::Usage;
+        eprintln!("{}", refusal.text::<CommunicationNexus>());
+        return ExitCode::from(InvocationRefusal::EXIT);
+    };
+    if let Err(reason) = read_datom::<ToolRequest>(&text) {
+        eprintln!("{reason}");
+        return ExitCode::from(InvocationRefusal::EXIT);
+    }
+    TextInvocation::run::<CommunicationNexus>(TextLane::PublicText, std::iter::once(text))
+}
+
 /// A tool as `tools/list` lists it.
 pub trait ToolListing {
     fn listing(&self) -> Value;
@@ -147,6 +163,7 @@ pub trait Exchanging {
 
 impl Exchanging for ConfigurationFile {
     fn exchange(&self, request: &str) -> Result<String, String> {
+        read_datom::<ToolRequest>(request)?;
         let invocation = TextInvocation::from_arguments::<CommunicationNexus>(
             TextLane::PublicText,
             std::iter::once(request.to_owned()),

@@ -1,10 +1,23 @@
 Library
-[ :signal_communication_nexus:[ Faculty MessageLimit MessageReference Subject Text ] ]
+[ :signal_communication_nexus:[ Faculty MessageLimit MessageReference Subject Text
+                               Communication ReferencedReply FileCommunication InboxRequest
+                               InboxReplyReceipt SendReceipt ThreadStart ThreadPost ] ]
 [ ToolName.String                 ; the name the one tool is listed and called by
   ToolDescription.String          ; what the tool is for, as the thread reads it
   RequestDescription.String       ; what its one argument, the request, is
   Tool.{ ToolName ToolDescription RequestDescription }
   ReferenceTool.{ Tool Faculty }
+  ToolRequest.[ CommunicateReferenced.Communication
+                Reply.ReferencedReply
+                CommunicateFileReferenced.FileCommunication
+                Inbox.InboxRequest
+                VerifyReply.MessageReference
+                ReplyToInbox.ReferencedReply
+                VerifyInboxReply.InboxReplyReceipt
+                VerifySend.SendReceipt
+                StartThread.ThreadStart
+                PostInThread.ThreadPost
+                VerifyThreadPost.SendReceipt ]
   NewMessage.[ Room.Text
                Thread.Subject
                InThread.{ MessageReference Text } ]

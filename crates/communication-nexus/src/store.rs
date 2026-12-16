@@ -28,15 +28,15 @@ use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageRefer
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
-    Chat, InboxRecord, ReconciliationReceipt, RecordedReply, ReferencedMessage, Root,
-    StoredConfiguration, StoredIntake,
+    Chat, InboxRecord, ReconciliationReceipt, RecordedReply, ReferenceFormat, ReferencedMessage,
+    Root, StoredConfiguration, StoredIntake,
 };
 use crate::inbox::open_replies;
 use crate::nexus::Locking as _;
-use crate::referencing::reference_spellings;
+use crate::reference_migration::open_references;
+use crate::referencing::shortest_reference;
 
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(1);
-const REFERENCES: TableName = TableName::new("communication_references_v1");
 const ROOTS: TableName = TableName::new("communication_roots_v1");
 const CHAT: TableName = TableName::new("communication_chat_v1");
 const CONFIGURATION: TableName = TableName::new("communication_configuration_v1");
@@ -233,16 +233,6 @@ impl Familial for Root {
     }
 }
 
-impl Familial for ReferencedMessage {
-    fn descriptor() -> TableDescriptor<Self> {
-        TableDescriptor::new(
-            REFERENCES,
-            FamilyName::new("communication-reference"),
-            SchemaHash::for_label("communication-reference-v1"),
-        )
-    }
-}
-
 impl Familial for Chat {
     fn descriptor() -> TableDescriptor<Self> {
         TableDescriptor::new(
@@ -298,7 +288,7 @@ pub struct Store {
     pub(crate) reconciliations: TableReference<ReconciliationReceipt>,
     pub(crate) intake_running: Mutex<std::collections::BTreeSet<i64>>,
     roots: TableReference<Root>,
-    references: TableReference<ReferencedMessage>,
+    pub(crate) references: TableReference<ReferencedMessage>,
     pub(crate) chat: TableReference<Chat>,
     configuration: TableReference<StoredConfiguration>,
 }
@@ -319,6 +309,7 @@ impl Opening for Store {
                 .with_family(&InboxRecord::descriptor())
                 .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
+                .with_family(&ReferenceFormat::descriptor())
                 .with_family(&Chat::descriptor())
                 .with_family(&StoredIntake::descriptor())
                 .with_family(&ReconciliationReceipt::descriptor())
@@ -332,8 +323,9 @@ impl Opening for Store {
         let roots = engine
             .register_table(Root::descriptor())
             .map_err(|error| error.diagnostic())?;
-        let references = engine
-            .register_table(ReferencedMessage::descriptor())
+        let references = open_references(&mut engine)?;
+        let reference_format = engine
+            .register_table(ReferenceFormat::descriptor())
             .map_err(|error| error.diagnostic())?;
         let chat = engine
             .register_table(Chat::descriptor())
@@ -345,7 +337,7 @@ impl Opening for Store {
             .register_table(ReconciliationReceipt::descriptor())
             .map_err(|error| error.diagnostic())?;
         let configuration = KeptConfiguration::kept_in(&engine).upgraded(&mut engine)?;
-        Ok(Self {
+        let store = Self {
             engine: Mutex::new(engine),
             roots,
             intake,
@@ -356,7 +348,9 @@ impl Opening for Store {
             references,
             chat,
             configuration,
-        })
+        };
+        store.upgrade_reference_format(reference_format)?;
+        Ok(store)
     }
 }
 
@@ -457,10 +451,10 @@ pub trait Remembering {
     /// Keeps a thing communicated by its thread's root.
     fn keep_root(&self, root: Root) -> Result<(), Diagnostic>;
 
-    /// Keeps one short reference for this exact room, root and reply target.
+    /// Keeps one short reference for this event and its exact reply route.
     fn issue_reference(&self, thread: MatrixThread) -> Result<MessageReference, Diagnostic>;
 
-    /// Resolves only a whole, issued reference, never a prefix or a Matrix ID.
+    /// Resolves only the issued spelling, never an arbitrary prefix or a Matrix ID.
     fn referenced_thread(
         &self,
         reference: &MessageReference,
@@ -590,19 +584,22 @@ impl Remembering for Store {
             .match_records(QueryPlan::all(self.references))
             .map_err(|error| error.diagnostic())?;
         let records = snapshot.records();
-        if let Some(kept) = records.iter().find(|record| record.matrix_thread == thread) {
-            return Ok(kept.message_reference.clone());
+        if let Some(kept) = records
+            .iter()
+            .find(|record| record.matrix_thread.reply_to == thread.reply_to)
+        {
+            if kept.matrix_thread == thread {
+                return Ok(kept.message_reference.clone());
+            }
+            return Err(Diagnostic(
+                "the Matrix event already has a different reply route".into(),
+            ));
         }
         let occupied: HashSet<_> = records
             .iter()
             .map(|record| record.message_reference.0.as_str())
             .collect();
-        // At most one candidate per occupied reference, and one more.
-        let reference = reference_spellings()
-            .take(occupied.len().saturating_add(1))
-            .find(|candidate| !occupied.contains(candidate.as_str()))
-            .map(MessageReference)
-            .ok_or_else(|| Diagnostic("message reference space exhausted".into()))?;
+        let reference = shortest_reference(&thread.reply_to, |prefix| occupied.contains(prefix))?;
         let commit = engine.begin_atomic_commit().assert(
             self.references,
             ReferencedMessage {
@@ -651,57 +648,38 @@ mod tests {
     use crate::referencing::message_at;
 
     #[test]
-    fn references_grow_only_after_saturation_and_keep_existing_targets_on_reopen() {
+    fn event_prefixes_are_exact_and_grow_only_on_collision() {
         let room = RoomId("!test:example.org".into());
         let make = |event: &str| message_at(&room, None, &EventId(event.into()));
-        let legacy_target = make("$old");
-        let legacy = MessageReference("ma61cd10c".into());
         let path = std::env::temp_dir().join(format!(
             "communication-reference-reopen-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&path);
         let matrix = path.join("memory");
+        let samples = [
+            ("Ab-_", "$Ab-_rest"),
+            ("Ab-_r", "$Ab-_read"),
+            ("Ab-_re", "$Ab-_reveal"),
+            ("ab-_", "$ab-_lower"),
+            ("0001", "$0001gL9"),
+        ];
         {
             let store = Store::open(&matrix).unwrap();
-            {
-                let engine = store.engine.locked();
-                let commit = engine.begin_atomic_commit().assert(
-                    store.references,
-                    ReferencedMessage {
-                        message_reference: legacy.clone(),
-                        matrix_thread: legacy_target.clone(),
-                    },
-                );
-                engine.commit_atomic(commit).unwrap();
+            for (reference, event) in samples {
+                let target = make(event);
+                assert_eq!(store.issue_reference(target).unwrap().0, reference);
             }
-            assert_eq!(
-                store.issue_reference(legacy_target.clone()).unwrap(),
-                legacy
-            );
-            for slot in 0..16 {
-                let target = make(&format!("$event{slot:x}"));
-                assert_eq!(
-                    store.issue_reference(target).unwrap(),
-                    MessageReference(format!("{slot:x}"))
-                );
-            }
-            assert_eq!(store.issue_reference(make("$next")).unwrap().0, "00");
         }
         {
             let store = Store::open(&matrix).unwrap();
-            for (handle, event) in [
-                ("0", "$event0"),
-                ("a", "$eventa"),
-                ("00", "$next"),
-                (&legacy.0, "$old"),
-            ] {
+            for (handle, event) in samples {
                 let target = make(event);
                 let reference = MessageReference(handle.into());
                 assert_eq!(store.issue_reference(target.clone()).unwrap(), reference);
                 assert_eq!(store.referenced_thread(&reference).unwrap(), Some(target));
             }
-            for invalid in ["m", "ma61cd10", "A", "000"] {
+            for invalid in ["Ab-", "Ab-_res", "aB-_", "001", "$Ab-_rest", "0"] {
                 assert_eq!(
                     store
                         .referenced_thread(&MessageReference(invalid.into()))
@@ -709,7 +687,10 @@ mod tests {
                     None
                 );
             }
-            assert_eq!(store.issue_reference(make("$after")).unwrap().0, "01");
+            assert_eq!(
+                store.issue_reference(make("$Ab-_space")).unwrap().0,
+                "Ab-_s"
+            );
         }
         std::fs::remove_dir_all(&path).unwrap();
     }

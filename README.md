@@ -35,7 +35,7 @@ Only Communication keeps the room, canonical thread root and event being
 answered. An edit carries the same short handle and the new words whole.
 
 ```datom
-Living.{ Unbound abcd ReplyHandle.m6432ab09 «Is this ready?» }
+Living.{ Unbound abcd ReplyHandle.CAp- «Is this ready?» }
 ```
 
 `COMMUNICATION_INGRESS_ROUTES_FILE` names the declaration
@@ -49,16 +49,16 @@ every faculty.
 To answer there, copy the whole reference:
 
 ```sh
-communication 'Reply.{ m6432ab09 { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
-Replied.m99ac1234
+communication 'Reply.{ CAp- { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
+Replied.0001
 ```
 
 A thread with only Flow can ask Operation Mail to relay that request.
 With `communication-mcp`, pass it as the tool's `request`. The receipt is
 the new post's reference and can itself be used in `Reply`. References
-persist across restarts and are never reassigned. They are not Matrix ID
-prefixes: `CommunicateRefused.UnknownMessageReference.<reference>` means
-the entire reference was never issued. A reference for a room no longer kept
+persist across restarts. They are issued prefixes of Matrix event IDs,
+not arbitrary abbreviations: `CommunicateRefused.UnknownMessageReference.<reference>`
+means that exact spelling is not held. A reference for a room no longer kept
 is refused as `ThreadRoomChanged`. Neither refusal posts a message.
 
 The text and any pictures go in the named thread, the text alone, with
@@ -84,17 +84,22 @@ room ID, event ID, or user-supplied faculty is needed. Examples:
 | `request` | Meaning |
 |---|---|
 | `Inbox.10` | Newest ten kept messages in the current room for the configured faculty, even while intake is held. |
-| `Reply.{ m6432ab09 «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `Replied.<receipt>` after the homeserver acknowledges the post. |
-| `VerifyReply.m99ac1234` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
+| `Reply.{ CAp- «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `Replied.<receipt>` after the homeserver acknowledges the post. |
+| `VerifyReply.0001` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
 | `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
 | `Send.Thread.«The reset rule»` | Post just this brief description as the root; returns `ThreadStarted.<thread>`. |
-| `Send.InThread.{ 0a «It is ready.» }` | Put the content inside the thread `0a` without another mention; returns `ThreadPosted.<receipt>`. |
-| `VerifyThreadPost.0b` | Read the exact child, its root and its relation from Matrix; on a match, `ThreadPostVerified.{ 0b 0a }`. |
-| `VerifySend.0a` | Read the exact recorded standalone event from Matrix; on a match, `SendVerified.0a`. |
+| `Send.InThread.{ Ab_Z «It is ready.» }` | Put the content inside the thread `Ab_Z` without another mention; returns `ThreadPosted.<receipt>`. |
+| `VerifyThreadPost.Ab_Zq` | Read the exact child, its root and its relation from Matrix; on a match, `ThreadPostVerified.{ Ab_Zq Ab_Z }`. |
+| `VerifySend.Ab_Z` | Read the exact recorded standalone event from Matrix; on a match, `SendVerified.Ab_Z`. |
 
-Each new reference is the shortest available lowercase hexadecimal string
-at issuance. Old handles retain their exact spelling. Leading zeroes count:
-`0` and `00` can name different events, and names are case-sensitive.
+A reference starts with the first four base64url characters of the Matrix
+event ID after `$`. If that spelling is held, the next character is
+included, one at a time. The already-issued spelling never grows, even
+when a later event gets a longer spelling. Case and leading zeroes count:
+copy `0001` or `CAp-` exactly. A Matrix event ID or an unissued
+shortening does not name a post in a Communication tool. On upgrade
+from 0.10.0, re-read Inbox for the new names of kept posts; old counter
+handles are not aliases.
 Put only the description in `Send.Thread`; copy its returned thread
 reference into `Send.InThread` for each piece of content. Neither a room
 post nor a child receipt can stand in for the thread. The tool can append
@@ -111,14 +116,15 @@ bot author and exact event in the kept room and requires no reply relation.
 If verification fails, retry verification, not posting; a send with no
 confirmable response might already have posted.
 
-The inbox is populated by messages heard with this version. It does not
-infer whether historic messages were answered or replay the old timeline.
+The inbox is populated by heard messages. The upgrade keeps its existing
+messages, order, and verified replies; it does not infer whether historic
+messages were answered or replay the old timeline.
 
 ## A file, as a thread of its own
 
 ```sh
 communication 'CommunicateFileReferenced.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
-CommunicatedFileReferenced.m37cf04ab
+CommunicatedFileReferenced.d0-L
 ```
 
 The communication is the thread's root: a short post saying what the
@@ -140,14 +146,15 @@ PNG, is refused `CommunicateRefused.Unloaded.{ <path> «<why>» }`, and
 nothing is posted. His reply anywhere in the thread reaches the faculty
 with the subject, as any reply in a kept thread does.
 
-## Exact-ID clients
+## Exact-ID machine Signal
 
 The wire operations `Communicate`, `CommunicateInThread` and `CommunicateFile`
 remain available to code working with Matrix directly. They retain full
 event IDs in their receipts, and `CommunicateInThread` takes the exact
 `MatrixThread.{ ThreadRoom ThreadRoot ReplyTo }`. The mautrix process and its
 Matrix JSON still use the exact IDs for both APIs; references are resolved
-before a post is carried.
+before a post is carried. The `communication` CLI and both MCP tools
+only expose short-reference operations.
 
 ## A thread without a shell: the MCP
 
@@ -161,10 +168,10 @@ Its texts are data. It takes one datom argument, its `Tool`, the name of the
 tool, what the tool is for, and what its argument is:
 
 ```sh
-communication-mcp '{ «communicate» «Hands the living a thing to read; his reply comes back to the thread as his words.» «One Communication Nexus Input datom, as a string.» }'
+communication-mcp '{ «communicate» «Hands the living a thing to read; his reply comes back to the thread as his words.» «One short-reference Communication request datom, as a string.» }'
 ```
 
-The tool takes one argument, `request`: one Input datom, as a string, for
+The tool takes one argument, `request`: one short-reference request datom, as a string, for
 example
 `CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }`. It
 returns the datom the Nexus answers, as text; a datom that cannot be

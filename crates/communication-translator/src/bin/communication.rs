@@ -1,6 +1,5 @@
-use communication_translator::CommunicationNexus;
-use translator_client::{TextCommand, TextInvocation, TextLane};
+use communication_translator::run_reference_command;
 
 fn main() -> std::process::ExitCode {
-    TextInvocation::run::<CommunicationNexus>(TextLane::PublicText, std::env::args().skip(1))
+    run_reference_command(std::env::args().skip(1))
 }

@@ -1,7 +1,8 @@
-//! The Thinking Machine names Matrix messages by issued references, not by
-//! guessing how much of an event ID to copy.
+//! The Thinking Machine names Matrix messages by their issued event-ID prefixes.
 
-use signal_communication_nexus::{EventId, MatrixThread, ReplyTo, ThreadRoom, ThreadRoot};
+use signal_communication_nexus::{
+    Diagnostic, EventId, MatrixThread, MessageReference, ReplyTo, ThreadRoom, ThreadRoot,
+};
 
 use crate::emission::RoomId;
 
@@ -19,27 +20,26 @@ pub(crate) fn message_at(
     }
 }
 
-/// Canonical spellings, in increasing width, then byte order within each
-/// width. A full width carries into a new width of all zeroes. The store
-/// compares complete spellings: `0` and `00` name separate targets.
-pub(crate) fn reference_spellings() -> impl Iterator<Item = String> {
-    const DIGITS: &[u8] = b"0123456789abcdef";
-    std::iter::successors(Some(vec![0; 1]), |previous| {
-        let mut next = previous.clone();
-        for digit in next.iter_mut().rev() {
-            *digit += 1;
-            if *digit < DIGITS.len() {
-                return Some(next);
-            }
-            *digit = 0;
-        }
-        next.push(0);
-        Some(next)
-    })
-    .map(|digits| {
-        digits
-            .into_iter()
-            .map(|digit| char::from(DIGITS[digit]))
-            .collect()
-    })
+/// Matrix event hashes are ASCII base64url. A collision lengthens the new
+/// spelling, never a spelling already issued for a different post.
+pub(crate) fn shortest_reference(
+    event: &ReplyTo,
+    mut held: impl FnMut(&str) -> bool,
+) -> Result<MessageReference, Diagnostic> {
+    const MINIMUM_PREFIX: usize = 4;
+    let hash = event
+        .0
+        .strip_prefix('$')
+        .filter(|hash| {
+            hash.len() >= MINIMUM_PREFIX
+                && hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        })
+        .ok_or_else(|| Diagnostic("the Matrix event has no short hash reference".into()))?;
+    (MINIMUM_PREFIX..=hash.len())
+        .map(|width| &hash[..width])
+        .find(|prefix| !held(prefix))
+        .map(|prefix| MessageReference(prefix.to_owned()))
+        .ok_or_else(|| Diagnostic("every prefix of the Matrix event is held".into()))
 }

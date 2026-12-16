@@ -55,6 +55,25 @@ pub struct ReferenceTool {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum ToolRequest {
+    CommunicateReferenced(signal_communication_nexus::Communication),
+    Reply(signal_communication_nexus::ReferencedReply),
+    CommunicateFileReferenced(signal_communication_nexus::FileCommunication),
+    Inbox(signal_communication_nexus::InboxRequest),
+    VerifyReply(signal_communication_nexus::MessageReference),
+    ReplyToInbox(signal_communication_nexus::ReferencedReply),
+    VerifyInboxReply(signal_communication_nexus::InboxReplyReceipt),
+    VerifySend(signal_communication_nexus::SendReceipt),
+    StartThread(signal_communication_nexus::ThreadStart),
+    PostInThread(signal_communication_nexus::ThreadPost),
+    VerifyThreadPost(signal_communication_nexus::SendReceipt),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct InThread_Data {
     pub message_reference: signal_communication_nexus::MessageReference,
     pub text: signal_communication_nexus::Text,

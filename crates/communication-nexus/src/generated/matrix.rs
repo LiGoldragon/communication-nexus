@@ -79,9 +79,29 @@ pub struct RecordedReply {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct ReferencedMessageBeforePrefixes {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub matrix_thread: signal_communication_nexus::MatrixThread,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct ReferencedMessage {
     pub message_reference: signal_communication_nexus::MessageReference,
     pub matrix_thread: signal_communication_nexus::MatrixThread,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum ReferenceFormat {
+    Counters,
+    EventPrefixes,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

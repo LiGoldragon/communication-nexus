@@ -73,7 +73,7 @@ fn the_first_listen_only_learns_how_far_the_room_is() {
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().push_back(heard(
         vec![words(
-            "$old",
+            "$Old1",
             LIVING,
             Place::InThread(EventId("$post0".into())),
             "Said before the Nexus listened.",
@@ -326,7 +326,7 @@ fn anothers_word_in_no_thread_reaches_no_faculty_even_with_one_set() {
                     Place::Replying(EventId("$post0".into())),
                     "And this.",
                 ),
-                words("$his", LIVING, Place::Unthreaded, "Good morning."),
+                words("$His1", LIVING, Place::Unthreaded, "Good morning."),
             ],
             "b2",
         ),
@@ -361,7 +361,7 @@ fn a_listen_answering_after_the_living_changed_is_dropped() {
         heard(vec![], "b1"),
         heard(
             vec![words(
-                "$his",
+                "$His1",
                 LIVING,
                 Place::Unthreaded,
                 "Said to the living before.",
@@ -398,7 +398,7 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
         heard(vec![], "b1"),
         heard(
             vec![words(
-                "$his",
+                "$His1",
                 LIVING,
                 Place::InThread(EventId("$post0".into())),
                 "Yes.",
@@ -489,8 +489,8 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
     let in_thread = || Place::InThread(EventId("$post0".into()));
     nexus.translator.listens.lock().unwrap().extend([
         heard(vec![], "b0"),
-        heard(vec![words("$yes", LIVING, in_thread(), "Yes.")], "b1"),
-        heard(vec![edited("$yes", in_thread(), "Yes, ship it.")], "b2"),
+        heard(vec![words("$Yes1", LIVING, in_thread(), "Yes.")], "b1"),
+        heard(vec![edited("$Yes1", in_thread(), "Yes, ship it.")], "b2"),
     ]);
     nexus.hear_once();
     assert_eq!(nexus.hear_once(), Heard::Kept(1));
@@ -509,7 +509,7 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
         MatrixThread {
             thread_room: ThreadRoom(ROOM.into()),
             thread_root: ThreadRoot("$post0".into()),
-            reply_to: ReplyTo("$yes".into()),
+            reply_to: ReplyTo("$Yes1".into()),
         }
     );
 }
@@ -634,7 +634,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
         heard(
             vec![
                 words(
-                    "$old",
+                    "$Old1",
                     LIVING,
                     Place::InThread(EventId("$post0".into())),
                     "Earlier.",

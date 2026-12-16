@@ -8,7 +8,9 @@ Matrix
   ReplyReadback.[ AwaitingReadback ReadBack ]
   RecordedReplyBeforePurpose.{ MessageReference InReplyToReference InboxSequence ReplyReadback }
   RecordedReply.{ MessageReference InReplyToReference InboxSequence ReplyReadback ThreadPurpose }
-  ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued reference
+  ReferencedMessageBeforePrefixes.{ MessageReference MatrixThread }
+  ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued event-id prefix
+  ReferenceFormat.[ Counters EventPrefixes ]
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration }
   PendingIntakeCalls.⟦ IntakeCall ⟧

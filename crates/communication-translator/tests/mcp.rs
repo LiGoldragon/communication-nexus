@@ -283,21 +283,23 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
         fn send(&self, request: &str) -> Result<String, String> {
             match request {
                 "Inbox.{ { Direction System } 1 }" => Ok("InboxListed.[]".into()),
-                "ReplyToInbox.{ m1 { { Direction System } topic words } }" => {
-                    Ok("InboxReplyPosted.m2".into())
+                "ReplyToInbox.{ 0001 { { Direction System } topic words } }" => {
+                    Ok("InboxReplyPosted.Ab-_".into())
                 }
-                "VerifyInboxReply.{ { Direction System } m2 }" => {
-                    Ok("InboxReplyVerified.{ m2 m1 }".into())
+                "VerifyInboxReply.{ { Direction System } Ab-_ }" => {
+                    Ok("InboxReplyVerified.{ Ab-_ 0001 }".into())
                 }
                 "CommunicateReferenced.{ { Direction System } «» morning }" => {
                     Ok("CommunicatedReferenced.0".into())
                 }
-                "StartThread.{ { Direction System } topic }" => Ok("ThreadStarted.00".into()),
-                "PostInThread.{ { Direction System } 00 words }" => Ok("ThreadPosted.01".into()),
-                "VerifyThreadPost.{ { Direction System } 01 }" => {
-                    Ok("ThreadPostVerified.{ 01 00 }".into())
+                "StartThread.{ { Direction System } topic }" => Ok("ThreadStarted.Ab-_7".into()),
+                "PostInThread.{ { Direction System } Ab-_7 words }" => {
+                    Ok("ThreadPosted.AB-z".into())
                 }
-                "VerifySend.{ { Direction System } 00 }" => Ok("SendVerified.00".into()),
+                "VerifyThreadPost.{ { Direction System } AB-z }" => {
+                    Ok("ThreadPostVerified.{ AB-z Ab-_7 }".into())
+                }
+                "VerifySend.{ { Direction System } Ab-_7 }" => Ok("SendVerified.Ab-_7".into()),
                 "VerifySend.{ { Direction System } f }" => Ok("Communicated.$raw-event".into()),
                 _ => panic!("unexpected request: {request}"),
             }
@@ -312,27 +314,33 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
         sending: Answering,
     };
     assert_eq!(tool.send("Inbox.1").unwrap(), "InboxListed.[]");
-    assert_eq!(tool.send("Reply.{ m1 topic words }").unwrap(), "Replied.m2");
     assert_eq!(
-        tool.send("VerifyReply.m2").unwrap(),
-        "ReplyVerified.{ m2 m1 }"
+        tool.send("Reply.{ 0001 topic words }").unwrap(),
+        "Replied.Ab-_"
+    );
+    assert_eq!(
+        tool.send("VerifyReply.Ab-_").unwrap(),
+        "ReplyVerified.{ Ab-_ 0001 }"
     );
     assert!(tool.send("Communicate.root").is_err());
     assert_eq!(
         tool.send("Send.Room.morning").unwrap(),
         "CommunicatedReferenced.0"
     );
-    assert_eq!(tool.send("Send.Thread.topic").unwrap(), "ThreadStarted.00");
+    assert_eq!(
+        tool.send("Send.Thread.topic").unwrap(),
+        "ThreadStarted.Ab-_7"
+    );
     assert!(tool.send("Send.Thread.{ topic words }").is_err());
     assert_eq!(
-        tool.send("Send.InThread.{ 00 words }").unwrap(),
-        "ThreadPosted.01"
+        tool.send("Send.InThread.{ Ab-_7 words }").unwrap(),
+        "ThreadPosted.AB-z"
     );
     assert_eq!(
-        tool.send("VerifyThreadPost.01").unwrap(),
-        "ThreadPostVerified.{ 01 00 }"
+        tool.send("VerifyThreadPost.AB-z").unwrap(),
+        "ThreadPostVerified.{ AB-z Ab-_7 }"
     );
-    assert_eq!(tool.send("VerifySend.00").unwrap(), "SendVerified.00");
+    assert_eq!(tool.send("VerifySend.Ab-_7").unwrap(), "SendVerified.Ab-_7");
     assert!(
         !tool
             .send("VerifySend.f")

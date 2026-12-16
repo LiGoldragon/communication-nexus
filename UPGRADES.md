@@ -1,5 +1,28 @@
 # Upgrades
 
+## 0.11.0 — Matrix event prefixes
+
+Each post's Communication reference is the first four case-sensitive
+base64url characters after the event ID's `$`, extended by one character
+until its spelling is free. A later collision does not change an already
+issued prefix. CLI and MCP tools use only short references; the machine
+Signal variants and Flow admission IDs are unchanged.
+
+On opening an older Matrix, the reference family advances to format 2.
+Before serving, one commit renames references, Inbox keys, reply receipts
+and their target links, and quarantined references. Existing events,
+room, root and target identities, Inbox order and reply verification
+evidence are kept. The cursor is not moved and nothing is replayed.
+Historical Flow admissions are not edited; get the new handle from Inbox
+rather than copying a counter from an old notice.
+
+Hold intake, settle outstanding calls, stop the predecessor and keep a
+closed seal. Rehearse the upgrade on a disposable copy before adoption.
+Start the matched service and CLI/MCP packages, read back Held with an
+unchanged checkpoint, and check the new Inbox references. Resume is a
+separate operator action. The predecessor cannot open upgraded files;
+an old seal is not a rollback after resumed intake or any new post.
+
 ## 0.10.0 — offline reconciliation of a held Matrix batch
 
 An additive Matrix family records the exact externally reviewed

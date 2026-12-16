@@ -22,6 +22,7 @@ pub use generated::render::{
 pub use mcp::{
     Exchanging, FileSending, McpServer, Method, ProcessSending, Protocol, ReferenceSending,
     Replying, RequestSending, Serving, ToolListing, ToolReading, ToolRefusal,
+    run_reference_command,
 };
 pub use rendering::{
     Browsing, DatomReading, Drawing, Finishing, Lining, Outcome, OutcomeReading, Paging,
