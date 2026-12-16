@@ -358,3 +358,31 @@ The Nexus speaks Matrix's client API without end-to-end encryption: the room
 it opens is a plain private chat, read by the homeserver. mautrix-go's
 crypto would encrypt inside the Matrix client's `send` and decrypt inside its
 `sync` and `event`, so the translator keeps reading plain events.
+
+## Reconcile a held Matrix batch on a sealed copy
+
+`communication-reconcile` is offline. `Inspect.{ <absolute-copy> <call> }`
+returns the BLAKE3 seal digest and exact held call, journal position, room
+and kept cursor. Keep that output private; it includes a sync token.
+Inspect refuses anything other than one orphaned MatrixBatch at the
+held high-water with a kept checkpoint.
+
+An operator independently reviews the full affected Matrix interval and
+Flow admissions and checks that resuming from the kept cursor will not
+reissue an old notice. For example, an authenticated, complete room
+history can cover a conservative interval down to an older trusted
+cursor and show all the confirmed events behind the kept cursor. An
+absent or inconsistent witness is not permission to clear the call.
+The operator's witness file must record the reviewed interval,
+per-event disposition and why the retained cursor is safe. The file's
+BLAKE3 binds its bytes, not the truth or completeness of its claims.
+
+Invoke `Reconcile.{ <absolute-copy> <new-absolute-copy> <witness-file>
+{ <exact-inspected-seal> <BLAKE3-of-witness-file> } }`. It validates the
+copied bytes, witness digest and exact boundary, atomically removes
+only the held batch and keeps the disposition receipt. It never
+overwrites a file. The original stays untouched; the new image still
+reads Held and keeps the cursor, Inbox and reply receipts. Repeating
+the same approval on the resulting image returns the existing
+receipt without writing another image. Only a successful
+`Reconciled` authorizes consideration of the new image.

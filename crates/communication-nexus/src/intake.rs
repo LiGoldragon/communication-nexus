@@ -79,7 +79,7 @@ impl Drop for AdmittedIntake<'_> {
     }
 }
 
-trait KeepsIntake {
+pub(crate) trait KeepsIntake {
     fn kept_intake(&self, engine: &Engine) -> Result<Option<StoredIntake>, Diagnostic>;
     fn has_chat_checkpoint(&self, engine: &Engine) -> Result<bool, Diagnostic>;
     fn keep_intake(

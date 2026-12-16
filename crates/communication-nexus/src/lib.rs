@@ -25,6 +25,7 @@ mod intake;
 mod naming;
 mod nexus;
 mod parting;
+mod reconciling;
 mod referencing;
 mod store;
 mod surveying;
@@ -43,6 +44,7 @@ pub use intake::{AdmittingIntake, ReadingIntake};
 pub use naming::CommunicationNexus;
 pub use nexus::{Changes, Locking, Nexus, Waking};
 pub use parting::{FrontMatter, Part, Parting};
+pub use reconciling::ReconcilingCopy;
 pub use store::{
     ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, Familial, Opening, Remembering,
     Store, StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,

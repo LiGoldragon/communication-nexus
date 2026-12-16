@@ -12,7 +12,31 @@ Matrix
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration }
   PendingIntakeCalls.⟦ IntakeCall ⟧
-  StoredIntake.{ IntakeMode IntakeCallId PendingIntakeCalls IntakeContinuity QuarantinedMessages } ]
+  StoredIntake.{ IntakeMode IntakeCallId PendingIntakeCalls IntakeContinuity QuarantinedMessages }
+  SourceCopyPath.String
+  ReconciledCopyPath.String
+  WitnessPath.String
+  WitnessDigest.String
+  SealDigest.String
+  JournalPosition.Integer
+  HeldMatrixBatch.{ IntakeCallId JournalPosition RoomId Batch }
+  SealedMatrixBatch.{ SealDigest HeldMatrixBatch }
+  RetainedCheckpoint.{ SealedMatrixBatch WitnessDigest }
+  ReconciliationReceipt.{ RetainedCheckpoint }
+  RecoveryInput.[ Inspect.{ SourceCopyPath IntakeCallId }
+                  Reconcile.{ SourceCopyPath ReconciledCopyPath WitnessPath RetainedCheckpoint } ]
+  RecoveryOutput.[ Inspected.SealedMatrixBatch
+                   Reconciled.ReconciliationReceipt
+                   AlreadyReconciled.ReconciliationReceipt
+                   RecoveryRefused.RecoveryRefusal ]
+  RecoveryRefusal.[ NotExactHeldBatch
+                    NoKeptCheckpoint
+                    BoundaryChanged
+                    SealChanged
+                    WitnessChanged
+                    ConflictingReceipt
+                    CannotRead
+                    CannotWrite ] ]
 []
 []
 []

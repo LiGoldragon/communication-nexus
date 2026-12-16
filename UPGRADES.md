@@ -1,5 +1,21 @@
 # Upgrades
 
+## 0.10.0 — offline reconciliation of a held Matrix batch
+
+An additive Matrix family records the exact externally reviewed
+disposition in the same commit as removal of one held MatrixBatch.
+The ordinary and Meta contracts are unchanged. The daemon opens the
+incumbent layout; do not run an older executable on reconciled bytes.
+
+An authorized operator stops and seals the predecessor and matches the
+actual stopped image to the reviewed seal. Recheck the live Matrix
+history with the independent GET-only witness before accepting a cut
+that may have changed. Adopt only a successful offline
+`Reconciled` output, then read back Held, no pending calls, same kept
+checkpoint and Inbox. The existing `ResumeIntake` is a separate operator
+action, from that unchanged checkpoint. Never restore a predecessor
+seal after any new effect, and do not resend an unconfirmed post.
+
 ## 0.9.1 — Inbox while intake is held (rwtd)
 
 `Inbox` reads the persisted view even while intake is held on an

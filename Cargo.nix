@@ -357,7 +357,7 @@ rec {
       };
       "communication-emission" = rec {
         crateName = "communication-emission";
-        version = "0.9.1";
+        version = "0.10.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-emission; };
         libName = "communication_emission";
@@ -424,7 +424,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.9.1";
+        version = "0.10.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus; };
         libName = "communication_nexus";
@@ -527,7 +527,7 @@ rec {
       };
       "communication-nexus-daemon" = rec {
         crateName = "communication-nexus-daemon";
-        version = "0.9.1";
+        version = "0.10.0";
         edition = "2024";
         crateBin = [
           {
@@ -535,10 +535,19 @@ rec {
             path = "src/main.rs";
             requiredFeatures = [ ];
           }
+          {
+            name = "communication-reconcile";
+            path = "src/bin/communication-reconcile.rs";
+            requiredFeatures = [ ];
+          }
         ];
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-nexus-daemon; };
         libName = "communication_nexus_daemon";
         dependencies = [
+          {
+            name = "blake3";
+            packageId = "blake3";
+          }
           {
             name = "communication-emission";
             packageId = "communication-emission";
@@ -547,6 +556,7 @@ rec {
           {
             name = "communication-nexus";
             packageId = "communication-nexus";
+            features = [ "datom" ];
           }
           {
             name = "datom-codec";
@@ -604,7 +614,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.9.1";
+        version = "0.10.0";
         edition = "2024";
         crateBin = [
           {

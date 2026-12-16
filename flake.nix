@@ -113,7 +113,7 @@
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \
-                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,inbox,naming,nexus,parting,referencing,store,unfolding}.rs \
+                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,inbox,naming,nexus,parting,reconciling,referencing,store,unfolding}.rs \
                 communication-nexus/tests/{carrying,hearing,parting,unfolding,upgrading}.rs \
                 communication-nexus/tests/fake/mod.rs \
                 communication-emission/src/{lib,calling,emitting,markdown,matrix,picturing,texting}.rs \
@@ -121,7 +121,8 @@
                 communication-translator/src/{lib,mcp,rendering,translating}.rs \
                 communication-translator/src/bin/{communication,communication-mcp,communication-reference-mcp,communication-meta,communication-translator,communication-pair,communication-render}.rs \
                 communication-translator/tests/mcp.rs \
-                communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
+                communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs \
+                communication-nexus-daemon/src/bin/communication-reconcile.rs
               touch "$out"
             '';
             generated = pkgs.runCommand "communication-nexus-generated" {
