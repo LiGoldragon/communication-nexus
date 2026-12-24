@@ -8,11 +8,14 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use meta_signal_communication_nexus::{Configuration, ConfigurationRefusal, IntakeStatus, Set};
+use meta_signal_communication_nexus::{
+    Configuration, ConfigurationRefusal, IntakeStatus, MediaSetting, MediaStorage, Set,
+};
 use signal_communication_nexus::{
-    Communication, EventId, Faculty, FileCommunication, InboxMessage, InboxReplyReceipt,
-    InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply, Refusal, SendReceipt,
-    Subject, Text, ThreadCommunication, ThreadPost, ThreadStart, VerifiedReply,
+    Communication, Diagnostic, EventId, Faculty, FileCommunication, InboxMessage,
+    InboxReplyReceipt, InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply,
+    Refusal, SendReceipt, Subject, Text, ThreadCommunication, ThreadPost, ThreadStart,
+    VerifiedReply,
 };
 
 use crate::carried::Carried;
@@ -528,6 +531,39 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
         })?;
         self.changes.changed();
         Ok(set.clone())
+    }
+
+    fn configure_media(
+        &self,
+        storage: &MediaStorage,
+    ) -> Result<MediaStorage, meta_signal_communication_nexus::Output> {
+        use meta_signal_communication_nexus::Output::MediaRefused;
+        use std::path::{Component, Path, PathBuf};
+
+        let directory = &storage.media_directory.0;
+        let path = Path::new(directory);
+        if !path.is_absolute()
+            || path.components().collect::<PathBuf>().as_os_str() != path.as_os_str()
+            || path.components().any(|part| part == Component::ParentDir)
+            || directory.chars().any(char::is_control)
+            || storage.media_limit.0 <= 0
+        {
+            return Err(MediaRefused(Diagnostic(
+                "picture storage needs a clean absolute directory and a positive byte limit".into(),
+            )));
+        }
+        let _serial = self.serial.locked();
+        self.store
+            .keep_media(storage.clone())
+            .map_err(MediaRefused)?;
+        Ok(storage.clone())
+    }
+
+    fn read_media(&self) -> Result<MediaSetting, meta_signal_communication_nexus::Output> {
+        self.store
+            .media()
+            .map(|media| media.map_or(MediaSetting::Unset, MediaSetting::Set))
+            .map_err(meta_signal_communication_nexus::Output::MediaRefused)
     }
 
     fn hold_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {

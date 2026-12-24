@@ -222,6 +222,23 @@ pub enum Writing {
     Edited,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct PictureName(pub alloc::string::String);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct IncomingPicture {
+    pub event_id: signal_communication_nexus::EventId,
+    pub picture_name: PictureName,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -233,6 +250,7 @@ pub struct Words {
     pub place: Place,
     pub text: signal_communication_nexus::Text,
     pub writing: Writing,
+    pub incoming_picture_option: core::option::Option<IncomingPicture>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -401,6 +419,23 @@ pub struct ReadPost_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct FetchPicture_Data {
+    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
+    pub session: Session,
+    pub room_id: RoomId,
+    pub living: meta_signal_communication_nexus::Living,
+    pub event_id: signal_communication_nexus::EventId,
+    pub incoming_picture: IncomingPicture,
+    pub writing: Writing,
+    pub media_storage: meta_signal_communication_nexus::MediaStorage,
+    pub bounds: translator_contract::Bounds,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Emission {
     SignIn(SignIn_Data),
     OpenRoom(OpenRoom_Data),
@@ -414,6 +449,7 @@ pub enum Emission {
     Upload(Upload_Data),
     Extend(Extend_Data),
     ReadPost(ReadPost_Data),
+    FetchPicture(FetchPicture_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -554,6 +590,16 @@ pub enum PostReading_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum PictureFetching_Data {
+    Saved(signal_communication_nexus::FilePath),
+    Unavailable(signal_communication_nexus::Diagnostic),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Outcome {
     Signing(Signing_Data),
     Opening(Opening_Data),
@@ -567,6 +613,7 @@ pub enum Outcome {
     Uploading(Uploading_Data),
     Extending(Extending_Data),
     PostReading(PostReading_Data),
+    PictureFetching(PictureFetching_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -623,4 +670,8 @@ impl Emitted for Extend_Data {
 #[rustfmt::skip]
 impl Emitted for ReadPost_Data {
     type Outcome = PostReading_Data;
+}
+#[rustfmt::skip]
+impl Emitted for FetchPicture_Data {
+    type Outcome = PictureFetching_Data;
 }

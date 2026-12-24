@@ -23,6 +23,7 @@ fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
         place,
         text: Text(text.into()),
         writing: Writing::Written,
+        incoming_picture_option: None,
     }
 }
 
@@ -428,6 +429,7 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
 fn edited(event: &str, place: Place, text: &str) -> Words {
     Words {
         writing: Writing::Edited,
+        incoming_picture_option: None,
         ..words(event, LIVING, place, text)
     }
 }

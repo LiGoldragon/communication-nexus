@@ -85,6 +85,7 @@ pub enum Verb {
     Upload,
     Sync,
     Event,
+    FetchPicture,
 }
 
 impl Verb {
@@ -99,6 +100,7 @@ impl Verb {
             Verb::Upload => "upload",
             Verb::Sync => "sync",
             Verb::Event => "event",
+            Verb::FetchPicture => "fetch-picture",
         }
     }
 }

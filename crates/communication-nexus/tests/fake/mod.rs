@@ -12,11 +12,12 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
     Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, DeliveryContext,
-    Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data, FlowSocket, FlowSocketVariable,
-    Hearing_Data, Height, Homeserver, IngressRouting, Listen_Data, Load_Data, Loading_Data,
-    OpenRoom_Data, Opening_Data, Picture, Post_Data, PostReading_Data, Posting_Data, ReadPost_Data,
-    RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size, Survey_Data,
-    Surveying_Data, Upload_Data, Uploading_Data, Width,
+    Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data, FetchPicture_Data, FlowSocket,
+    FlowSocketVariable, Hearing_Data, Height, Homeserver, IngressRouting, Listen_Data, Load_Data,
+    Loading_Data, OpenRoom_Data, Opening_Data, Picture, PictureFetching_Data, Post_Data,
+    PostReading_Data, Posting_Data, ReadPost_Data, RoomId, Session, Show_Data, Showing_Data,
+    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
+    Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -41,6 +42,7 @@ pub struct Fake {
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
     pub readbacks: Mutex<VecDeque<PostReading_Data>>,
+    pub pictures: Mutex<VecDeque<PictureFetching_Data>>,
     pub deliveries: Mutex<VecDeque<Result<Delivering_Data, Unobserved>>>,
     pub loads: Mutex<VecDeque<Loading_Data>>,
     pub uploads: Mutex<VecDeque<Uploading_Data>>,
@@ -337,5 +339,17 @@ impl Carried<Fake> for ReadPost_Data {
             .unwrap()
             .pop_front()
             .unwrap_or(PostReading_Data::Different))
+    }
+}
+
+impl Carried<Fake> for FetchPicture_Data {
+    fn carried(&self, fake: &Fake) -> Result<PictureFetching_Data, Unobserved> {
+        fake.emitted(Emission::FetchPicture(self.clone()));
+        Ok(fake
+            .pictures
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("unexpected picture fetch"))
     }
 }

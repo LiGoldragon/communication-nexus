@@ -1,4 +1,14 @@
 # Upgrades
+## 0.13.0
+
+Incoming Matrix pictures are downloaded on behalf of the living only after
+their destination is known. ConfigureMedia sets the absolute private media
+directory and maximum bytes per picture; ReadMedia reads it back. The same
+saved path, or filename and reason with no path, reaches the Inbox and Flow.
+This adds a media settings table without changing existing record layouts,
+the hear cursor or replay policy. A visible standard encrypted attachment
+descriptor is decrypted and verified with mautrix; Megolm room events are
+not supported by this release.
 
 ## 0.12.0 — explicit unknown disposition and orderly restart
 

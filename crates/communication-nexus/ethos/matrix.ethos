@@ -1,6 +1,6 @@
 Matrix
 [ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference ]
-  :meta_signal_communication_nexus:[ Configuration IntakeMode IntakeCallId IntakeCall IntakeContinuity QuarantinedMessages ]
+  :meta_signal_communication_nexus:[ Configuration IntakeMode IntakeCallId IntakeCall IntakeContinuity QuarantinedMessages MediaStorage ]
   :communication_emission:[ RoomId Batch ThreadPurpose ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
   InboxSequence.Integer
@@ -13,6 +13,7 @@ Matrix
   ReferenceFormat.[ Counters EventPrefixes ]
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration }
+  StoredMedia.{ MediaStorage }
   PendingIntakeCalls.⟦ IntakeCall ⟧
   StoredIntake.{ IntakeMode IntakeCallId PendingIntakeCalls IntakeContinuity QuarantinedMessages }
   UnknownPublicOutcome.{ IntakeCallId }   ; deliberately neither a successful nor a failed request

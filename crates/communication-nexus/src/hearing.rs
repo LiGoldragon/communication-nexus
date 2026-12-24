@@ -19,15 +19,15 @@ use meta_signal_communication_nexus::{
     IntakeCallKind, IntakeMode, Listening, Pause, QuarantinedMessages,
 };
 use nexus::Unobserved;
-use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject, ThreadRoot};
+use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject, Text, ThreadRoot};
 
 use crate::carried::Carried;
 use crate::carrying::Signing as _;
 use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Hearing_Data, Listen_Data, LocatingFlow as _, Place,
-    SignIn_Data, Signing_Data, Words, Writing,
+    Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, LocatingFlow as _,
+    PictureFetching_Data, Place, RoomId, Session, SignIn_Data, Signing_Data, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
@@ -127,6 +127,7 @@ where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
+    FetchPicture_Data: Carried<Translator, Outcome = PictureFetching_Data>,
 {
     fn hear_admitted(&self, mode: &IntakeMode) -> Heard {
         let (ready, chat) = match (
@@ -269,11 +270,12 @@ where
                     Ok(reference) => reference,
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
+                let text = self.incoming_text(words, &ready, &session, &chat.room_id);
                 if let Err(diagnostic) = self.store.keep_incoming(
                     message_reference.clone(),
                     faculty.clone(),
                     subject.clone(),
-                    words.text.clone(),
+                    text.clone(),
                 ) {
                     return failed(HearingFailure::Unrecorded(diagnostic));
                 }
@@ -297,7 +299,7 @@ where
                     delivery_context: self.ingress_routing.delivery_context.clone(),
                     faculty,
                     subject,
-                    text: words.text.clone(),
+                    text,
                     message_reference,
                     bounds: ready.bounds(),
                 });
@@ -351,11 +353,70 @@ where
     }
 }
 
+impl<Translator> Nexus<Translator>
+where
+    FetchPicture_Data: Carried<Translator, Outcome = PictureFetching_Data>,
+{
+    /// Only placed words from the living reach here, within the admitted batch.
+    /// Both notices use this same text, with or without a saved file.
+    fn incoming_text(
+        &self,
+        words: &Words,
+        ready: &ReadyConfiguration,
+        session: &Session,
+        room: &RoomId,
+    ) -> Text {
+        let Some(picture) = &words.incoming_picture_option else {
+            return words.text.clone();
+        };
+        let result = match self.store.media() {
+            Ok(Some(media_storage)) => FetchPicture_Data {
+                matrix_client: ready.matrix_client.clone(),
+                session: session.clone(),
+                room_id: room.clone(),
+                living: ready.living.clone(),
+                event_id: words.event_id.clone(),
+                incoming_picture: picture.clone(),
+                writing: words.writing.clone(),
+                media_storage,
+                bounds: ready.bounds(),
+            }
+            .carried(&self.translator)
+            .unwrap_or_else(|_| {
+                PictureFetching_Data::Unavailable(Diagnostic(
+                    "the attachment fetch did not answer".into(),
+                ))
+            }),
+            Ok(None) => PictureFetching_Data::Unavailable(Diagnostic(
+                "picture storage is not configured".into(),
+            )),
+            Err(_) => PictureFetching_Data::Unavailable(Diagnostic(
+                "picture storage could not be read".into(),
+            )),
+        };
+        let mut text = words.text.0.clone();
+        if picture.picture_name.0 != text {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&picture.picture_name.0);
+        }
+        match result {
+            PictureFetching_Data::Saved(path) => text.push_str(&format!("\nPicture: {}", path.0)),
+            PictureFetching_Data::Unavailable(reason) => {
+                text.push_str(&format!("\nPicture unavailable: {}", reason.0))
+            }
+        }
+        Text(text)
+    }
+}
+
 impl<Translator> Hearing for Nexus<Translator>
 where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
+    FetchPicture_Data: Carried<Translator, Outcome = PictureFetching_Data>,
 {
     fn hear_once(&self) -> Heard {
         let permit = match self.store.admit_intake(IntakeCallKind::MatrixBatch) {

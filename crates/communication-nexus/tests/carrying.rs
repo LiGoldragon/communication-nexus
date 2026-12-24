@@ -85,6 +85,7 @@ fn communicates_sign_in_once_open_the_room_once_and_keep_each_root() {
             Emission::Upload(_) => "Upload",
             Emission::Extend(_) => "Extend",
             Emission::ReadPost(_) => "ReadPost",
+            Emission::FetchPicture(_) => "FetchPicture",
         })
         .collect();
     assert_eq!(
@@ -201,6 +202,7 @@ fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
             Emission::Upload(_) => "Upload",
             Emission::Extend(_) => "Extend",
             Emission::ReadPost(_) => "ReadPost",
+            Emission::FetchPicture(_) => "FetchPicture",
         })
         .collect()
 }
@@ -331,6 +333,7 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
                 place: Place::InThread(EventId("$shown0".into())),
                 text: Text("The chart is clear.".into()),
                 writing: Writing::Written,
+                incoming_picture_option: None,
             }],
             batch: Batch("b2".into()),
         }),

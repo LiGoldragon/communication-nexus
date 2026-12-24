@@ -11,8 +11,8 @@ use translator_contract::Bounds;
 
 use crate::calling::{MatrixCalling as _, Request, Verb};
 use crate::{
-    Access, Audience, Batch, Place, PostRelation, ReadPost_Data, RoomId, Session, ThreadPurpose,
-    Words, Writing,
+    Access, Audience, Batch, IncomingPicture, PictureName, Place, PostRelation, ReadPost_Data,
+    RoomId, Session, ThreadPurpose, Words, Writing,
 };
 
 /// The session as the Matrix client reads it: the homeserver, the access
@@ -266,6 +266,7 @@ pub struct Edit {
     pub original: EventId,
     pub user_id: UserId,
     pub text: Text,
+    pub picture: Option<IncomingPicture>,
 }
 
 /// What a sync answered for one room: its messages, and how far the room is
@@ -317,10 +318,13 @@ impl Editing for Value {
         if relation.get("rel_type")?.as_str()? != "m.replace" {
             return None;
         }
+        let replacement = content.get("m.new_content")?;
+        let body = replacement.get("body")?.as_str()?;
         Some(Edit {
             original: EventId(relation.get("event_id")?.as_str()?.to_owned()),
             user_id: UserId(self.get("sender")?.as_str()?.to_owned()),
-            text: Text(content.pointer("/m.new_content/body")?.as_str()?.to_owned()),
+            text: Text(body.to_owned()),
+            picture: incoming_picture(self, replacement, body),
         })
     }
 }
@@ -347,7 +351,12 @@ impl Resolving for Edit {
                 return None;
             }
         };
-        let Some(written) = original.words() else {
+        let Some(written) = original.words().filter(|written| {
+            written.event_id == self.original
+                && original
+                    .get("room_id")
+                    .is_none_or(|id| id.as_str() == Some(room.0.as_str()))
+        }) else {
             eprintln!(
                 "Communication Nexus heard an edit by {} of {}, which is not a message",
                 self.user_id.0, self.original.0
@@ -364,6 +373,7 @@ impl Resolving for Edit {
         Some(Words {
             text: self.text.clone(),
             writing: Writing::Edited,
+            incoming_picture_option: self.picture.clone(),
             ..written
         })
     }
@@ -405,8 +415,24 @@ impl Hearable for Value {
             place,
             text: Text(text),
             writing: Writing::Written,
+            incoming_picture_option: incoming_picture(self, content, body),
         })
     }
+}
+
+/// Keep only the image's name and event, not its descriptor or keys.
+fn incoming_picture(event: &Value, content: &Value, body: &str) -> Option<IncomingPicture> {
+    if content.get("msgtype")?.as_str()? != "m.image" {
+        return None;
+    }
+    let filename = content
+        .get("filename")
+        .and_then(Value::as_str)
+        .unwrap_or(body);
+    Some(IncomingPicture {
+        event_id: EventId(event.get("event_id")?.as_str()?.to_owned()),
+        picture_name: PictureName(filename.to_owned()),
+    })
 }
 
 /// A reply's body without the fallback quoting what it replies to: the

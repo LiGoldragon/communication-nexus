@@ -128,6 +128,15 @@ pub struct StoredConfiguration {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct StoredMedia {
+    pub media_storage: meta_signal_communication_nexus::MediaStorage,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct PendingIntakeCalls(
     pub alloc::vec::Vec<meta_signal_communication_nexus::IntakeCall>,
 );

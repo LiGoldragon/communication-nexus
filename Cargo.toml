@@ -4,7 +4,7 @@ resolver = "2"
 
 [workspace.dependencies]
 signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "a773d899e45e903519f1e5056a9c3d6a4d6cecba", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "73ab9bebe048d9fe5d96c70cf37922119c46fec2", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "dff7028613336dddbefe10afa11634f8a3a5ab7a", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }

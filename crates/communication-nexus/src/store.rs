@@ -21,7 +21,7 @@ use matrix_engine::{
 };
 use meta_signal_communication_nexus::{
     CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
-    Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
+    MediaStorage, Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
 };
 use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageReference};
 
@@ -29,7 +29,7 @@ use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
     Chat, InboxRecord, ReconciliationReceipt, RecordedReply, ReferenceFormat, ReferencedMessage,
-    Root, StoredConfiguration, StoredIntake, UnknownPublicOutcome,
+    Root, StoredConfiguration, StoredIntake, StoredMedia, UnknownPublicOutcome,
 };
 use crate::inbox::open_replies;
 use crate::intake::RunningIntake;
@@ -67,6 +67,22 @@ impl EngineRecord for Chat {
 impl EngineRecord for StoredConfiguration {
     fn record_key(&self) -> RecordKey {
         RecordKey::new(CONFIGURATION_KEY)
+    }
+}
+
+impl EngineRecord for StoredMedia {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new("media")
+    }
+}
+
+impl Familial for StoredMedia {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            TableName::new("communication_media_v1"),
+            FamilyName::new("communication-media"),
+            SchemaHash::for_label("communication-media-v1"),
+        )
     }
 }
 
@@ -294,6 +310,7 @@ pub struct Store {
     pub(crate) references: TableReference<ReferencedMessage>,
     pub(crate) chat: TableReference<Chat>,
     configuration: TableReference<StoredConfiguration>,
+    media: TableReference<StoredMedia>,
 }
 
 /// A store is opened at its path, every family declared in the open.
@@ -317,7 +334,8 @@ impl Opening for Store {
                 .with_family(&StoredIntake::descriptor())
                 .with_family(&UnknownPublicOutcome::descriptor())
                 .with_family(&ReconciliationReceipt::descriptor())
-                .with_family(&StoredConfiguration::descriptor()),
+                .with_family(&StoredConfiguration::descriptor())
+                .with_family(&StoredMedia::descriptor()),
         )
         .map_err(|error| error.diagnostic())?;
         let inbox = engine
@@ -344,6 +362,9 @@ impl Opening for Store {
             .register_table(ReconciliationReceipt::descriptor())
             .map_err(|error| error.diagnostic())?;
         let configuration = KeptConfiguration::kept_in(&engine).upgraded(&mut engine)?;
+        let media = engine
+            .register_table(StoredMedia::descriptor())
+            .map_err(|error| error.diagnostic())?;
         let store = Self {
             engine: Mutex::new(engine),
             roots,
@@ -357,9 +378,46 @@ impl Opening for Store {
             references,
             chat,
             configuration,
+            media,
         };
         store.upgrade_reference_format(reference_format)?;
         Ok(store)
+    }
+}
+
+impl Store {
+    pub(crate) fn media(&self) -> Result<Option<MediaStorage>, Diagnostic> {
+        let engine = self.engine.locked();
+        let snapshot = engine
+            .match_records(QueryPlan::all(self.media))
+            .map_err(|error| error.diagnostic())?;
+        match snapshot.records() {
+            [] => Ok(None),
+            [stored] => Ok(Some(stored.media_storage.clone())),
+            _ => Err(Diagnostic("more than one picture storage setting".into())),
+        }
+    }
+
+    pub(crate) fn keep_media(&self, storage: MediaStorage) -> Result<(), Diagnostic> {
+        let engine = self.engine.locked();
+        let present = !engine
+            .match_records(QueryPlan::all(self.media))
+            .map_err(|error| error.diagnostic())?
+            .records()
+            .is_empty();
+        let stored = StoredMedia {
+            media_storage: storage,
+        };
+        let commit = engine.begin_atomic_commit();
+        let commit = if present {
+            commit.mutate(self.media, stored)
+        } else {
+            commit.assert(self.media, stored)
+        };
+        engine
+            .commit_atomic(commit)
+            .map_err(|error| error.diagnostic())?;
+        Ok(())
     }
 }
 

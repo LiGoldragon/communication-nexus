@@ -117,6 +117,7 @@ fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
         place,
         text: Text(text.into()),
         writing: Writing::Written,
+        incoming_picture_option: None,
     }
 }
 
@@ -156,6 +157,7 @@ fn a_sync_is_read_into_words_by_their_place() {
                 original: EventId("$plain".into()),
                 user_id: UserId("@li:example.org".into()),
                 text: Text("Good morning!".into()),
+                picture: None,
             }),
             written(
                 "$own",
@@ -286,6 +288,7 @@ fn his_edit() -> Edit {
         original: EventId("$said".into()),
         user_id: UserId("@li:example.org".into()),
         text: Text("It's in a thread apparently".into()),
+        picture: None,
     }
 }
 
@@ -310,6 +313,7 @@ fn an_edit_is_placed_where_the_message_it_edits_was() {
             place: Place::InThread(EventId("$root".into())),
             text: Text("It's in a thread apparently".into()),
             writing: Writing::Edited,
+            incoming_picture_option: None,
         })
     );
 }

@@ -1,7 +1,7 @@
 Emission
 [ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread MessageReference FilePath ThreadRoot ReplyTo ]
   :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening
-                                     Renderer MatrixClient Program ]
+                                     Renderer MatrixClient Program MediaStorage ]
   :translator_contract:[ Bounds ] ]
 [ SignIn.{ MatrixClient SecretReader Credential Device Bounds }
   OpenRoom.{ MatrixClient Session Living Bounds }
@@ -14,7 +14,8 @@ Emission
   Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
   Upload.{ MatrixClient Session FilePath Bounds }          ; a picture a file names, read and put on the homeserver
   Extend.{ MatrixClient Session RoomId Text MatrixThread Bounds }
-  ReadPost.{ MatrixClient Session RoomId EventId PostRelation Bounds } ]
+  ReadPost.{ MatrixClient Session RoomId EventId PostRelation Bounds }
+  FetchPicture.{ MatrixClient Session RoomId Living EventId IncomingPicture Writing MediaStorage Bounds } ]
 [ Signing.[ SignedIn.Session
             Unsigned.Failure ]
   Opening.[ Opened.RoomId
@@ -41,7 +42,9 @@ Emission
               Unextended.Failure ]
   PostReading.[ ReadBack
                  Different
-                 Unread.Failure ] ]
+                 Unread.Failure ]
+  PictureFetching.[ Saved.FilePath
+                    Unavailable.Diagnostic ] ]
 [ FlowSocketVariable.String
   FlowSocket.String
   IngressRouting.{ Program FlowSocketVariable FlowSocket DeliveryContext } ; env launcher, socket variable, main receiver, presentation
@@ -71,4 +74,6 @@ Emission
           Unthreaded ]
   Writing.[ Written                          ; the message as he first wrote it
             Edited ]                         ; his edit of it, its new text whole
-  Words.{ EventId UserId Place Text Writing } ]  ; one message heard in the room: an edit carries the message it edits, and that message's place
+  PictureName.String
+  IncomingPicture.{ EventId PictureName }     ; the exact event carrying the attachment, including for an edit
+  Words.{ EventId UserId Place Text Writing Option<IncomingPicture> } ]  ; one message heard in the room: an edit carries the message it edits, and that message's place

@@ -52,6 +52,8 @@ func operationFor(verb string) operation {
 		return new(syncRoom)
 	case "event":
 		return new(getEvent)
+	case "fetch-picture":
+		return new(fetchPicture)
 	default:
 		return nil
 	}

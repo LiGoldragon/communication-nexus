@@ -14,7 +14,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, FilePath, Text, UserId};
 use translator_contract::{Bounds, Emittable, StandardInput};
 
 use crate::calling::{
@@ -28,11 +28,11 @@ use crate::picturing::Png;
 use crate::texting::{FlowRequest as _, MessageContent as _};
 use crate::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
-    Extend_Data, Extending_Data, Hearing_Data, Hearing_Data_Heard_Data, Height, Homeserver,
-    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data,
-    PostReading_Data, Posting_Data, ReadPost_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
-    Width,
+    Extend_Data, Extending_Data, FetchPicture_Data, Hearing_Data, Hearing_Data_Heard_Data, Height,
+    Homeserver, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome,
+    Picture, PictureFetching_Data, Post_Data, PostReading_Data, Posting_Data, ReadPost_Data,
+    RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size, Survey_Data,
+    Surveying_Data, Upload_Data, Uploading_Data, Width, Writing,
 };
 
 /// One field of the credential entry: the password or the access token on
@@ -230,7 +230,8 @@ sessioned!(
     Listen_Data,
     Upload_Data,
     Extend_Data,
-    ReadPost_Data
+    ReadPost_Data,
+    FetchPicture_Data
 );
 
 impl Emittable for OpenRoom_Data {
@@ -565,6 +566,36 @@ impl Emittable for ReadPost_Data {
     }
 }
 
+/// Ask the Matrix client to save the picture, with bytes and any
+/// attachment keys confined to that process. Only a path or a plain reason returns.
+impl Emittable for FetchPicture_Data {
+    type Outcome = PictureFetching_Data;
+
+    fn emit(&self) -> PictureFetching_Data {
+        let answer = self.in_session().call(
+            Verb::FetchPicture,
+            json!({
+                "room_id": self.room_id.0,
+                "source_event_id": self.incoming_picture.event_id.0,
+                "original_event_id": self.event_id.0,
+                "sender": self.living.0,
+                "edited": self.writing == Writing::Edited,
+                "directory": self.media_storage.media_directory.0,
+                "max_bytes": self.media_storage.media_limit.0,
+            }),
+        );
+        if let Ok(answer) = answer {
+            if let Some(path) = answer.get("path").and_then(Value::as_str) {
+                return PictureFetching_Data::Saved(FilePath(path.to_owned()));
+            }
+            if let Some(reason) = answer.get("reason").and_then(Value::as_str) {
+                return PictureFetching_Data::Unavailable(Diagnostic(reason.to_owned()));
+            }
+        }
+        PictureFetching_Data::Unavailable(Diagnostic("the attachment could not be read".into()))
+    }
+}
+
 /// Each emission is one typed value; this is the one place that turns it
 /// into its call, and the call's outcome into the value sent back.
 impl Emittable for Emission {
@@ -584,6 +615,7 @@ impl Emittable for Emission {
             Emission::Upload(uploading) => Outcome::Uploading(uploading.emit()),
             Emission::Extend(extending) => Outcome::Extending(extending.emit()),
             Emission::ReadPost(reading) => Outcome::PostReading(reading.emit()),
+            Emission::FetchPicture(fetching) => Outcome::PictureFetching(fetching.emit()),
         }
     }
 }
