@@ -393,3 +393,22 @@ reads Held and keeps the cursor, Inbox and reply receipts. Repeating
 the same approval on the resulting image returns the existing
 receipt without writing another image. Only a successful
 `Reconciled` authorizes consideration of the new image.
+
+## Record an unknown public outcome while Held
+
+`communication-meta SettlePublicUnknown.<id>` records one unsettled
+`PublicRequest` as unknown while intake is Held. It neither contacts Matrix
+nor retries or claims an outcome for that request. The unknown record and
+removal of that one pending ID are one commit. The kept Matrix cursor, Inbox,
+receipts and other pending calls do not change. A running ID, a MatrixBatch
+or an unrecognized ID is refused. A repeat while Held returns the same
+`PublicUnknownRecorded.<id>` without another write. Resume separately.
+
+For an orderly service stop, signal the pair launcher first: the Nexus cuts
+new admission in memory and finishes admitted work while its translator is
+still available. In systemd this requires `KillMode=mixed`, with a stop
+timeout sufficient for the configured calls to drain. To start again
+without a manual resume, the startup declaration must be Open (or absent)
+and the kept state must already be Open and settled. An explicit Held
+declaration, a held store or an unsettled call is not overridden. A hard
+kill, crash or expired stop timeout is not an orderly stop.

@@ -15,6 +15,7 @@ Matrix
   StoredConfiguration.{ Configuration }
   PendingIntakeCalls.⟦ IntakeCall ⟧
   StoredIntake.{ IntakeMode IntakeCallId PendingIntakeCalls IntakeContinuity QuarantinedMessages }
+  UnknownPublicOutcome.{ IntakeCallId }   ; deliberately neither a successful nor a failed request
   SourceCopyPath.String
   ReconciledCopyPath.String
   WitnessPath.String

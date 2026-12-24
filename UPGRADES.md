@@ -1,5 +1,24 @@
 # Upgrades
 
+## 0.12.0 — explicit unknown disposition and orderly restart
+
+The append-only public-outcomes family records the operator's unknown
+disposition for one unsettled public request. Existing families do not
+change their layout. Pair with Meta 0.6.14; ordinary Signal is unchanged.
+
+Start the candidate Held on the closed predecessor image. Check the
+checkpoint and Inbox, then record the authorized public ID as unknown
+and inspect the Held state before a separate Resume. Configure orderly
+launcher-first shutdown (`KillMode=mixed`); a future start declared Open
+resumes a cleanly drained Open store. Never force Open around an
+outstanding record.
+
+Before the first new external effect the predecessor seal can be restored
+to return to its original held boundary. After any new effect, keep the
+current cursor and data: qualify a backward open on a copy of current
+bytes instead of restoring the old seal. The predecessor cannot issue or
+read back the new unknown disposition through its old Meta contract.
+
 ## 0.11.0 — Matrix event prefixes
 
 Each post's Communication reference is the first four case-sensitive

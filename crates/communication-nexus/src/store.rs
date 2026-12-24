@@ -29,9 +29,10 @@ use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
     Chat, InboxRecord, ReconciliationReceipt, RecordedReply, ReferenceFormat, ReferencedMessage,
-    Root, StoredConfiguration, StoredIntake,
+    Root, StoredConfiguration, StoredIntake, UnknownPublicOutcome,
 };
 use crate::inbox::open_replies;
+use crate::intake::RunningIntake;
 use crate::nexus::Locking as _;
 use crate::reference_migration::open_references;
 use crate::referencing::shortest_reference;
@@ -286,7 +287,9 @@ pub struct Store {
     pub(crate) replies: TableReference<RecordedReply>,
     pub(crate) intake: TableReference<StoredIntake>,
     pub(crate) reconciliations: TableReference<ReconciliationReceipt>,
-    pub(crate) intake_running: Mutex<std::collections::BTreeSet<i64>>,
+    pub(crate) intake_running: Mutex<RunningIntake>,
+    pub(crate) intake_drained: std::sync::Condvar,
+    pub(crate) unknown_public_outcomes: TableReference<UnknownPublicOutcome>,
     roots: TableReference<Root>,
     pub(crate) references: TableReference<ReferencedMessage>,
     pub(crate) chat: TableReference<Chat>,
@@ -312,6 +315,7 @@ impl Opening for Store {
                 .with_family(&ReferenceFormat::descriptor())
                 .with_family(&Chat::descriptor())
                 .with_family(&StoredIntake::descriptor())
+                .with_family(&UnknownPublicOutcome::descriptor())
                 .with_family(&ReconciliationReceipt::descriptor())
                 .with_family(&StoredConfiguration::descriptor()),
         )
@@ -333,6 +337,9 @@ impl Opening for Store {
         let intake = engine
             .register_table(StoredIntake::descriptor())
             .map_err(|error| error.diagnostic())?;
+        let unknown_public_outcomes = engine
+            .register_table(UnknownPublicOutcome::descriptor())
+            .map_err(|error| error.diagnostic())?;
         let reconciliations = engine
             .register_table(ReconciliationReceipt::descriptor())
             .map_err(|error| error.diagnostic())?;
@@ -343,6 +350,8 @@ impl Opening for Store {
             intake,
             reconciliations,
             intake_running: Mutex::default(),
+            intake_drained: std::sync::Condvar::new(),
+            unknown_public_outcomes,
             inbox,
             replies,
             references,

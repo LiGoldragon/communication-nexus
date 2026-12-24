@@ -145,6 +145,15 @@ pub struct StoredIntake {
     pub quarantined_messages: meta_signal_communication_nexus::QuarantinedMessages,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct UnknownPublicOutcome {
+    pub intake_call_id: meta_signal_communication_nexus::IntakeCallId,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",

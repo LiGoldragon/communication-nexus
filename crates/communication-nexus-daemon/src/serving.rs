@@ -131,11 +131,35 @@ impl DaemonStarting for Daemon {
     }
 
     fn serve(self, runtime: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>> {
+        use tokio::signal::unix::{SignalKind, signal};
+
+        // The pair's ordered shutdown keeps the translator alive until
+        // this daemon has finished its already admitted work.
+        let (mut terminate, mut interrupt) = {
+            let _entered = runtime.enter();
+            (
+                signal(SignalKind::terminate())?,
+                signal(SignalKind::interrupt())?,
+            )
+        };
         let listener = self.serving.listeners.stage_public()?;
         self.serving.listeners.publish_public(listener);
         let hearing = Arc::clone(&self.serving);
         std::thread::spawn(move || hearing.nexus.hear());
         let (failed, failure) = mpsc::channel();
+        let shutting_down = Arc::clone(&self.serving);
+        let stopped = failed.clone();
+        runtime.spawn(async move {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+            let _ = tokio::task::spawn_blocking(move || {
+                shutting_down.nexus.store.drain_for_shutdown();
+                let _ = stopped.send(Ok(()));
+            })
+            .await;
+        });
         // The meta socket admits the paired translator alone; each of its
         // connections is served on the runtime, side by side.
         let meta = Arc::new(self.clone());
@@ -154,7 +178,7 @@ impl DaemonStarting for Daemon {
                     Err(error) => break error,
                 }
             };
-            let _ = meta_failed.send(ListenerFailure::Meta(error));
+            let _ = meta_failed.send(Err(ListenerFailure::Meta(error)));
         });
         // The public socket keeps nobody out: every caller, the translator or a
         // direct one, has the one authority this Nexus's PeerAdmitting names.
@@ -173,9 +197,9 @@ impl DaemonStarting for Daemon {
                     Err(error) => break error,
                 }
             };
-            let _ = failed.send(ListenerFailure::Public(error));
+            let _ = failed.send(Err(ListenerFailure::Public(error)));
         });
-        Err(Box::new(failure.recv()?))
+        failure.recv()?.map_err(Into::into)
     }
 }
 

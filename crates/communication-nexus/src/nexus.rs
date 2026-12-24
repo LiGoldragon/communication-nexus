@@ -561,6 +561,23 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
         self.store.read_intake().map_err(IntakeRefused)
     }
 
+    fn settle_public_unknown(
+        &self,
+        id: &meta_signal_communication_nexus::IntakeCallId,
+    ) -> Result<
+        meta_signal_communication_nexus::IntakeCallId,
+        meta_signal_communication_nexus::Output,
+    > {
+        use meta_signal_communication_nexus::{Output, PublicUnknownRefused_Data};
+        self.store.settle_public_unknown(id).map_err(|reason| {
+            Output::PublicUnknownRefused(PublicUnknownRefused_Data {
+                intake_call_id: *id,
+                public_unknown_refusal: reason,
+            })
+        })?;
+        Ok(*id)
+    }
+
     fn show(&self) -> Result<Configuration, meta_signal_communication_nexus::Output> {
         use meta_signal_communication_nexus::Output as MetaOutput;
         self.store.configuration().map_err(|diagnostic| {

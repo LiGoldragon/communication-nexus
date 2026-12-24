@@ -47,7 +47,7 @@ pub trait ReconcilingCopy {
 impl ReconcilingCopy for Store {
     fn inspect_batch(&self, id: &IntakeCallId) -> Result<HeldMatrixBatch, RecoveryRefusal> {
         let running = self.intake_running.locked();
-        if !running.is_empty() {
+        if !running.calls.is_empty() {
             return Err(RecoveryRefusal::NotExactHeldBatch);
         }
         let engine = self.engine.locked();
@@ -110,7 +110,7 @@ impl Store {
         copied: &SealDigest,
     ) -> Result<RecoveryOutput, RecoveryRefusal> {
         let running = self.intake_running.locked();
-        if !running.is_empty() {
+        if !running.calls.is_empty() {
             return Err(RecoveryRefusal::NotExactHeldBatch);
         }
         let engine = self.engine.locked();
