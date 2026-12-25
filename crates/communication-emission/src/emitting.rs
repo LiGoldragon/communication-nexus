@@ -5,7 +5,7 @@
 //! communicated posted as a thread root, a picture posted, a file read, a
 //! picture it names put on the homeserver and its parts posted in its
 //! thread, the room listened to, and his words delivered through the Flow
-//! program. Each program is one `ProcessCall` within the emission's bounds;
+//! program. Each program is one `ProcessCall` within the emission's timeout;
 //! each Matrix call is one run of the Matrix client. The password and the
 //! access token are never written: not in an argument, not in a failure,
 //! not in a log.
@@ -61,7 +61,7 @@ impl Field {
     }
 }
 
-/// The secret reader run on the credential entry, within the call's bounds.
+/// The secret reader run on the credential entry, within the call's timeout.
 pub struct SecretReading<'reading> {
     pub reader: &'reading str,
     pub entry: &'reading str,
@@ -118,7 +118,7 @@ impl Reading for SecretReading<'_> {
 
 /// The account signed in by the secret its entry keeps.
 trait SigningIn {
-    /// The entry read within the call's bounds.
+    /// The entry read within the call's timeout.
     fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading>;
 
     /// The Matrix login with the password, which gives the Nexus's own
@@ -208,7 +208,7 @@ impl Emittable for SignIn_Data {
     }
 }
 
-/// An emission's calls in its session, each within its bounds.
+/// An emission's calls in its session, each within its timeout.
 trait Sessioned {
     fn in_session(&self) -> InSession<'_>;
 }
@@ -473,8 +473,8 @@ impl Emittable for Show_Data {
 }
 
 /// A listen waits on the homeserver for `Listening` seconds, and the call
-/// may take its bounds beyond them. Each edit it hears is resolved by a
-/// call of its own, within the bounds alone.
+/// may run past them. Each edit it hears is resolved by a
+/// call of its own, within its own timeout.
 impl Emittable for Listen_Data {
     type Outcome = Hearing_Data;
 

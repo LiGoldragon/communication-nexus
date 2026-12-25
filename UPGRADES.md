@@ -20,6 +20,13 @@ translator gives the renderer a private output file as its last
 argument and removes its workspace after the call. The renderer writes
 the PNG there, never on stdout.
 
+Before the boot, use bare strings where allowed in
+`~/.local/state/nexus/main/communication-ingress-routes.datom` and in the
+CriomOS-home bootstrap place argument
+(`modules/home/profiles/min/communication-nexus.nix`). The old runtime reads
+the bare spelling too; the new one refuses unnecessary guillemets in both
+places at startup.
+
 ## 0.13.0
 
 Incoming Matrix pictures are downloaded on behalf of the living only after

@@ -4,6 +4,7 @@
 //! second takes a screenshot of exactly that size. Everything the drawing
 //! depends on is data: the `Engine` (the browser, its flags, the bundle)
 //! and the `Look` (theme, background, scale, margin), each one datom
+//! argument. The renderer writes the PNG into the file named by its last
 //! argument.
 
 use std::path::{Path, PathBuf};

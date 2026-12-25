@@ -1,5 +1,5 @@
 //! A program called through the shared adapter: one `ProcessCall`, run as a
-//! process group of its own within its bounds, and what it answered. The
+//! process group of its own within its timeout, and what it answered. The
 //! Matrix client's answer is read here as the homeserver's JSON, or as the
 //! `Failure` it was; every other program's output is read by its emission.
 

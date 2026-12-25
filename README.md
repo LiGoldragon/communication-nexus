@@ -194,33 +194,33 @@ allows it.
 | `matrix/` | the Matrix client `communication-matrix`, in Go on mautrix-go |
 
 The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
-translator makes, and everything the call needs is in it, its bounds among
-it: the call timeout and the output limit. Every Matrix call is one run of
+translator makes, and everything the call needs is in it, including the
+call timeout. Output is limited by Signal. Every Matrix call is one run of
 the configured Matrix client: its verb the one argument, a JSON request on
 its standard input, the session's token with it, and a JSON answer on its
 standard output, the homeserver's own or the failure it was (`refused` with
 the status and errcode, `unreached`, `unintelligible`). A run that does not
-start, does not end in time, writes more than the output limit, or ends
+start, does not end in time, writes more than Signal allows, or ends
 non-zero is `Unreached`, saying which; an answer that is not one answer
 object is `Unintelligible`.
 
 | emission | the call | outcome |
 |---|---|---|
-| `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `SignedIn.Session` |
-| `OpenRoom` | makes a private chat with him, the living invited | `Opened.RoomId` |
-| `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Surveyed.Audience` |
-| `Draw` | runs the renderer with the chart on its standard input, reads the PNG it answers, and puts it on the homeserver | `Drawn.Picture` |
-| `Post` | posts Markdown as the HTML his client shows: standalone, as a thread continuation, or as a direct reply to an exact message with no mention | `Posted.EventId` |
-| `Show` | posts a picture as an image with its caption: the subject for a chart, the alternative text for a picture a file names | `Shown.EventId` |
+| `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `Session` |
+| `OpenRoom` | makes a private chat with him, the living invited | `RoomId` |
+| `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Audience` |
+| `Draw` | runs the renderer with the chart on its standard input, reads the PNG from the file named by its last argument, and puts it on the homeserver | `Picture` |
+| `Post` | posts Markdown as the HTML his client shows: standalone, as a thread continuation, or as a direct reply to an exact message with no mention | `EventId` |
+| `Show` | posts a picture as an image with its caption: the subject for a chart, the alternative text for a picture a file names | `EventId` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
-| `Load` | reads a file's text, as the translator's own user | `Loaded.Text` |
-| `Upload` | reads a picture a file names, a PNG, and puts it on the homeserver | `Uploaded.Picture` |
-| `Extend` | posts a part of a file inside its thread, its text alone, after the message before it | `Extended.EventId` |
+| `Load` | reads a file's text, as the translator's own user | `Text` |
+| `Upload` | reads a picture a file names, a PNG, and puts it on the homeserver | `Picture` |
+| `Extend` | posts a part of a file inside its thread, its text alone, after the message before it | `EventId` |
 
 An emission the Nexus could not carry to its translator and read the answer
 of is `Unobserved`, and is never one of the translator's outcomes: it is
-`Unsubmitted` when the translator's socket was not reached, `Rejected` when
+`Unsubmitted` when the translator's socket was not reached, `Rejection` when
 the translator answered that it rejected the frame (`Unadmitted` or
 `Undecodable`), and `Unanswered` when no answer could be read. A Communicate whose emission is
 unobserved is answered `Unobserved` with it, and is not a refusal.
@@ -248,7 +248,7 @@ A Communicate, one at a time:
    machine posts to the living alone: when anyone besides the machine and
    the living is joined or invited, or the room lets anyone join it or read
    its history, the Communicate is refused `Overheard`, naming them
-   (`Account.<user id>`, or `Anyone`), and nothing is posted; when the
+   (`UserId.<user id>`, or `Anyone`), and nothing is posted; when the
    members cannot be read it is refused `Unsurveyed`. A survey reads the
    room as it was a moment before the send: Matrix has no send that holds
    only while the room is unchanged.
@@ -323,17 +323,15 @@ communication-meta 'Show'
 ```
 
 The Matrix client is any program that takes the wire `communication-matrix`
-speaks; the package's own is the one written for it. The output limit is the
-most bytes one call of any program the translator runs may write, both its
-pipes together: the Matrix client, the renderer and the Flow program.
+speaks; the package includes one. Signal caps each program call's output.
 
 The renderer is any program that reads a Mermaid chart on its standard input
-and writes a PNG on its standard output, run with the configured arguments
-within the call timeout; a failure is its exit status and its last line on
+and writes a PNG into the private file named by its last argument. It runs
+with its configured arguments within the call timeout; a failure is its exit status and its last line on
 standard error. The package's `communication-render` draws with the Mermaid
 bundle the book tools use (11.16.1) in headless Chromium: the package gives
-it its Engine, `{ browser [ flag … ] bundle window-floor }`, and its one
-argument is the Look, `{ theme background scale margin }`: the Mermaid theme,
+it its Engine, `{ browser [ flag … ] bundle window-floor }`, and the configured argument before the output path
+is the Look, `{ theme background scale margin }`: the Mermaid theme,
 the CSS colour under the chart, the device pixels per CSS pixel, and the
 margin in CSS pixels.
 

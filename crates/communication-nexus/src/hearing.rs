@@ -68,9 +68,6 @@ pub enum HearingFailure {
     Unrecorded(Diagnostic),
 }
 
-/// Where one message of his goes: the thread its root names, with the
-/// root's subject; the configured unthreaded faculty with no subject; or
-/// nowhere.
 trait RelatedEvent {
     fn related_event(&self) -> Option<&str>;
 }
@@ -85,6 +82,9 @@ impl RelatedEvent for Place {
     }
 }
 
+/// Where one message of his goes: the thread its root names, with the
+/// root's subject; the configured unthreaded faculty with no subject; or
+/// nowhere.
 pub trait Placing {
     fn placed(
         &self,
