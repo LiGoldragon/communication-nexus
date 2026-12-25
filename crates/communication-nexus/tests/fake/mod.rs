@@ -22,7 +22,7 @@ use communication_nexus::emission::{
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
     Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
-    Living, MatrixClient, OutputLimit, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
+    Living, MatrixClient, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
 };
 use nexus::Unobserved;
 use signal_communication_nexus::UserId;
@@ -92,14 +92,14 @@ impl Carried<Fake> for SignIn_Data {
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| Signing_Data::SignedIn(session())))
+            .unwrap_or_else(|| Signing_Data::Session(session())))
     }
 }
 
 impl Carried<Fake> for OpenRoom_Data {
     fn carried(&self, fake: &Fake) -> Result<Opening_Data, Unobserved> {
         fake.emitted(Emission::OpenRoom(self.clone()));
-        Ok(Opening_Data::Opened(RoomId(ROOM.into())))
+        Ok(Opening_Data::RoomId(RoomId(ROOM.into())))
     }
 }
 
@@ -120,7 +120,7 @@ impl Carried<Fake> for Survey_Data {
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| Surveying_Data::Surveyed(private())))
+            .unwrap_or_else(|| Surveying_Data::Audience(private())))
     }
 }
 
@@ -128,7 +128,7 @@ impl Carried<Fake> for Draw_Data {
     fn carried(&self, fake: &Fake) -> Result<Drawing_Data, Unobserved> {
         fake.emitted(Emission::Draw(self.clone()));
         Ok(fake.draws.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Drawing_Data::Drawn(Picture {
+            Drawing_Data::Picture(Picture {
                 content_uri: ContentUri(format!(
                     "mxc://example.org/picture{}",
                     fake.drawn.fetch_add(1, Ordering::Relaxed)
@@ -150,7 +150,7 @@ impl Carried<Fake> for Load_Data {
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| Loading_Data::Loaded(Text(String::new()))))
+            .unwrap_or_else(|| Loading_Data::Text(Text(String::new()))))
     }
 }
 
@@ -158,7 +158,7 @@ impl Carried<Fake> for Upload_Data {
     fn carried(&self, fake: &Fake) -> Result<Uploading_Data, Unobserved> {
         fake.emitted(Emission::Upload(self.clone()));
         Ok(fake.uploads.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Uploading_Data::Uploaded(Picture {
+            Uploading_Data::Picture(Picture {
                 content_uri: ContentUri(format!(
                     "mxc://example.org/upload{}",
                     fake.uploaded.fetch_add(1, Ordering::Relaxed)
@@ -175,7 +175,7 @@ impl Carried<Fake> for Extend_Data {
     fn carried(&self, fake: &Fake) -> Result<Extending_Data, Unobserved> {
         fake.emitted(Emission::Extend(self.clone()));
         Ok(fake.extends.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Extending_Data::Extended(EventId(format!(
+            Extending_Data::EventId(EventId(format!(
                 "$part{}",
                 fake.extended.fetch_add(1, Ordering::Relaxed)
             )))
@@ -187,7 +187,7 @@ impl Carried<Fake> for Show_Data {
     fn carried(&self, fake: &Fake) -> Result<Showing_Data, Unobserved> {
         fake.emitted(Emission::Show(self.clone()));
         Ok(fake.shows.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Showing_Data::Shown(EventId(format!(
+            Showing_Data::EventId(EventId(format!(
                 "$shown{}",
                 fake.shown.fetch_add(1, Ordering::Relaxed)
             )))
@@ -199,7 +199,7 @@ impl Carried<Fake> for Post_Data {
     fn carried(&self, fake: &Fake) -> Result<Posting_Data, Unobserved> {
         fake.emitted(Emission::Post(self.clone()));
         fake.posts.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Ok(Posting_Data::Posted(EventId(format!(
+            Ok(Posting_Data::EventId(EventId(format!(
                 "$post{}",
                 fake.posted.fetch_add(1, Ordering::Relaxed)
             ))))
@@ -300,10 +300,6 @@ pub fn matrix_client() -> MatrixClient {
     ))
 }
 
-pub fn output_limit() -> OutputLimit {
-    OutputLimit(16_777_216)
-}
-
 /// Every value set but `Unthreaded`, which is ready.
 pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     for set in [
@@ -318,7 +314,6 @@ pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
         Set::Choosing(choosing),
         Set::Renderer(renderer()),
         Set::MatrixClient(matrix_client()),
-        Set::OutputLimit(output_limit()),
     ] {
         nexus.configure(&set).expect("a value kept");
     }

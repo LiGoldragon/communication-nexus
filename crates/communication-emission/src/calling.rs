@@ -7,42 +7,53 @@ use meta_signal_communication_nexus::MatrixClient;
 use serde_json::Value;
 use signal_communication_nexus::{Diagnostic, ErrorCode, Failure, HttpStatus, Refused_Data};
 use translator_contract::{
-    Argument, Arguments, Bounds, Emittable as _, ProcessCall, ProcessOutcome, Program, Returned,
-    StandardInput, Timeout, Unfinished, Unstarted,
+    Argument, Arguments, Ending, ExitCode, Milliseconds, ProcessCall, ProcessCallEnd,
+    ProcessReturn, Program, StandardInput, Stopped, Timeout,
 };
 
 /// A program's run, once it ended by itself: its status and both its
 /// outputs. A run that did not end by itself is said in words, which its
 /// caller puts after the program's name.
-pub trait Called {
-    fn called(&self) -> Result<Returned, Diagnostic>;
+pub trait Returning {
+    fn returned(&self) -> Result<ProcessReturn, Diagnostic>;
 }
 
-impl Called for ProcessCall {
-    fn called(&self) -> Result<Returned, Diagnostic> {
-        match self.emit() {
-            ProcessOutcome::Returned(returned) => Ok(returned),
-            ProcessOutcome::Unstarted(Unstarted::Bounds) => Err(Diagnostic(format!(
-                "was not started: its bounds are not a timeout and an output limit ({:?})",
-                self.bounds
-            ))),
-            ProcessOutcome::Unstarted(Unstarted::Spawn(error)) => {
-                Err(Diagnostic(format!("could not be started: {error}")))
+impl Returning for ProcessCall {
+    fn returned(&self) -> Result<ProcessReturn, Diagnostic> {
+        match self.called() {
+            ProcessCallEnd::ProcessReturn(returned) => Ok(returned),
+            ProcessCallEnd::Unstarted(reason) => {
+                Err(Diagnostic(format!("could not be started: {reason:?}")))
             }
-            ProcessOutcome::Unfinished(Unfinished::Deadline) => Err(Diagnostic(format!(
+            ProcessCallEnd::Stopped(Stopped::TimedOut) => Err(Diagnostic(format!(
                 "did not finish within {} milliseconds",
-                self.bounds.timeout.0
+                (self.timeout.0).0
             ))),
-            ProcessOutcome::Unfinished(Unfinished::OutputLimit) => Err(Diagnostic(format!(
+            ProcessCallEnd::Stopped(Stopped::OutputTooLarge) => Err(Diagnostic(format!(
                 "wrote more than {} bytes",
-                self.bounds.output_limit.0
+                signal::MAXIMUM_SIGNAL_BYTES
             ))),
-            ProcessOutcome::Unfinished(Unfinished::Pipe(error)) => {
-                Err(Diagnostic(format!("could not be read: {error}")))
+            ProcessCallEnd::Stopped(Stopped::Lost) => {
+                Err(Diagnostic("could not be followed to its end".to_owned()))
             }
-            ProcessOutcome::Unfinished(Unfinished::Wait(error)) => {
-                Err(Diagnostic(format!("could not be waited on: {error}")))
-            }
+        }
+    }
+}
+
+pub trait EndingReading {
+    fn succeeded(&self) -> bool;
+    fn description(&self) -> String;
+}
+
+impl EndingReading for Ending {
+    fn succeeded(&self) -> bool {
+        matches!(self, Self::ExitCode(ExitCode(0)))
+    }
+
+    fn description(&self) -> String {
+        match self {
+            Self::ExitCode(code) => format!("exit status: {}", code.0),
+            Self::Signaled(number) => format!("signal: {}", number.0),
         }
     }
 }
@@ -54,7 +65,7 @@ pub trait Calling {
         &self,
         arguments: Vec<String>,
         standard_input: StandardInput,
-        bounds: &Bounds,
+        timeout: &Timeout,
     ) -> ProcessCall;
 }
 
@@ -63,13 +74,13 @@ impl Calling for str {
         &self,
         arguments: Vec<String>,
         standard_input: StandardInput,
-        bounds: &Bounds,
+        timeout: &Timeout,
     ) -> ProcessCall {
         ProcessCall {
             program: Program(self.to_owned()),
             arguments: Arguments(arguments.into_iter().map(Argument).collect()),
             standard_input,
-            bounds: bounds.clone(),
+            timeout: *timeout,
         }
     }
 }
@@ -112,11 +123,11 @@ pub struct Request(pub Value);
 /// A Matrix call made through the client program.
 pub trait MatrixCalling {
     /// The homeserver's answer to `verb`, or the failure it was.
-    fn matrix(&self, verb: Verb, request: Request, bounds: &Bounds) -> Result<Value, Failure>;
+    fn matrix(&self, verb: Verb, request: Request, timeout: &Timeout) -> Result<Value, Failure>;
 }
 
 impl MatrixCalling for MatrixClient {
-    fn matrix(&self, verb: Verb, request: Request, bounds: &Bounds) -> Result<Value, Failure> {
+    fn matrix(&self, verb: Verb, request: Request, timeout: &Timeout) -> Result<Value, Failure> {
         let unreached =
             |what: String| Failure::Unreached(Diagnostic(format!("the Matrix client {what}")));
         let returned = self
@@ -125,18 +136,18 @@ impl MatrixCalling for MatrixClient {
             .call(
                 vec![verb.name().to_owned()],
                 StandardInput::Text(request.0.to_string()),
-                bounds,
+                timeout,
             )
-            .called()
+            .returned()
             .map_err(|diagnostic| unreached(diagnostic.0))?;
-        if !returned.status.success() {
+        if !returned.ending.succeeded() {
             return Err(unreached(format!(
                 "ended with {}: {}",
-                returned.status,
-                returned.stderr.last_word()
+                returned.ending.description(),
+                returned.standard_error.0.last_word()
             )));
         }
-        serde_json::from_slice::<Answer>(&returned.stdout)
+        serde_json::from_str::<Answer>(&returned.standard_output.0)
             .map_err(|error| {
                 Failure::Unintelligible(Diagnostic(format!(
                     "the Matrix client's answer is not one answer object: {error}"
@@ -191,18 +202,15 @@ impl Answering for Answer {
     }
 }
 
-/// The bounds of a call that first waits on the homeserver for `waiting`
-/// milliseconds: the wait, and the call's own bounds beyond it.
+/// The timeout of a call that first waits on the homeserver for `waiting`
+/// milliseconds: the wait, and the call's own timeout beyond it.
 pub trait Waiting {
-    fn beyond(&self, waiting: i64) -> Bounds;
+    fn beyond(&self, waiting: i64) -> Timeout;
 }
 
-impl Waiting for Bounds {
-    fn beyond(&self, waiting: i64) -> Bounds {
-        Bounds {
-            timeout: Timeout(self.timeout.0.saturating_add(waiting)),
-            output_limit: self.output_limit,
-        }
+impl Waiting for Timeout {
+    fn beyond(&self, waiting: i64) -> Timeout {
+        Timeout(Milliseconds((self.0).0.saturating_add(waiting)))
     }
 }
 
@@ -213,8 +221,13 @@ pub trait LastWord {
 
 impl LastWord for [u8] {
     fn last_word(&self) -> String {
-        String::from_utf8_lossy(self)
-            .lines()
+        String::from_utf8_lossy(self).last_word()
+    }
+}
+
+impl LastWord for str {
+    fn last_word(&self) -> String {
+        self.lines()
             .map(str::trim)
             .rev()
             .find(|line| !line.is_empty())

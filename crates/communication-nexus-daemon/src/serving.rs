@@ -275,7 +275,7 @@ impl PublicServing for Daemon {
         {
             Ok(Some(permit)) => permit,
             Ok(None) => {
-                return Reply::Once(Output::Unobserved(Unobserved::Rejected(
+                return Reply::Once(Output::Unobserved(Unobserved::Rejection(
                     Rejection::Unadmitted,
                 )));
             }

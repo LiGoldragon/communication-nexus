@@ -12,7 +12,7 @@ use meta_signal_communication_nexus::Living;
 
 use crate::carried::Carried;
 use crate::carrying::{Signing as _, Uncarried};
-use crate::configuring::Bounding as _;
+use crate::configuring::Timing as _;
 use crate::emission::{
     Access, Audience, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
 };
@@ -31,7 +31,7 @@ impl Overhearing for Audience {
             .iter()
             .filter(|user_id| *user_id != machine && user_id.0 != living.0)
             .cloned()
-            .map(Overhearer::Account);
+            .map(Overhearer::UserId);
         match self.access {
             Access::Closed => accounts.collect(),
             Access::Open => accounts.chain([Overhearer::Anyone]).collect(),
@@ -67,11 +67,11 @@ where
             session: session.clone(),
             room_id: room_id.clone(),
             matrix_client: ready.matrix_client.clone(),
-            bounds: ready.bounds(),
+            timeout: ready.timeout(),
         })
         .carried(&self.translator)?
         {
-            Surveying_Data::Surveyed(audience) => {
+            Surveying_Data::Audience(audience) => {
                 let overhearers = audience.overhearers(&session.user_id, &ready.living);
                 if overhearers.is_empty() {
                     Ok(())
@@ -83,7 +83,7 @@ where
                     Err(Refusal::Overheard(overhearers).into())
                 }
             }
-            Surveying_Data::Unsurveyed(failure) => {
+            Surveying_Data::Failure(failure) => {
                 self.forget_refused(session, &failure);
                 Err(Refusal::Unsurveyed(failure).into())
             }

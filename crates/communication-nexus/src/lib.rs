@@ -35,7 +35,7 @@ mod unfolding;
 pub use carried::Carried;
 pub use carrying::{Begun, Letting, Signing, TokenRefusing, Uncarried};
 pub use communication_emission::*;
-pub use configuring::{Applying, Bounding, Readying, Rebinding};
+pub use configuring::{Applying, Readying, Rebinding, Timing};
 pub use diagnosing::Diagnosing;
 pub use figuring::{Destination, Figure, Figures, Figuring, Placed};
 pub use generated::library::*;
@@ -47,7 +47,9 @@ pub use nexus::{Changes, Locking, Nexus, Waking};
 pub use parting::{FrontMatter, Part, Parting};
 pub use reconciling::ReconcilingCopy;
 pub use store::{
-    ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, Familial, Opening, Remembering,
-    Store, StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
+    ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, ConfigurationWithOutputLimit,
+    Familial, Opening, PreviousOutputLimit, Remembering, Store,
+    StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
+    StoredConfigurationWithOutputLimit,
 };
 pub use surveying::{Overhearing, Surveying};

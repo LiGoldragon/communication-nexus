@@ -1,3 +1,4 @@
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
 
 use communication_translator::{Drawing as _, Renderer, RendererReading as _};
@@ -22,8 +23,12 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let mut output = std::io::stdout().lock();
-    match output.write_all(&picture).and_then(|()| output.flush()) {
+    let written = OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&renderer.output)
+        .and_then(|mut file| file.write_all(&picture));
+    match written {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("the picture could not be written: {error}");

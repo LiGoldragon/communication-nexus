@@ -168,7 +168,7 @@ Its texts are data. It takes one datom argument, its `Tool`, the name of the
 tool, what the tool is for, and what its argument is:
 
 ```sh
-communication-mcp '{ «communicate» «Hands the living a thing to read; his reply comes back to the thread as his words.» «One short-reference Communication request datom, as a string.» }'
+communication-mcp '{ communicate «Hands the living a thing to read; his reply comes back to the thread as his words.» «One short-reference Communication request datom, as a string.» }'
 ```
 
 The tool takes one argument, `request`: one short-reference request datom, as a string, for
@@ -304,12 +304,12 @@ configured pause.
 Set one value at a time on the meta socket, kept in the Matrix:
 
 ```sh
-communication-meta 'Configure.Credential.Password.«matrix.org/machine»'
-communication-meta 'Configure.Credential.AccessToken.«matrix.org/machine»'
-communication-meta 'Configure.SecretReader.«/run/current-system/sw/bin/gopass»'
-communication-meta 'Configure.Living.«@li:matrix.org»'
+communication-meta 'Configure.Credential.Password.matrix.org/machine'
+communication-meta 'Configure.Credential.AccessToken.matrix.org/machine'
+communication-meta 'Configure.SecretReader./run/current-system/sw/bin/gopass'
+communication-meta 'Configure.Living.@li:matrix.org'
 communication-meta 'Configure.Device.CommunicationNexus'
-communication-meta 'Configure.FlowProgram.«/home/li/.local/bin/flow»'
+communication-meta 'Configure.FlowProgram./home/li/.local/bin/flow'
 communication-meta 'Configure.Listening.30'
 communication-meta 'Configure.CallTimeout.30'
 communication-meta 'Configure.Pause.10'
@@ -317,9 +317,8 @@ communication-meta 'Configure.Choosing.Everyone'
 communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
 communication-meta 'Configure.Unthreaded.None'
 communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
-communication-meta 'Configure.Renderer.{ «/nix/store/…-communication-nexus/bin/communication-render» [ «{ default white 2 16 }» ] }'
-communication-meta 'Configure.MatrixClient.«/nix/store/…-communication-nexus/bin/communication-matrix»'
-communication-meta 'Configure.OutputLimit.8388608'
+communication-meta 'Configure.Renderer.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }'
+communication-meta 'Configure.MatrixClient./nix/store/…-communication-nexus/bin/communication-matrix'
 communication-meta 'Show'
 ```
 
@@ -333,7 +332,7 @@ and writes a PNG on its standard output, run with the configured arguments
 within the call timeout; a failure is its exit status and its last line on
 standard error. The package's `communication-render` draws with the Mermaid
 bundle the book tools use (11.16.1) in headless Chromium: the package gives
-it its Engine, `{ «browser» [ «flag» … ] «bundle» window-floor }`, and its one
+it its Engine, `{ browser [ flag … ] bundle window-floor }`, and its one
 argument is the Look, `{ theme background scale margin }`: the Mermaid theme,
 the CSS colour under the chart, the device pixels per CSS pixel, and the
 margin in CSS pixels.

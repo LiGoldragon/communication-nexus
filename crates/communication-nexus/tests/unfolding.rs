@@ -100,7 +100,7 @@ fn a_file_is_its_root_then_its_parts_in_order_each_after_the_one_before() {
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Loaded(written()));
+        .push_back(Loading_Data::Text(written()));
     assert_eq!(
         nexus.communicate_file(&file()),
         Ok(EventId("$post0".into()))
@@ -199,7 +199,7 @@ fn a_picture_that_is_no_png_is_refused_before_anything_is_posted() {
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Loaded(written()));
+        .push_back(Loading_Data::Text(written()));
     let diagnostic = Diagnostic("it does not begin with the PNG signature".into());
     nexus
         .translator
@@ -232,13 +232,13 @@ fn a_picture_the_homeserver_does_not_take_is_refused_undrawn_before_anything_is_
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Loaded(written()));
+        .push_back(Loading_Data::Text(written()));
     nexus
         .translator
         .uploads
         .lock()
         .unwrap()
-        .push_back(Uploading_Data::Unuploaded(unreached()));
+        .push_back(Uploading_Data::Failure(unreached()));
     assert_eq!(
         nexus.communicate_file(&file()),
         Err(Output::CommunicateRefused(Refusal::Undrawn(unreached())))
@@ -260,13 +260,13 @@ fn a_part_that_fails_is_reported_and_the_rest_follow_the_last_one_posted() {
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Loaded(written()));
+        .push_back(Loading_Data::Text(written()));
     nexus
         .translator
         .extends
         .lock()
         .unwrap()
-        .push_back(Extending_Data::Unextended(unreached()));
+        .push_back(Extending_Data::Failure(unreached()));
     assert_eq!(
         nexus.communicate_file(&file()),
         Ok(EventId("$post0".into()))
@@ -297,10 +297,10 @@ fn a_room_overheard_after_the_root_takes_none_of_the_rest() {
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Loaded(written()));
+        .push_back(Loading_Data::Text(written()));
     nexus.translator.surveys.lock().unwrap().extend([
-        Surveying_Data::Surveyed(private()),
-        Surveying_Data::Surveyed(Audience {
+        Surveying_Data::Audience(private()),
+        Surveying_Data::Audience(Audience {
             user_id_vector: vec![
                 UserId(MACHINE.into()),
                 UserId(LIVING.into()),

@@ -13,8 +13,8 @@ use signal_communication_nexus::{
 };
 
 use crate::carried::Carried;
-use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
+use crate::configuring::Timing as _;
 use crate::emission::{
     Caption, Chart, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, OpenRoom_Data,
     Opening_Data, Picture, Post_Data, PostRelation, Posting_Data, RoomId, Session, Show_Data,
@@ -106,17 +106,17 @@ where
     fn signed_in(&self, ready: &ReadyConfiguration) -> Result<Signing_Data, Unobserved> {
         let mut held = self.session.locked();
         if let Some(session) = held.as_ref() {
-            return Ok(Signing_Data::SignedIn(session.clone()));
+            return Ok(Signing_Data::Session(session.clone()));
         }
         let signing = SignIn_Data {
             secret_reader: ready.secret_reader.clone(),
             credential: ready.credential.clone(),
             device: ready.device.clone(),
             matrix_client: ready.matrix_client.clone(),
-            bounds: ready.bounds(),
+            timeout: ready.timeout(),
         }
         .carried(&self.translator)?;
-        if let Signing_Data::SignedIn(session) = &signing {
+        if let Signing_Data::Session(session) = &signing {
             *held = Some(session.clone());
         }
         Ok(signing)
@@ -200,11 +200,11 @@ where
             session: session.clone(),
             living: ready.living.clone(),
             matrix_client: ready.matrix_client.clone(),
-            bounds: ready.bounds(),
+            timeout: ready.timeout(),
         })
         .carried(&self.translator)?
         {
-            Opening_Data::Opened(room_id) => {
+            Opening_Data::RoomId(room_id) => {
                 self.store
                     .keep_chat(Chat {
                         room_id: room_id.clone(),
@@ -214,7 +214,7 @@ where
                 self.changes.changed();
                 Ok(Ok(room_id))
             }
-            Opening_Data::Unopened(failure) => Ok(Err(failure)),
+            Opening_Data::Failure(failure) => Ok(Err(failure)),
         }
     }
 
@@ -236,8 +236,8 @@ where
             return Err(Refusal::Unchosen(faculty.clone()).into());
         }
         let session = match self.signed_in(&ready)? {
-            Signing_Data::SignedIn(session) => session,
-            Signing_Data::Unsigned(failure) => return Err(Refusal::Unsigned(failure).into()),
+            Signing_Data::Session(session) => session,
+            Signing_Data::Failure(failure) => return Err(Refusal::Unsigned(failure).into()),
         };
         let room_id = match self.room(&ready, &session, thread)? {
             Ok(room_id) => room_id,
@@ -267,12 +267,12 @@ where
             renderer: begun.ready.renderer.clone(),
             chart,
             matrix_client: begun.ready.matrix_client.clone(),
-            bounds: begun.ready.bounds(),
+            timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
         {
-            Drawing_Data::Drawn(picture) => Ok(picture),
-            Drawing_Data::Undrawn(failure) => {
+            Drawing_Data::Picture(picture) => Ok(picture),
+            Drawing_Data::Failure(failure) => {
                 self.forget_refused(&begun.session, &failure);
                 Err(Refusal::Undrawn(failure).into())
             }
@@ -306,11 +306,11 @@ where
             text,
             post_relation: destination.relation(),
             matrix_client: begun.ready.matrix_client.clone(),
-            bounds: begun.ready.bounds(),
+            timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
         {
-            Posting_Data::Posted(event_id) => {
+            Posting_Data::EventId(event_id) => {
                 self.store
                     .keep_root(Root {
                         event_id: event_id.clone(),
@@ -340,7 +340,7 @@ where
                 }
                 Ok(event_id)
             }
-            Posting_Data::Unposted(failure) => {
+            Posting_Data::Failure(failure) => {
                 self.forget_refused(&begun.session, &failure);
                 Err(Refusal::Unposted(failure).into())
             }
@@ -379,11 +379,11 @@ where
                 caption: Caption(subject.0.clone()),
                 matrix_thread_option: thread.cloned(),
                 matrix_client: begun.ready.matrix_client.clone(),
-                bounds: begun.ready.bounds(),
+                timeout: begun.ready.timeout(),
             })
             .carried(&self.translator)
             {
-                Ok(Showing_Data::Shown(event_id)) => {
+                Ok(Showing_Data::EventId(event_id)) => {
                     if let Err(diagnostic) = self.store.keep_root(Root {
                         event_id,
                         faculty: faculty.clone(),
@@ -394,7 +394,7 @@ where
                         );
                     }
                 }
-                Ok(Showing_Data::Unshown(failure)) => {
+                Ok(Showing_Data::Failure(failure)) => {
                     self.forget_refused(&begun.session, &failure);
                     eprintln!("Communication Nexus could not post a picture: {failure:?}");
                 }
@@ -423,7 +423,7 @@ where
             text,
             matrix_thread: thread.clone(),
             matrix_client: begun.ready.matrix_client.clone(),
-            bounds: begun.ready.bounds(),
+            timeout: begun.ready.timeout(),
         }
         .carried(&self.translator)
     }

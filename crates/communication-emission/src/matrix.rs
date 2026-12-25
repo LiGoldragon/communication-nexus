@@ -6,8 +6,8 @@
 
 use meta_signal_communication_nexus::MatrixClient;
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, Text, UserId};
-use translator_contract::Bounds;
+use signal_communication_nexus::{Diagnostic, EventId, Failure, ReplyTo, Text, ThreadRoot, UserId};
+use translator_contract::Timeout;
 
 use crate::calling::{MatrixCalling as _, Request, Verb};
 use crate::{
@@ -37,7 +37,7 @@ impl SessionWriting for Session {
 pub struct InSession<'emission> {
     pub client: &'emission MatrixClient,
     pub session: &'emission Session,
-    pub bounds: Bounds,
+    pub timeout: Timeout,
 }
 
 impl InSession<'_> {
@@ -45,7 +45,7 @@ impl InSession<'_> {
     /// `request`.
     pub fn call(&self, verb: Verb, mut request: Value) -> Result<Value, Failure> {
         request["session"] = self.session.json();
-        self.client.matrix(verb, Request(request), &self.bounds)
+        self.client.matrix(verb, Request(request), &self.timeout)
     }
 }
 /// One string field of the homeserver's answer, or the answer is
@@ -396,13 +396,13 @@ impl Hearable for Value {
             None => (Place::Unthreaded, body.to_owned()),
             Some(relation) => match relation.get("rel_type").map(Value::as_str) {
                 Some(Some("m.thread")) => (
-                    Place::InThread(EventId(relation.get("event_id")?.as_str()?.to_owned())),
+                    Place::ThreadRoot(ThreadRoot(relation.get("event_id")?.as_str()?.to_owned())),
                     body.to_owned(),
                 ),
                 Some(_) => return None,
                 None => match relation.pointer("/m.in_reply_to/event_id") {
                     Some(replied) => (
-                        Place::Replying(EventId(replied.as_str()?.to_owned())),
+                        Place::ReplyTo(ReplyTo(replied.as_str()?.to_owned())),
                         body.without_fallback(),
                     ),
                     None => (Place::Unthreaded, body.to_owned()),

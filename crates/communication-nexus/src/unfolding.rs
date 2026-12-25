@@ -14,7 +14,7 @@ use signal_communication_nexus::{
 
 use crate::carried::Carried;
 use crate::carrying::{Begun, PostDestination, Signing as _, Uncarried};
-use crate::configuring::Bounding as _;
+use crate::configuring::Timing as _;
 use crate::emission::{
     Caption, Draw_Data, Drawing_Data, Extend_Data, Extending_Data, Load_Data, Loading_Data,
     OpenRoom_Data, Opening_Data, Picture, Post_Data, Posting_Data, Show_Data, Showing_Data,
@@ -52,7 +52,7 @@ where
         })
         .carried(&self.translator)?
         {
-            Loading_Data::Loaded(text) => Ok(text),
+            Loading_Data::Text(text) => Ok(text),
             Loading_Data::Unloaded(diagnostic) => Err(Refusal::Unloaded(Unloaded_Data {
                 file_path: file_path.clone(),
                 diagnostic,
@@ -69,17 +69,17 @@ where
             session: begun.session.clone(),
             file_path: file_path.clone(),
             matrix_client: begun.ready.matrix_client.clone(),
-            bounds: begun.ready.bounds(),
+            timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
         {
-            Uploading_Data::Uploaded(picture) => Ok(picture),
+            Uploading_Data::Picture(picture) => Ok(picture),
             Uploading_Data::Unloaded(diagnostic) => Err(Refusal::Unloaded(Unloaded_Data {
                 file_path,
                 diagnostic,
             })
             .into()),
-            Uploading_Data::Unuploaded(failure) => {
+            Uploading_Data::Failure(failure) => {
                 self.forget_refused(&begun.session, &failure);
                 Err(Refusal::Undrawn(failure).into())
             }
@@ -107,8 +107,8 @@ where
             Prepared::Written(text) => {
                 self.extend_text(begun, thread, text)
                     .map(|extending| match extending {
-                        Extending_Data::Extended(event_id) => Ok(event_id),
-                        Extending_Data::Unextended(failure) => Err(failure),
+                        Extending_Data::EventId(event_id) => Ok(event_id),
+                        Extending_Data::Failure(failure) => Err(failure),
                     })
             }
             Prepared::Shown(picture, caption) => (Show_Data {
@@ -118,12 +118,12 @@ where
                 caption,
                 matrix_thread_option: Some(thread.clone()),
                 matrix_client: begun.ready.matrix_client.clone(),
-                bounds: begun.ready.bounds(),
+                timeout: begun.ready.timeout(),
             })
             .carried(&self.translator)
             .map(|showing| match showing {
-                Showing_Data::Shown(event_id) => Ok(event_id),
-                Showing_Data::Unshown(failure) => Err(failure),
+                Showing_Data::EventId(event_id) => Ok(event_id),
+                Showing_Data::Failure(failure) => Err(failure),
             }),
         };
         match posted {

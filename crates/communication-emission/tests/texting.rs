@@ -14,7 +14,7 @@ use signal_communication_nexus::{
     Domain, Faculty, MatrixThread, MessageReference, ReplyTo, Role, Subject, Text, ThreadRoom,
     ThreadRoot, UserId,
 };
-use translator_contract::{Bounds, OutputLimit, Timeout};
+use translator_contract::{Milliseconds, Timeout};
 
 fn matrix_client() -> MatrixClient {
     MatrixClient(Program(
@@ -22,11 +22,8 @@ fn matrix_client() -> MatrixClient {
     ))
 }
 
-fn bounds() -> Bounds {
-    Bounds {
-        timeout: Timeout(30_000),
-        output_limit: OutputLimit(16_777_216),
-    }
+fn timeout() -> Timeout {
+    Timeout(Milliseconds(30_000))
 }
 
 fn faculty() -> Faculty {
@@ -70,7 +67,7 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
         message_reference: message_reference(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
-        bounds: bounds(),
+        timeout: timeout(),
     }
 }
 
@@ -83,7 +80,7 @@ fn post(post_relation: PostRelation) -> Post_Data {
         subject: Subject("The reset rule".into()),
         text: Text("Reset.2 is published; it holds one question for you.".into()),
         post_relation,
-        bounds: bounds(),
+        timeout: timeout(),
     }
 }
 
@@ -266,7 +263,7 @@ fn a_picture_in_an_existing_thread_has_the_same_relationship() {
         },
         caption: Caption("The chart".into()),
         matrix_thread_option: Some(matrix_thread()),
-        bounds: bounds(),
+        timeout: timeout(),
     };
     assert_eq!(show.content()["m.relates_to"], relation());
 }
@@ -279,7 +276,7 @@ fn a_part_of_a_file_is_its_text_alone_mentioning_no_one_after_the_one_before_it(
         room_id: RoomId("!chat:example.org".into()),
         text: Text("**Then** the second part.".into()),
         matrix_thread: matrix_thread(),
-        bounds: bounds(),
+        timeout: timeout(),
     };
     let content = part.content();
     assert_eq!(content["msgtype"], "m.text");
@@ -306,7 +303,7 @@ fn a_picture_is_shown_with_its_caption() {
         },
         caption: Caption("An owl at dusk".into()),
         matrix_thread_option: None,
-        bounds: bounds(),
+        timeout: timeout(),
     };
     let content = show.content();
     assert_eq!(content["body"], "An owl at dusk");

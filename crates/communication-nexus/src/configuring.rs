@@ -3,7 +3,7 @@
 //! as nowhere.
 
 use meta_signal_communication_nexus::{Configuration, Set, Unthreaded};
-use translator_contract::{Bounds, Timeout};
+use translator_contract::{Milliseconds, Timeout};
 
 use crate::generated::library::ReadyConfiguration;
 
@@ -83,10 +83,6 @@ impl Applying for Configuration {
                 matrix_client_option: Some(value),
                 ..self
             },
-            Set::OutputLimit(value) => Self {
-                output_limit_option: Some(value),
-                ..self
-            },
         }
     }
 }
@@ -111,27 +107,22 @@ impl Readying for Configuration {
             unthreaded: self.unthreaded_option.clone().unwrap_or(Unthreaded(None)),
             renderer: self.renderer_option.clone()?,
             matrix_client: self.matrix_client_option.clone()?,
-            output_limit: self.output_limit_option?,
         })
     }
 }
 
-/// What bounds each program call the translator makes: the call timeout, in
-/// milliseconds, and the output limit.
-pub trait Bounding {
-    fn bounds(&self) -> Bounds;
+/// The timeout of each program call the translator makes, in milliseconds.
+pub trait Timing {
+    fn timeout(&self) -> Timeout;
 }
 
-impl Bounding for ReadyConfiguration {
-    fn bounds(&self) -> Bounds {
-        Bounds {
-            timeout: Timeout(
-                self.call_timeout
-                    .0
-                    .saturating_mul(Self::MILLISECONDS_IN_A_SECOND),
-            ),
-            output_limit: translator_contract::OutputLimit(self.output_limit.0),
-        }
+impl Timing for ReadyConfiguration {
+    fn timeout(&self) -> Timeout {
+        Timeout(Milliseconds(
+            self.call_timeout
+                .0
+                .saturating_mul(Self::MILLISECONDS_IN_A_SECOND),
+        ))
     }
 }
 

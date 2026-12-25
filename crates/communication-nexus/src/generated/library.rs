@@ -26,5 +26,9 @@ pub struct ReadyConfiguration {
     pub unthreaded: meta_signal_communication_nexus::Unthreaded,
     pub renderer: meta_signal_communication_nexus::Renderer,
     pub matrix_client: meta_signal_communication_nexus::MatrixClient,
-    pub output_limit: meta_signal_communication_nexus::OutputLimit,
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(-524519282542683390i64),
+    &[::meta_signal_communication_nexus::DIGEST],
+);

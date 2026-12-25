@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use translator_client::ConfigurationFile;
 
 const TOOL_DATOM: &str =
-    "{ «communicate» «Hands the living a thing to read.» «One Communication Nexus Input datom.» }";
+    "{ communicate «Hands the living a thing to read.» «One Communication Nexus Input datom.» }";
 
 fn tool() -> Tool {
     Tool::from_arguments([TOOL_DATOM.to_owned()].into_iter()).expect("the Tool datom is read")
@@ -214,7 +214,7 @@ fn the_tool_argument_is_one_datom() {
         Err(ToolRefusal::Usage)
     );
     assert_eq!(
-        Tool::from_arguments(["{ «a» «b» «c» }".to_owned(), "extra".to_owned()].into_iter()),
+        Tool::from_arguments(["{ a b c }".to_owned(), "extra".to_owned()].into_iter()),
         Err(ToolRefusal::Usage)
     );
     assert!(matches!(

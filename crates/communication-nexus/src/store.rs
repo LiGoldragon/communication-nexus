@@ -5,7 +5,8 @@
 //!
 //! The configuration as 0.3 kept it, before the renderer, and as 0.4 kept
 //! it, before the Matrix client and the output limit, is upgraded on open:
-//! every value kept, each one it did not have unset.
+//! every value kept, each one it did not have unset. The v3 configuration
+//! drops its output limit: process calls use the shared Signal limit.
 //!
 //! A value set that changes who the living is forgets the room kept, in the
 //! same commit: the room was his who was the living before.
@@ -21,7 +22,7 @@ use matrix_engine::{
 };
 use meta_signal_communication_nexus::{
     CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
-    MediaStorage, Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
+    MatrixClient, MediaStorage, Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
 };
 use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageReference};
 
@@ -86,15 +87,93 @@ impl Familial for StoredMedia {
     }
 }
 
-/// The configuration since 0.5, with the Matrix client and the output
-/// limit.
+/// The configuration with the Matrix client and no separate output limit.
 impl MatrixDefinition for StoredConfiguration {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(4)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("communication-configuration-v4")
+    }
+}
+
+/// The previous limit is carried only by the predecessor's archive.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PreviousOutputLimit(pub i64);
+
+/// Configuration in v3, in its original field order.
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ConfigurationWithOutputLimit {
+    pub text_budget_option: Option<TextBudget>,
+    pub credential_option: Option<Credential>,
+    pub secret_reader_option: Option<SecretReader>,
+    pub living_option: Option<Living>,
+    pub device_option: Option<Device>,
+    pub flow_program_option: Option<FlowProgram>,
+    pub listening_option: Option<Listening>,
+    pub call_timeout_option: Option<CallTimeout>,
+    pub pause_option: Option<Pause>,
+    pub choosing_option: Option<Choosing>,
+    pub unthreaded_option: Option<Unthreaded>,
+    pub renderer_option: Option<Renderer>,
+    pub matrix_client_option: Option<MatrixClient>,
+    pub output_limit_option: Option<PreviousOutputLimit>,
+}
+
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct StoredConfigurationWithOutputLimit {
+    pub configuration: ConfigurationWithOutputLimit,
+}
+
+impl EngineRecord for StoredConfigurationWithOutputLimit {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(CONFIGURATION_KEY)
+    }
+}
+
+impl MatrixDefinition for StoredConfigurationWithOutputLimit {
     fn matrix_version() -> MatrixVersion {
         MatrixVersion::new(3)
     }
 
     fn schema_hash() -> SchemaHash {
         SchemaHash::for_label("communication-configuration-v3")
+    }
+}
+
+impl Familial for StoredConfigurationWithOutputLimit {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            CONFIGURATION,
+            FamilyName::new("communication-configuration"),
+            Self::schema_hash(),
+        )
+    }
+}
+
+impl UpgradeFrom<StoredConfigurationWithOutputLimit> for StoredConfiguration {
+    type Refusal = std::convert::Infallible;
+
+    fn upgrade_from(before: StoredConfigurationWithOutputLimit) -> Decision<Self, Self::Refusal> {
+        let before = before.configuration;
+        Decision::Ready(Self {
+            configuration: Configuration {
+                text_budget_option: before.text_budget_option,
+                credential_option: before.credential_option,
+                secret_reader_option: before.secret_reader_option,
+                living_option: before.living_option,
+                device_option: before.device_option,
+                flow_program_option: before.flow_program_option,
+                listening_option: before.listening_option,
+                call_timeout_option: before.call_timeout_option,
+                pause_option: before.pause_option,
+                choosing_option: before.choosing_option,
+                unthreaded_option: before.unthreaded_option,
+                renderer_option: before.renderer_option,
+                matrix_client_option: before.matrix_client_option,
+            },
+        })
     }
 }
 
@@ -138,8 +217,7 @@ impl MatrixDefinition for StoredConfigurationBeforeMatrixClient {
     }
 }
 
-/// Every value kept; the Matrix client and the output limit are set
-/// afterwards.
+/// Every value kept; the Matrix client is set afterwards.
 impl UpgradeFrom<StoredConfigurationBeforeMatrixClient> for StoredConfiguration {
     type Refusal = std::convert::Infallible;
 
@@ -162,7 +240,6 @@ impl UpgradeFrom<StoredConfigurationBeforeMatrixClient> for StoredConfiguration 
                 unthreaded_option: before.unthreaded_option,
                 renderer_option: before.renderer_option,
                 matrix_client_option: None,
-                output_limit_option: None,
             },
         })
     }
@@ -207,8 +284,7 @@ impl MatrixDefinition for StoredConfigurationBeforeRenderer {
     }
 }
 
-/// Every value kept; the renderer, the Matrix client and the output limit
-/// are set afterwards.
+/// Every value kept; the renderer and the Matrix client are set afterwards.
 impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
     type Refusal = std::convert::Infallible;
 
@@ -229,7 +305,6 @@ impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
                 unthreaded_option: before.unthreaded_option,
                 renderer_option: None,
                 matrix_client_option: None,
-                output_limit_option: None,
             },
         })
     }
@@ -269,6 +344,7 @@ impl Familial for StoredConfiguration {
         )
         .with_predecessor::<StoredConfigurationBeforeRenderer>()
         .with_predecessor::<StoredConfigurationBeforeMatrixClient>()
+        .with_predecessor::<StoredConfigurationWithOutputLimit>()
     }
 }
 
@@ -429,6 +505,8 @@ enum KeptConfiguration {
     BeforeRenderer,
     /// As 0.4 kept it, before the Matrix client and the output limit.
     BeforeMatrixClient,
+    /// As 0.13 kept it, with a separate output limit.
+    WithOutputLimit,
     /// As this version keeps it, or none yet.
     Current,
 }
@@ -446,6 +524,9 @@ impl KeptConfiguration {
             Some(hash) if hash == StoredConfigurationBeforeMatrixClient::schema_hash() => {
                 Self::BeforeMatrixClient
             }
+            Some(hash) if hash == StoredConfigurationWithOutputLimit::schema_hash() => {
+                Self::WithOutputLimit
+            }
             _ => Self::Current,
         }
     }
@@ -462,8 +543,13 @@ impl KeptConfiguration {
                     StoredConfiguration::descriptor(),
                 )
                 .table(self),
-            Self::BeforeMatrixClient | Self::Current => engine
+            Self::BeforeMatrixClient => engine
                 .upgrade_table::<StoredConfigurationBeforeMatrixClient, _>(
+                    StoredConfiguration::descriptor(),
+                )
+                .table(self),
+            Self::WithOutputLimit | Self::Current => engine
+                .upgrade_table::<StoredConfigurationWithOutputLimit, _>(
                     StoredConfiguration::descriptor(),
                 )
                 .table(self),
@@ -549,7 +635,6 @@ impl Remembering for Store {
                 unthreaded_option: None,
                 renderer_option: None,
                 matrix_client_option: None,
-                output_limit_option: None,
             }),
             [stored] => Ok(stored.configuration.clone()),
             records => Err(Diagnostic(format!(

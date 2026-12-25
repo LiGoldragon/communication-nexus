@@ -19,12 +19,14 @@ use meta_signal_communication_nexus::{
     IntakeCallKind, IntakeMode, Listening, Pause, QuarantinedMessages,
 };
 use nexus::Unobserved;
-use signal_communication_nexus::{Diagnostic, Faculty, Failure, Subject, Text, ThreadRoot};
+use signal_communication_nexus::{
+    Diagnostic, EventId, Faculty, Failure, Subject, Text, ThreadRoot,
+};
 
 use crate::carried::Carried;
 use crate::carrying::Signing as _;
-use crate::configuring::Bounding as _;
 use crate::configuring::Readying as _;
+use crate::configuring::Timing as _;
 use crate::emission::{
     Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, LocatingFlow as _,
     PictureFetching_Data, Place, RoomId, Session, SignIn_Data, Signing_Data, Words, Writing,
@@ -69,6 +71,20 @@ pub enum HearingFailure {
 /// Where one message of his goes: the thread its root names, with the
 /// root's subject; the configured unthreaded faculty with no subject; or
 /// nowhere.
+trait RelatedEvent {
+    fn related_event(&self) -> Option<&str>;
+}
+
+impl RelatedEvent for Place {
+    fn related_event(&self) -> Option<&str> {
+        match self {
+            Self::ThreadRoot(root) => Some(&root.0),
+            Self::ReplyTo(reply) => Some(&reply.0),
+            Self::Unthreaded => None,
+        }
+    }
+}
+
 pub trait Placing {
     fn placed(
         &self,
@@ -92,9 +108,9 @@ impl<Translator> Placing for Nexus<Translator> {
                 .root(&words.event_id)?
                 .map(|root| (root.faculty, root.subject)));
         }
-        let rooted = match &words.place {
-            Place::InThread(root) | Place::Replying(root) => self.store.root(root)?,
-            Place::Unthreaded => None,
+        let rooted = match words.place.related_event() {
+            Some(id) => self.store.root(&EventId(id.to_owned()))?,
+            None => None,
         };
         Ok(match rooted {
             Some(root) => Some((root.faculty, root.subject)),
@@ -153,8 +169,8 @@ where
         };
         let failed = |failure| Heard::Failed(failure, ready.pause);
         let session = match self.signed_in(&ready) {
-            Ok(Signing_Data::SignedIn(session)) => session,
-            Ok(Signing_Data::Unsigned(failure)) => {
+            Ok(Signing_Data::Session(session)) => session,
+            Ok(Signing_Data::Failure(failure)) => {
                 return failed(HearingFailure::Unsigned(failure));
             }
             Err(unobserved) => return failed(HearingFailure::Unobserved(unobserved)),
@@ -168,13 +184,13 @@ where
                 _ => ready.listening,
             },
             matrix_client: ready.matrix_client.clone(),
-            bounds: ready.bounds(),
+            timeout: ready.timeout(),
         })
         .carried(&self.translator)
         {
             Ok(Hearing_Data::Heard(heard)) => Some(heard),
             Ok(Hearing_Data::TimelineLimited) => None,
-            Ok(Hearing_Data::Unheard(failure)) => {
+            Ok(Hearing_Data::Failure(failure)) => {
                 self.forget_refused(&session, &failure);
                 return failed(HearingFailure::Unheard(failure));
             }
@@ -206,12 +222,10 @@ where
                     .iter()
                     .filter(|words| words.user_id.0 == ready.living.0)
                     .map(|words| {
-                        let root = match &words.place {
-                            Place::InThread(root) | Place::Replying(root) => {
-                                Some(ThreadRoot(root.0.clone()))
-                            }
-                            Place::Unthreaded => None,
-                        };
+                        let root = words
+                            .place
+                            .related_event()
+                            .map(|id| ThreadRoot(id.to_owned()));
                         self.store.issue_reference(message_at(
                             &chat.room_id,
                             root.as_ref(),
@@ -259,12 +273,10 @@ where
                     }
                     Err(diagnostic) => return failed(HearingFailure::Unrecorded(diagnostic)),
                 };
-                let root = match &words.place {
-                    Place::InThread(root) | Place::Replying(root) => {
-                        Some(ThreadRoot(root.0.clone()))
-                    }
-                    Place::Unthreaded => None,
-                };
+                let root = words
+                    .place
+                    .related_event()
+                    .map(|id| ThreadRoot(id.to_owned()));
                 let thread = message_at(&chat.room_id, root.as_ref(), &words.event_id);
                 let message_reference = match self.store.issue_reference(thread) {
                     Ok(reference) => reference,
@@ -301,7 +313,7 @@ where
                     subject,
                     text,
                     message_reference,
-                    bounds: ready.bounds(),
+                    timeout: ready.timeout(),
                 });
             }
         }
@@ -379,7 +391,7 @@ where
                 incoming_picture: picture.clone(),
                 writing: words.writing.clone(),
                 media_storage,
-                bounds: ready.bounds(),
+                timeout: ready.timeout(),
             }
             .carried(&self.translator)
             .unwrap_or_else(|_| {
@@ -402,7 +414,9 @@ where
             text.push_str(&picture.picture_name.0);
         }
         match result {
-            PictureFetching_Data::Saved(path) => text.push_str(&format!("\nPicture: {}", path.0)),
+            PictureFetching_Data::FilePath(path) => {
+                text.push_str(&format!("\nPicture: {}", path.0))
+            }
             PictureFetching_Data::Unavailable(reason) => {
                 text.push_str(&format!("\nPicture unavailable: {}", reason.0))
             }

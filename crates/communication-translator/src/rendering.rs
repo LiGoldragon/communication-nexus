@@ -19,7 +19,7 @@ use crate::generated::render::{Engine, Look};
 /// and a `Look` datom.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RenderRefusal {
-    /// The arguments are not exactly two.
+    /// The engine, look or output-file argument is missing or there is an extra argument.
     Usage,
     /// One of the two is not the datom it is meant to be.
     Invalid {
@@ -33,8 +33,8 @@ impl std::fmt::Display for RenderRefusal {
         match self {
             Self::Usage => write!(
                 formatter,
-                "usage: communication-render '<Engine datom>' '<Look datom>', the chart on standard input: \
-                 Engine is {{ «browser» [ «flag» ] «bundle» window-floor }}, Look is {{ «theme» «background» scale margin }}"
+                "usage: communication-render '<Engine datom>' '<Look datom>' output-file, the chart on standard input: \
+                 Engine is {{ browser [ flag ] bundle window-floor }}, Look is {{ Default background scale margin }}"
             ),
             Self::Invalid { argument, reason } => {
                 write!(
@@ -75,19 +75,22 @@ impl<Value: Composing> DatomReading for Value {
 pub struct Renderer {
     pub engine: Engine,
     pub look: Look,
+    pub output: PathBuf,
 }
 
-/// A `Renderer` read from the two datom arguments the program is started
-/// with.
+/// A `Renderer` read from the two datoms and the private output path.
 pub trait RendererReading: Sized {
     fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Self, RenderRefusal>;
 }
 
 impl RendererReading for Renderer {
     fn from_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Self, RenderRefusal> {
-        let (Some(engine), Some(look), None) =
-            (arguments.next(), arguments.next(), arguments.next())
-        else {
+        let (Some(engine), Some(look), Some(output), None) = (
+            arguments.next(),
+            arguments.next(),
+            arguments.next(),
+            arguments.next(),
+        ) else {
             return Err(RenderRefusal::Usage);
         };
         Ok(Self {
@@ -99,6 +102,7 @@ impl RendererReading for Renderer {
                 argument: "Look",
                 reason,
             })?,
+            output: PathBuf::from(output),
         })
     }
 }
@@ -214,7 +218,13 @@ impl Paging for Look {
         let chart = serde_json::Value::String(chart.to_owned())
             .to_string()
             .replace('<', "\\u003c");
-        let theme = serde_json::Value::String(self.theme.0.clone()).to_string();
+        let theme = match self.theme {
+            crate::Theme::Default => "default",
+            crate::Theme::Neutral => "neutral",
+            crate::Theme::Dark => "dark",
+            crate::Theme::Base => "base",
+        };
+        let theme = serde_json::Value::String(theme.into()).to_string();
         let bundle = serde_json::Value::String(bundle.to_owned()).to_string();
         format!(
             r#"<!DOCTYPE html>
@@ -273,14 +283,13 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// A fresh directory in the system's temporary one, named for the process
-    /// and the moment.
-    pub fn create() -> std::io::Result<Self> {
+    /// A fresh browser directory under the translator's workspace for the call.
+    pub fn create_in(parent: &Path) -> std::io::Result<Self> {
         let moment = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default();
-        let directory = std::env::temp_dir().join(format!(
+        let directory = parent.join(format!(
             "communication-render-{}-{moment}",
             std::process::id()
         ));
@@ -351,7 +360,11 @@ pub trait Drawing {
 
 impl Drawing for Renderer {
     fn draw(&self, chart: &str) -> Result<Vec<u8>, RenderFailure> {
-        let workspace = Workspace::create()?;
+        let parent = self
+            .output
+            .parent()
+            .ok_or_else(|| RenderFailure("the output file has no parent directory".into()))?;
+        let workspace = Workspace::create_in(parent)?;
         let directory = workspace.path();
         const BUNDLE: &str = "mermaid.js";
         const PAGE: &str = "page.html";

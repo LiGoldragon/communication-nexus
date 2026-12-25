@@ -1,4 +1,25 @@
 # Upgrades
+
+## 0.14.0 — Communication on the new Ethos
+
+Move the ordinary and meta contracts, the Nexus pair and the clients
+together. The wire names follow their types, and the new codec needs
+bare strings where possible. Role and Domain remain text until Flow’s
+address contract can be adopted with a store upgrade.
+
+On open, the configuration table advances from v3 to v4: it drops
+only the previous OutputLimit field. Process calls use the shared
+Signal limit. Do not send Configure.OutputLimit at startup. Keep a
+closed predecessor copy for fallback before the new pair takes the store.
+
+If the stored Renderer uses the Communication chart program, set the
+Renderer again with its new program and a capitalized Look theme
+(`Default`, `Neutral`, `Dark` or `Base`) before drawing. The theme is
+inside its argument text, not a new field in the Matrix schema. The
+translator gives the renderer a private output file as its last
+argument and removes its workspace after the call. The renderer writes
+the PNG there, never on stdout.
+
 ## 0.13.0
 
 Incoming Matrix pictures are downloaded on behalf of the living only after

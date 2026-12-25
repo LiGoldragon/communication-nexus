@@ -76,7 +76,7 @@ fn the_first_listen_only_learns_how_far_the_room_is() {
         vec![words(
             "$Old1",
             LIVING,
-            Place::InThread(EventId("$post0".into())),
+            Place::ThreadRoot(ThreadRoot("$post0".into())),
             "Said before the Nexus listened.",
         )],
         "b1",
@@ -103,13 +103,13 @@ fn his_thread_reply_reaches_the_roots_faculty_and_anothers_is_ignored() {
                 words(
                     "$reply",
                     LIVING,
-                    Place::InThread(EventId("$post0".into())),
+                    Place::ThreadRoot(ThreadRoot("$post0".into())),
                     "Yes, publish it.",
                 ),
                 words(
                     "$someone",
                     "@someone:example.org",
-                    Place::InThread(EventId("$post0".into())),
+                    Place::ThreadRoot(ThreadRoot("$post0".into())),
                     "Not his words.",
                 ),
                 words("$own", MACHINE, Place::Unthreaded, "The Nexus's own post."),
@@ -159,7 +159,7 @@ fn his_reply_to_a_post_reaches_its_faculty() {
             vec![words(
                 "$reply",
                 LIVING,
-                Place::Replying(EventId("$post0".into())),
+                Place::ReplyTo(ReplyTo("$post0".into())),
                 "Not yet.",
             )],
             "b2",
@@ -183,7 +183,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
                 words(
                     "$unknown",
                     LIVING,
-                    Place::InThread(EventId("$not-a-root".into())),
+                    Place::ThreadRoot(ThreadRoot("$not-a-root".into())),
                     "In a thread the Nexus keeps no root of.",
                 ),
             ],
@@ -239,7 +239,7 @@ fn an_unobserved_delivery_is_not_replayed_from_the_old_listen() {
             vec![words(
                 "$reply",
                 LIVING,
-                Place::InThread(EventId("$post0".into())),
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
                 "Yes.",
             )],
             "b2",
@@ -267,7 +267,7 @@ fn an_undelivered_word_is_reported_and_the_listen_kept() {
             vec![words(
                 "$reply",
                 LIVING,
-                Place::InThread(EventId("$post0".into())),
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
                 "Yes.",
             )],
             "b2",
@@ -324,7 +324,7 @@ fn anothers_word_in_no_thread_reaches_no_faculty_even_with_one_set() {
                 words(
                     "$outsider-reply",
                     "@outsider:example.org",
-                    Place::Replying(EventId("$post0".into())),
+                    Place::ReplyTo(ReplyTo("$post0".into())),
                     "And this.",
                 ),
                 words("$His1", LIVING, Place::Unthreaded, "Good morning."),
@@ -401,7 +401,7 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
             vec![words(
                 "$His1",
                 LIVING,
-                Place::InThread(EventId("$post0".into())),
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
                 "Yes.",
             )],
             "b2",
@@ -488,7 +488,7 @@ fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
 fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
-    let in_thread = || Place::InThread(EventId("$post0".into()));
+    let in_thread = || Place::ThreadRoot(ThreadRoot("$post0".into()));
     nexus.translator.listens.lock().unwrap().extend([
         heard(vec![], "b0"),
         heard(vec![words("$Yes1", LIVING, in_thread(), "Yes.")], "b1"),
@@ -551,7 +551,7 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
             vec![words(
                 "$living",
                 LIVING,
-                Place::InThread(EventId("$post0".into())),
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
                 "Ready?",
             )],
             "b1",
@@ -638,13 +638,13 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
                 words(
                     "$Old1",
                     LIVING,
-                    Place::InThread(EventId("$post0".into())),
+                    Place::ThreadRoot(ThreadRoot("$post0".into())),
                     "Earlier.",
                 ),
                 words(
                     "$question",
                     LIVING,
-                    Place::InThread(EventId("$post0".into())),
+                    Place::ThreadRoot(ThreadRoot("$post0".into())),
                     "Need an answer.",
                 ),
             ],

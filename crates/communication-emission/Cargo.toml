@@ -1,6 +1,6 @@
 [package]
 name = "communication-emission"
-version = "0.13.0"
+version = "0.14.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -13,12 +13,14 @@ publish = false
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "signal-communication-nexus/datom", "meta-signal-communication-nexus/datom", "translator-contract/datom"]
-emitting = ["datom", "dep:serde", "dep:serde_json", "dep:base64", "translator-contract/process"]
+emitting = ["datom", "dep:serde", "dep:serde_json", "dep:base64", "dep:tempfile", "translator-contract/process"]
 
 [dependencies]
 signal-communication-nexus.workspace = true
 meta-signal-communication-nexus.workspace = true
 translator-contract.workspace = true
+signal.workspace = true
+nexus.workspace = true
 rkyv.workspace = true
 pulldown-cmark.workspace = true
 serde = { workspace = true, optional = true }
@@ -26,6 +28,7 @@ serde_json = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 datom-codec = { workspace = true, optional = true }
 protos = { workspace = true, optional = true }
+tempfile = { version = "3.27.0", optional = true }
 
 [lints]
 workspace = true

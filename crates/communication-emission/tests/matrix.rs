@@ -16,8 +16,8 @@ use communication_emission::{
 use meta_signal_communication_nexus::{Device, MatrixClient, Program};
 use serde_json::{Value, json};
 use signal_communication_nexus::UserId;
-use signal_communication_nexus::{EventId, Failure, Text};
-use translator_contract::{Bounds, OutputLimit, Timeout};
+use signal_communication_nexus::{EventId, Failure, ReplyTo, Text, ThreadRoot};
+use translator_contract::{Milliseconds, Timeout};
 
 const ROOM: &str = "!chat:example.org";
 
@@ -138,13 +138,13 @@ fn a_sync_is_read_into_words_by_their_place() {
             written(
                 "$thread-reply",
                 "@li:example.org",
-                Place::InThread(EventId("$root".into())),
+                Place::ThreadRoot(ThreadRoot("$root".into())),
                 "Yes, publish it.",
             ),
             written(
                 "$rich-reply",
                 "@li:example.org",
-                Place::Replying(EventId("$root".into())),
+                Place::ReplyTo(ReplyTo("$root".into())),
                 "Not yet.\nAsk me tomorrow.",
             ),
             written(
@@ -275,10 +275,7 @@ fn resolved(name: &str, answer: Value) -> Option<Words> {
     let matrix = InSession {
         client: &matrix_client,
         session: &session,
-        bounds: Bounds {
-            timeout: Timeout(30_000),
-            output_limit: OutputLimit(16_777_216),
-        },
+        timeout: Timeout(Milliseconds(30_000)),
     };
     his_edit().resolved(&matrix, &RoomId(ROOM.into()))
 }
@@ -310,7 +307,7 @@ fn an_edit_is_placed_where_the_message_it_edits_was() {
         Some(Words {
             event_id: EventId("$said".into()),
             user_id: UserId("@li:example.org".into()),
-            place: Place::InThread(EventId("$root".into())),
+            place: Place::ThreadRoot(ThreadRoot("$root".into())),
             text: Text("It's in a thread apparently".into()),
             writing: Writing::Edited,
             incoming_picture_option: None,
@@ -342,10 +339,7 @@ fn called(name: &str, answer: Value) -> Result<Value, Failure> {
     client.matrix_client().matrix(
         Verb::Whoami,
         Request(json!({ "session": {} })),
-        &Bounds {
-            timeout: Timeout(30_000),
-            output_limit: OutputLimit(16_777_216),
-        },
+        &Timeout(Milliseconds(30_000)),
     )
 }
 
@@ -411,10 +405,7 @@ fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
         },
         room_id: RoomId("!fixture:example.org".into()),
         event_id: EventId("$posted".into()),
-        bounds: Bounds {
-            timeout: Timeout(1),
-            output_limit: OutputLimit(1),
-        },
+        timeout: Timeout(Milliseconds(1)),
         post_relation: PostRelation::Thread(target.clone()),
     };
     let mut event = serde_json::json!({

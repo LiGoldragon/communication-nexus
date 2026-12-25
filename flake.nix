@@ -1,7 +1,7 @@
 {
   description = "The Communication Nexus: the channel between the living and the flows, over Matrix, one thread per thing communicated.";
   inputs.base.url = "git+https://github.com/LiGoldragon/build-base?ref=refs/heads/main&rev=a019d3d7daedec5f799fbd11ec85b432a36eb15a";
-  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=e6081fccf52a60b8facd8f66b79f733f5e093689";
+  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=75fa8a10689914efbead641e12c85e787e719a79";
   inputs.ethos.inputs.base.follows = "base";
   outputs =
     { self, base, ethos }:
@@ -82,7 +82,7 @@
           # argument is the Look, the Nexus's configuration.
           renderer = pkgs.writeShellScriptBin "communication-render" ''
             exec ${cli}/libexec/communication-render-launcher \
-              '{ «${browser}/bin/chromium» [ «--headless=new» «--no-sandbox» «--disable-gpu» «--disable-dev-shm-usage» «--no-first-run» «--no-default-browser-check» «--disable-background-networking» «--disable-component-update» «--disable-extensions» «--disable-sync» «--host-resolver-rules=MAP * ~NOTFOUND» «--virtual-time-budget=15000» ] «${mermaid}» ${toString rendering.windowFloor} }' \
+              '{ ${browser}/bin/chromium [ --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-extensions --disable-sync «--host-resolver-rules=MAP * ~NOTFOUND» --virtual-time-budget=15000 ] ${mermaid} ${toString rendering.windowFloor} }' \
               "$@"
           '';
           default = pkgs.symlinkJoin {

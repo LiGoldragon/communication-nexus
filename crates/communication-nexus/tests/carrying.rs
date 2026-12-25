@@ -14,7 +14,7 @@ use nexus::Unobserved;
 use signal_communication_nexus::UserId;
 use signal_communication_nexus::{
     Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, Output, Overhearer,
-    Refusal, Refused_Data, Subject, Text,
+    Refusal, Refused_Data, Subject, Text, ThreadRoot,
 };
 
 fn communication(domain: &str, subject: &str) -> Communication {
@@ -120,8 +120,8 @@ fn a_refused_token_is_forgotten_and_the_next_communicate_signs_in_again() {
         error_code: ErrorCode("M_UNKNOWN_TOKEN".into()),
     });
     nexus.translator.posts.lock().unwrap().extend([
-        Ok(Posting_Data::Posted(EventId("$first".into()))),
-        Ok(Posting_Data::Unposted(refused.clone())),
+        Ok(Posting_Data::EventId(EventId("$first".into()))),
+        Ok(Posting_Data::Failure(refused.clone())),
     ]);
     nexus
         .communicate(&communication("Communication", "One"))
@@ -330,7 +330,7 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
             words_vector: vec![Words {
                 event_id: EventId("$reply".into()),
                 user_id: UserId(LIVING.into()),
-                place: Place::InThread(EventId("$shown0".into())),
+                place: Place::ThreadRoot(ThreadRoot("$shown0".into())),
                 text: Text("The chart is clear.".into()),
                 writing: Writing::Written,
                 incoming_picture_option: None,
@@ -358,7 +358,7 @@ fn an_undrawn_chart_refuses_the_whole_communicate_before_anything_is_posted() {
         .draws
         .lock()
         .unwrap()
-        .push_back(Drawing_Data::Undrawn(failure.clone()));
+        .push_back(Drawing_Data::Failure(failure.clone()));
     assert_eq!(
         nexus.communicate(&charted("The reset rule")),
         Err(Output::CommunicateRefused(Refusal::Undrawn(failure)))
@@ -376,13 +376,13 @@ fn a_second_chart_undrawn_refuses_without_a_post_or_a_show() {
     configure(&nexus, Choosing::Everyone);
     let failure = unreached();
     nexus.translator.draws.lock().unwrap().extend([
-        Drawing_Data::Drawn(Picture {
+        Drawing_Data::Picture(Picture {
             content_uri: ContentUri("mxc://example.org/first".into()),
             width: Width(1),
             height: Height(1),
             size: Size(1),
         }),
-        Drawing_Data::Undrawn(failure.clone()),
+        Drawing_Data::Failure(failure.clone()),
     ]);
     let communication = Communication {
         faculty: faculty("Communication"),
@@ -430,7 +430,7 @@ fn a_failed_show_still_answers_with_the_posts_event_id() {
         .shows
         .lock()
         .unwrap()
-        .push_back(Showing_Data::Unshown(unreached()));
+        .push_back(Showing_Data::Failure(unreached()));
     assert_eq!(
         nexus.communicate(&charted("The reset rule")),
         Ok(EventId("$post0".into()))
@@ -471,13 +471,13 @@ fn a_room_holding_another_account_is_overheard_and_nothing_is_posted() {
         .surveys
         .lock()
         .unwrap()
-        .push_back(Surveying_Data::Surveyed(overheard_by(
+        .push_back(Surveying_Data::Audience(overheard_by(
             "@outsider:example.org",
         )));
     assert_eq!(
         nexus.communicate(&charted("The reset rule")),
         Err(Output::CommunicateRefused(Refusal::Overheard(vec![
-            Overhearer::Account(UserId("@outsider:example.org".into()))
+            Overhearer::UserId(UserId("@outsider:example.org".into()))
         ])))
     );
     assert_eq!(
@@ -496,7 +496,7 @@ fn a_room_open_to_anyone_is_overheard_and_nothing_is_posted() {
         .surveys
         .lock()
         .unwrap()
-        .push_back(Surveying_Data::Surveyed(Audience {
+        .push_back(Surveying_Data::Audience(Audience {
             access: Access::Open,
             ..private()
         }));
@@ -522,7 +522,7 @@ fn a_room_whose_members_cannot_be_read_is_unsurveyed_and_nothing_is_posted() {
         .surveys
         .lock()
         .unwrap()
-        .push_back(Surveying_Data::Unsurveyed(unreached()));
+        .push_back(Surveying_Data::Failure(unreached()));
     assert_eq!(
         nexus.communicate(&communication("Communication", "The reset rule")),
         Err(Output::CommunicateRefused(Refusal::Unsurveyed(unreached())))
@@ -539,8 +539,8 @@ fn an_account_entering_after_the_text_stops_the_pictures() {
     let nexus = nexus(&scratch);
     configure(&nexus, Choosing::Everyone);
     nexus.translator.surveys.lock().unwrap().extend([
-        Surveying_Data::Surveyed(private()),
-        Surveying_Data::Surveyed(overheard_by("@outsider:example.org")),
+        Surveying_Data::Audience(private()),
+        Surveying_Data::Audience(overheard_by("@outsider:example.org")),
     ]);
     let communication = Communication {
         faculty: faculty("Communication"),

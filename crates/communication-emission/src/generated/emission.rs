@@ -13,14 +13,36 @@ extern crate alloc;
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct FlowSocketVariable(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for FlowSocketVariable {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct FlowSocket(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for FlowSocket {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -61,21 +83,54 @@ pub enum DeliveryContext {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct Homeserver(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for Homeserver {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct AccessToken(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for AccessToken {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct RoomId(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for RoomId {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -113,28 +168,72 @@ pub enum PostRelation {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct Batch(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for Batch {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct Chart(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for Chart {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct ContentUri(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for ContentUri {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct Caption(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for Caption {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
@@ -207,8 +306,8 @@ pub struct Audience {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Place {
-    InThread(signal_communication_nexus::EventId),
-    Replying(signal_communication_nexus::EventId),
+    ThreadRoot(signal_communication_nexus::ThreadRoot),
+    ReplyTo(signal_communication_nexus::ReplyTo),
     Unthreaded,
 }
 #[rustfmt::skip]
@@ -227,7 +326,18 @@ pub enum Writing {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct PictureName(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for PictureName {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -263,7 +373,7 @@ pub struct SignIn_Data {
     pub secret_reader: meta_signal_communication_nexus::SecretReader,
     pub credential: meta_signal_communication_nexus::Credential,
     pub device: meta_signal_communication_nexus::Device,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -275,7 +385,7 @@ pub struct OpenRoom_Data {
     pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub living: meta_signal_communication_nexus::Living,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -287,7 +397,7 @@ pub struct Survey_Data {
     pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub room_id: RoomId,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -300,7 +410,7 @@ pub struct Draw_Data {
     pub session: Session,
     pub renderer: meta_signal_communication_nexus::Renderer,
     pub chart: Chart,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -316,7 +426,7 @@ pub struct Post_Data {
     pub subject: signal_communication_nexus::Subject,
     pub text: signal_communication_nexus::Text,
     pub post_relation: PostRelation,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -333,7 +443,7 @@ pub struct Show_Data {
     pub matrix_thread_option: core::option::Option<
         signal_communication_nexus::MatrixThread,
     >,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -347,7 +457,7 @@ pub struct Listen_Data {
     pub room_id: RoomId,
     pub batch_option: core::option::Option<Batch>,
     pub listening: meta_signal_communication_nexus::Listening,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -362,7 +472,7 @@ pub struct Deliver_Data {
     pub text: signal_communication_nexus::Text,
     pub message_reference: signal_communication_nexus::MessageReference,
     pub delivery_context: DeliveryContext,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -383,7 +493,7 @@ pub struct Upload_Data {
     pub matrix_client: meta_signal_communication_nexus::MatrixClient,
     pub session: Session,
     pub file_path: signal_communication_nexus::FilePath,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -397,7 +507,7 @@ pub struct Extend_Data {
     pub room_id: RoomId,
     pub text: signal_communication_nexus::Text,
     pub matrix_thread: signal_communication_nexus::MatrixThread,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -411,7 +521,7 @@ pub struct ReadPost_Data {
     pub room_id: RoomId,
     pub event_id: signal_communication_nexus::EventId,
     pub post_relation: PostRelation,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -428,7 +538,7 @@ pub struct FetchPicture_Data {
     pub incoming_picture: IncomingPicture,
     pub writing: Writing,
     pub media_storage: meta_signal_communication_nexus::MediaStorage,
-    pub bounds: translator_contract::Bounds,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -458,8 +568,8 @@ pub enum Emission {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Signing_Data {
-    SignedIn(Session),
-    Unsigned(signal_communication_nexus::Failure),
+    Session(Session),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -468,8 +578,8 @@ pub enum Signing_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Opening_Data {
-    Opened(RoomId),
-    Unopened(signal_communication_nexus::Failure),
+    RoomId(RoomId),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -478,8 +588,8 @@ pub enum Opening_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Surveying_Data {
-    Surveyed(Audience),
-    Unsurveyed(signal_communication_nexus::Failure),
+    Audience(Audience),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -488,8 +598,8 @@ pub enum Surveying_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Drawing_Data {
-    Drawn(Picture),
-    Undrawn(signal_communication_nexus::Failure),
+    Picture(Picture),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -498,8 +608,8 @@ pub enum Drawing_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Posting_Data {
-    Posted(signal_communication_nexus::EventId),
-    Unposted(signal_communication_nexus::Failure),
+    EventId(signal_communication_nexus::EventId),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -508,8 +618,8 @@ pub enum Posting_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Showing_Data {
-    Shown(signal_communication_nexus::EventId),
-    Unshown(signal_communication_nexus::Failure),
+    EventId(signal_communication_nexus::EventId),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -530,7 +640,7 @@ pub struct Hearing_Data_Heard_Data {
 pub enum Hearing_Data {
     Heard(Hearing_Data_Heard_Data),
     TimelineLimited,
-    Unheard(signal_communication_nexus::Failure),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -549,7 +659,7 @@ pub enum Delivering_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Loading_Data {
-    Loaded(signal_communication_nexus::Text),
+    Text(signal_communication_nexus::Text),
     Unloaded(signal_communication_nexus::Diagnostic),
 }
 #[rustfmt::skip]
@@ -559,9 +669,9 @@ pub enum Loading_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Uploading_Data {
-    Uploaded(Picture),
+    Picture(Picture),
     Unloaded(signal_communication_nexus::Diagnostic),
-    Unuploaded(signal_communication_nexus::Failure),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -570,8 +680,8 @@ pub enum Uploading_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Extending_Data {
-    Extended(signal_communication_nexus::EventId),
-    Unextended(signal_communication_nexus::Failure),
+    EventId(signal_communication_nexus::EventId),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -582,7 +692,7 @@ pub enum Extending_Data {
 pub enum PostReading_Data {
     ReadBack,
     Different,
-    Unread(signal_communication_nexus::Failure),
+    Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -591,7 +701,7 @@ pub enum PostReading_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum PictureFetching_Data {
-    Saved(signal_communication_nexus::FilePath),
+    FilePath(signal_communication_nexus::FilePath),
     Unavailable(signal_communication_nexus::Diagnostic),
 }
 #[rustfmt::skip]
@@ -618,10 +728,6 @@ pub enum Outcome {
 #[rustfmt::skip]
 pub trait Emitted {
     type Outcome;
-}
-#[rustfmt::skip]
-pub trait Emittable<Translator>: Emitted {
-    fn emit(&self, translator: &Translator) -> Self::Outcome;
 }
 #[rustfmt::skip]
 impl Emitted for SignIn_Data {

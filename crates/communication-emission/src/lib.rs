@@ -5,7 +5,7 @@
 //!
 //! With `emitting`, the translator's end: each emission is `Emittable`, the
 //! shared adapter's trait, and is carried out as calls of programs, each one
-//! a `ProcessCall` within its `Bounds`. Every Matrix call is one run of the
+//! a `ProcessCall` within its `Timeout`. Every Matrix call is one run of the
 //! Matrix client program (communication-matrix, on mautrix-go): its verb the
 //! one argument, its request a JSON object on its standard input, its answer
 //! a JSON object on its standard output. The secret reader, the renderer and
@@ -64,11 +64,13 @@ impl LocatingFlow for IngressRouting {
 }
 
 #[cfg(feature = "emitting")]
-pub use calling::{Called, Calling, LastWord, MatrixCalling, Request, Verb, Waiting};
+pub use calling::{
+    Calling, EndingReading, LastWord, MatrixCalling, Request, Returning, Verb, Waiting,
+};
 #[cfg(feature = "emitting")]
 pub use emitting::{Field, Reading, SecretReading};
 #[cfg(feature = "emitting")]
-pub use generated::flow::*;
+pub use generated::flow::{Context, DIGEST as FLOW_DIGEST, FlowLiving, MatrixReply};
 #[cfg(feature = "emitting")]
 pub use matrix::{
     Edit, Editing, Fielded, Filtering, Hearable, InSession, Listenable, Message, PostEventReading,

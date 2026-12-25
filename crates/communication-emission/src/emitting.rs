@@ -13,12 +13,16 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use meta_signal_communication_nexus::{Credential, Device, Entry};
+use nexus::Unobserved;
 use serde_json::{Value, json};
 use signal_communication_nexus::{Diagnostic, EventId, Failure, FilePath, Text, UserId};
-use translator_contract::{Bounds, Emittable, StandardInput};
+use std::io::Read;
+use std::path::PathBuf;
+use translator_contract::{Emittable, StandardInput, Timeout};
 
 use crate::calling::{
-    Called as _, Calling as _, LastWord as _, MatrixCalling as _, Request, Verb, Waiting as _,
+    Calling as _, EndingReading as _, LastWord as _, MatrixCalling as _, Request, Returning as _,
+    Verb, Waiting as _,
 };
 use crate::matrix::{
     Fielded as _, Filtering as _, InSession, Message, PostEventReading as _, Resolving as _,
@@ -61,7 +65,7 @@ impl Field {
 pub struct SecretReading<'reading> {
     pub reader: &'reading str,
     pub entry: &'reading str,
-    pub bounds: &'reading Bounds,
+    pub timeout: &'reading Timeout,
 }
 
 pub trait Reading {
@@ -89,14 +93,16 @@ impl Reading for SecretReading<'_> {
         };
         let returned = self
             .reader
-            .call(arguments, StandardInput::Null, self.bounds)
-            .called()
+            .call(arguments, StandardInput::Null, self.timeout)
+            .returned()
             .map_err(|diagnostic| unread(diagnostic.0))?;
-        if !returned.status.success() {
-            return Err(unread(format!("ended with {}", returned.status)));
+        if !returned.ending.succeeded() {
+            return Err(unread(format!(
+                "ended with {}",
+                returned.ending.description()
+            )));
         }
-        let text = String::from_utf8(returned.stdout)
-            .map_err(|_| unread("answered what is not UTF-8".into()))?;
+        let text = returned.standard_output.0;
         let value = match field {
             Field::Password | Field::AccessToken => {
                 text.lines().next().unwrap_or_default().to_owned()
@@ -129,7 +135,7 @@ impl SigningIn for SignIn_Data {
         SecretReading {
             reader: &self.secret_reader.0,
             entry: &entry.0,
-            bounds: &self.bounds,
+            timeout: &self.timeout,
         }
     }
 
@@ -147,7 +153,7 @@ impl SigningIn for SignIn_Data {
                 "device_id": self.device.0,
                 "initial_device_display_name": self.device.0,
             })),
-            &self.bounds,
+            &self.timeout,
         );
         drop(password);
         let answer = answer?;
@@ -171,7 +177,7 @@ impl SigningIn for SignIn_Data {
             Request(json!({
                 "session": { "homeserver": homeserver, "access_token": token },
             })),
-            &self.bounds,
+            &self.timeout,
         )?;
         Ok(Session {
             homeserver: Homeserver(homeserver),
@@ -190,15 +196,15 @@ impl SigningIn for SignIn_Data {
 impl Emittable for SignIn_Data {
     type Outcome = Signing_Data;
 
-    fn emit(&self) -> Signing_Data {
+    fn emit(&self) -> Result<Signing_Data, Unobserved> {
         let signed_in = match &self.credential {
             Credential::Password(entry) => self.with_password(&self.reading(entry)),
             Credential::AccessToken(entry) => self.with_access_token(&self.reading(entry)),
         };
-        match signed_in {
-            Ok(session) => Signing_Data::SignedIn(session),
-            Err(failure) => Signing_Data::Unsigned(failure),
-        }
+        Ok(match signed_in {
+            Ok(session) => Signing_Data::Session(session),
+            Err(failure) => Signing_Data::Failure(failure),
+        })
     }
 }
 
@@ -214,7 +220,7 @@ macro_rules! sessioned {
                 InSession {
                     client: &self.matrix_client,
                     session: &self.session,
-                    bounds: self.bounds.clone(),
+                    timeout: self.timeout,
                 }
             }
         }
@@ -237,7 +243,7 @@ sessioned!(
 impl Emittable for OpenRoom_Data {
     type Outcome = Opening_Data;
 
-    fn emit(&self) -> Opening_Data {
+    fn emit(&self) -> Result<Opening_Data, Unobserved> {
         let opened = self
             .in_session()
             .call(
@@ -251,10 +257,10 @@ impl Emittable for OpenRoom_Data {
                 }),
             )
             .and_then(|answer| answer.field("room_id"));
-        match opened {
-            Ok(room_id) => Opening_Data::Opened(RoomId(room_id)),
-            Err(failure) => Opening_Data::Unopened(failure),
-        }
+        Ok(match opened {
+            Ok(room_id) => Opening_Data::RoomId(RoomId(room_id)),
+            Err(failure) => Opening_Data::Failure(failure),
+        })
     }
 }
 
@@ -262,15 +268,15 @@ impl Emittable for OpenRoom_Data {
 impl Emittable for Survey_Data {
     type Outcome = Surveying_Data;
 
-    fn emit(&self) -> Surveying_Data {
+    fn emit(&self) -> Result<Surveying_Data, Unobserved> {
         let surveyed = self
             .in_session()
             .call(Verb::State, json!({ "room_id": self.room_id.0 }))
             .and_then(|state| state.audience(&self.session.user_id));
-        match surveyed {
-            Ok(audience) => Surveying_Data::Surveyed(audience),
-            Err(failure) => Surveying_Data::Unsurveyed(failure),
-        }
+        Ok(match surveyed {
+            Ok(audience) => Surveying_Data::Audience(audience),
+            Err(failure) => Surveying_Data::Failure(failure),
+        })
     }
 }
 
@@ -320,11 +326,13 @@ impl Sending for InSession<'_> {
 impl Emittable for Post_Data {
     type Outcome = Posting_Data;
 
-    fn emit(&self) -> Posting_Data {
-        match self.in_session().sent(&self.room_id, self.content()) {
-            Ok(event_id) => Posting_Data::Posted(event_id),
-            Err(failure) => Posting_Data::Unposted(failure),
-        }
+    fn emit(&self) -> Result<Posting_Data, Unobserved> {
+        Ok(
+            match self.in_session().sent(&self.room_id, self.content()) {
+                Ok(event_id) => Posting_Data::EventId(event_id),
+                Err(failure) => Posting_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -332,11 +340,13 @@ impl Emittable for Post_Data {
 impl Emittable for Extend_Data {
     type Outcome = Extending_Data;
 
-    fn emit(&self) -> Extending_Data {
-        match self.in_session().sent(&self.room_id, self.content()) {
-            Ok(event_id) => Extending_Data::Extended(event_id),
-            Err(failure) => Extending_Data::Unextended(failure),
-        }
+    fn emit(&self) -> Result<Extending_Data, Unobserved> {
+        Ok(
+            match self.in_session().sent(&self.room_id, self.content()) {
+                Ok(event_id) => Extending_Data::EventId(event_id),
+                Err(failure) => Extending_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -344,14 +354,14 @@ impl Emittable for Extend_Data {
 impl Emittable for Load_Data {
     type Outcome = Loading_Data;
 
-    fn emit(&self) -> Loading_Data {
-        match std::fs::read_to_string(&self.file_path.0) {
-            Ok(text) => Loading_Data::Loaded(Text(text)),
+    fn emit(&self) -> Result<Loading_Data, Unobserved> {
+        Ok(match std::fs::read_to_string(&self.file_path.0) {
+            Ok(text) => Loading_Data::Text(Text(text)),
             Err(error) => Loading_Data::Unloaded(Diagnostic(format!(
                 "{} could not be read as text: {error}",
                 self.file_path.0
             ))),
-        }
+        })
     }
 }
 
@@ -359,27 +369,27 @@ impl Emittable for Load_Data {
 impl Emittable for Upload_Data {
     type Outcome = Uploading_Data;
 
-    fn emit(&self) -> Uploading_Data {
+    fn emit(&self) -> Result<Uploading_Data, Unobserved> {
         let unloaded = |what: String| {
             Uploading_Data::Unloaded(Diagnostic(format!("{} {what}", self.file_path.0)))
         };
         let bytes = match std::fs::read(&self.file_path.0) {
             Ok(bytes) => bytes,
-            Err(error) => return unloaded(format!("could not be read: {error}")),
+            Err(error) => return Ok(unloaded(format!("could not be read: {error}"))),
         };
         let png = match Png::try_from(bytes) {
             Ok(png) => png,
-            Err(refusal) => return unloaded(format!("is not a PNG: {refusal}")),
+            Err(refusal) => return Ok(unloaded(format!("is not a PNG: {refusal}"))),
         };
-        match self.in_session().uploaded(png) {
-            Ok(picture) => Uploading_Data::Uploaded(picture),
-            Err(failure) => Uploading_Data::Unuploaded(failure),
-        }
+        Ok(match self.in_session().uploaded(png) {
+            Ok(picture) => Uploading_Data::Picture(picture),
+            Err(failure) => Uploading_Data::Failure(failure),
+        })
     }
 }
 
 /// A chart drawn by the renderer program, the chart on its standard input
-/// and a PNG on its standard output.
+/// and the picture in a file made by the translator for this call.
 trait Rendering {
     fn drawn(&self) -> Result<Png, Failure>;
 }
@@ -387,41 +397,63 @@ trait Rendering {
 impl Rendering for Draw_Data {
     fn drawn(&self) -> Result<Png, Failure> {
         let unrendered = |what: String| Failure::Unrendered(Diagnostic(what));
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or_else(|| unrendered("the user runtime directory is not set".into()))?;
+        let directory = tempfile::tempdir_in(runtime).map_err(|error| {
+            unrendered(format!("the picture directory could not be made: {error}"))
+        })?;
+        let mut picture = tempfile::NamedTempFile::new_in(directory.path())
+            .map_err(|error| unrendered(format!("the picture file could not be made: {error}")))?;
+        let output = picture
+            .path()
+            .to_str()
+            .ok_or_else(|| unrendered("the picture path is not text".into()))?;
+        let arguments = self
+            .renderer
+            .argument_vector
+            .iter()
+            .map(|argument| argument.0.clone())
+            .chain(std::iter::once(output.to_owned()))
+            .collect();
         let returned = self
             .renderer
             .program
             .0
             .call(
-                self.renderer
-                    .argument_vector
-                    .iter()
-                    .map(|argument| argument.0.clone())
-                    .collect(),
+                arguments,
                 StandardInput::Text(self.chart.0.clone()),
-                &self.bounds,
+                &self.timeout,
             )
-            .called()
+            .returned()
             .map_err(|diagnostic| unrendered(format!("the renderer {}", diagnostic.0)))?;
-        if !returned.status.success() {
+        if !returned.ending.succeeded() {
             return Err(unrendered(format!(
                 "the renderer ended with {}: {}",
-                returned.status,
-                returned.stderr.last_word()
+                returned.ending.description(),
+                returned.standard_error.0.last_word()
             )));
         }
-        Png::try_from(returned.stdout)
-            .map_err(|refusal| unrendered(format!("the renderer's output is not a PNG: {refusal}")))
+        let mut bytes = Vec::new();
+        picture
+            .read_to_end(&mut bytes)
+            .map_err(|error| unrendered(format!("the picture file could not be read: {error}")))?;
+        Png::try_from(bytes)
+            .map_err(|refusal| unrendered(format!("the renderer's file is not a PNG: {refusal}")))
     }
 }
 
 impl Emittable for Draw_Data {
     type Outcome = Drawing_Data;
 
-    fn emit(&self) -> Drawing_Data {
-        match self.drawn().and_then(|png| self.in_session().uploaded(png)) {
-            Ok(picture) => Drawing_Data::Drawn(picture),
-            Err(failure) => Drawing_Data::Undrawn(failure),
-        }
+    fn emit(&self) -> Result<Drawing_Data, Unobserved> {
+        Ok(
+            match self.drawn().and_then(|png| self.in_session().uploaded(png)) {
+                Ok(picture) => Drawing_Data::Picture(picture),
+                Err(failure) => Drawing_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -430,11 +462,13 @@ impl Emittable for Draw_Data {
 impl Emittable for Show_Data {
     type Outcome = Showing_Data;
 
-    fn emit(&self) -> Showing_Data {
-        match self.in_session().sent(&self.room_id, self.content()) {
-            Ok(event_id) => Showing_Data::Shown(event_id),
-            Err(failure) => Showing_Data::Unshown(failure),
-        }
+    fn emit(&self) -> Result<Showing_Data, Unobserved> {
+        Ok(
+            match self.in_session().sent(&self.room_id, self.content()) {
+                Ok(event_id) => Showing_Data::EventId(event_id),
+                Err(failure) => Showing_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -444,7 +478,7 @@ impl Emittable for Show_Data {
 impl Emittable for Listen_Data {
     type Outcome = Hearing_Data;
 
-    fn emit(&self) -> Hearing_Data {
+    fn emit(&self) -> Result<Hearing_Data, Unobserved> {
         let listening = self
             .listening
             .0
@@ -458,7 +492,7 @@ impl Emittable for Listen_Data {
         }
         let matrix = self.in_session();
         let listened = InSession {
-            bounds: self.bounds.beyond(listening),
+            timeout: self.timeout.beyond(listening),
             ..self.in_session()
         };
         let heard = match listened.call(Verb::Sync, request) {
@@ -471,13 +505,13 @@ impl Emittable for Listen_Data {
                     .and_then(|room| room.pointer("/timeline/limited"))
                     .and_then(Value::as_bool);
                 if self.batch_option.is_some() && limited == Some(true) {
-                    return Hearing_Data::TimelineLimited;
+                    return Ok(Hearing_Data::TimelineLimited);
                 }
                 answer.heard(&self.room_id)
             }
             Err(failure) => Err(failure),
         };
-        match heard {
+        Ok(match heard {
             Ok((messages, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
                 words_vector: messages
                     .into_iter()
@@ -488,8 +522,8 @@ impl Emittable for Listen_Data {
                     .collect(),
                 batch,
             }),
-            Err(failure) => Hearing_Data::Unheard(failure),
-        }
+            Err(failure) => Hearing_Data::Failure(failure),
+        })
     }
 }
 
@@ -503,7 +537,7 @@ impl Listen_Data {
 impl Emittable for Deliver_Data {
     type Outcome = Delivering_Data;
 
-    fn emit(&self) -> Delivering_Data {
+    fn emit(&self) -> Result<Delivering_Data, Unobserved> {
         let flow = &self.located_flow;
         let returned = match flow
             .program
@@ -515,35 +549,40 @@ impl Emittable for Deliver_Data {
                     self.flow_request(),
                 ],
                 StandardInput::Null,
-                &self.bounds,
+                &self.timeout,
             )
-            .called()
+            .returned()
         {
             Ok(returned) => returned,
             Err(diagnostic) => {
-                return Delivering_Data::Undelivered(Diagnostic(format!(
+                return Ok(Delivering_Data::Undelivered(Diagnostic(format!(
                     "the Flow program {}",
                     diagnostic.0
-                )));
+                ))));
             }
         };
-        let answer = String::from_utf8_lossy(&returned.stdout).trim().to_owned();
-        if returned.status.success()
+        let answer = returned.standard_output.0.trim().to_owned();
+        if returned.ending.succeeded()
             && (answer.starts_with("SendAccepted") || answer.starts_with("Sent"))
         {
-            return Delivering_Data::Delivered;
+            return Ok(Delivering_Data::Delivered);
         }
-        let complaint = String::from_utf8_lossy(&returned.stderr).trim().to_owned();
+        let complaint = returned.standard_error.0.trim().to_owned();
         let told = [answer, complaint]
             .into_iter()
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
-        Delivering_Data::Undelivered(Diagnostic(if told.is_empty() {
-            format!("the Flow program ended with {}", returned.status)
-        } else {
-            told
-        }))
+        Ok(Delivering_Data::Undelivered(Diagnostic(
+            if told.is_empty() {
+                format!(
+                    "the Flow program ended with {}",
+                    returned.ending.description()
+                )
+            } else {
+                told
+            },
+        )))
     }
 }
 
@@ -551,18 +590,20 @@ impl Emittable for Deliver_Data {
 impl Emittable for ReadPost_Data {
     type Outcome = PostReading_Data;
 
-    fn emit(&self) -> PostReading_Data {
-        match self.in_session().call(
-            Verb::Event,
-            json!({
-                "room_id": self.room_id.0,
-                "event_id": self.event_id.0,
-            }),
-        ) {
-            Ok(event) if event.matches_post(self) => PostReading_Data::ReadBack,
-            Ok(_) => PostReading_Data::Different,
-            Err(failure) => PostReading_Data::Unread(failure),
-        }
+    fn emit(&self) -> Result<PostReading_Data, Unobserved> {
+        Ok(
+            match self.in_session().call(
+                Verb::Event,
+                json!({
+                    "room_id": self.room_id.0,
+                    "event_id": self.event_id.0,
+                }),
+            ) {
+                Ok(event) if event.matches_post(self) => PostReading_Data::ReadBack,
+                Ok(_) => PostReading_Data::Different,
+                Err(failure) => PostReading_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -571,7 +612,7 @@ impl Emittable for ReadPost_Data {
 impl Emittable for FetchPicture_Data {
     type Outcome = PictureFetching_Data;
 
-    fn emit(&self) -> PictureFetching_Data {
+    fn emit(&self) -> Result<PictureFetching_Data, Unobserved> {
         let answer = self.in_session().call(
             Verb::FetchPicture,
             json!({
@@ -586,13 +627,17 @@ impl Emittable for FetchPicture_Data {
         );
         if let Ok(answer) = answer {
             if let Some(path) = answer.get("path").and_then(Value::as_str) {
-                return PictureFetching_Data::Saved(FilePath(path.to_owned()));
+                return Ok(PictureFetching_Data::FilePath(FilePath(path.to_owned())));
             }
             if let Some(reason) = answer.get("reason").and_then(Value::as_str) {
-                return PictureFetching_Data::Unavailable(Diagnostic(reason.to_owned()));
+                return Ok(PictureFetching_Data::Unavailable(Diagnostic(
+                    reason.to_owned(),
+                )));
             }
         }
-        PictureFetching_Data::Unavailable(Diagnostic("the attachment could not be read".into()))
+        Ok(PictureFetching_Data::Unavailable(Diagnostic(
+            "the attachment could not be read".into(),
+        )))
     }
 }
 
@@ -601,21 +646,21 @@ impl Emittable for FetchPicture_Data {
 impl Emittable for Emission {
     type Outcome = Outcome;
 
-    fn emit(&self) -> Outcome {
+    fn emit(&self) -> Result<Outcome, Unobserved> {
         match self {
-            Emission::SignIn(signing) => Outcome::Signing(signing.emit()),
-            Emission::OpenRoom(opening) => Outcome::Opening(opening.emit()),
-            Emission::Survey(surveying) => Outcome::Surveying(surveying.emit()),
-            Emission::Draw(drawing) => Outcome::Drawing(drawing.emit()),
-            Emission::Post(posting) => Outcome::Posting(posting.emit()),
-            Emission::Show(showing) => Outcome::Showing(showing.emit()),
-            Emission::Listen(listening) => Outcome::Hearing(listening.emit()),
-            Emission::Deliver(delivering) => Outcome::Delivering(delivering.emit()),
-            Emission::Load(loading) => Outcome::Loading(loading.emit()),
-            Emission::Upload(uploading) => Outcome::Uploading(uploading.emit()),
-            Emission::Extend(extending) => Outcome::Extending(extending.emit()),
-            Emission::ReadPost(reading) => Outcome::PostReading(reading.emit()),
-            Emission::FetchPicture(fetching) => Outcome::PictureFetching(fetching.emit()),
+            Emission::SignIn(signing) => signing.emit().map(Outcome::Signing),
+            Emission::OpenRoom(opening) => opening.emit().map(Outcome::Opening),
+            Emission::Survey(surveying) => surveying.emit().map(Outcome::Surveying),
+            Emission::Draw(drawing) => drawing.emit().map(Outcome::Drawing),
+            Emission::Post(posting) => posting.emit().map(Outcome::Posting),
+            Emission::Show(showing) => showing.emit().map(Outcome::Showing),
+            Emission::Listen(listening) => listening.emit().map(Outcome::Hearing),
+            Emission::Deliver(delivering) => delivering.emit().map(Outcome::Delivering),
+            Emission::Load(loading) => loading.emit().map(Outcome::Loading),
+            Emission::Upload(uploading) => uploading.emit().map(Outcome::Uploading),
+            Emission::Extend(extending) => extending.emit().map(Outcome::Extending),
+            Emission::ReadPost(reading) => reading.emit().map(Outcome::PostReading),
+            Emission::FetchPicture(fetching) => fetching.emit().map(Outcome::PictureFetching),
         }
     }
 }

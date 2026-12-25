@@ -20,7 +20,7 @@ use signal_communication_nexus::{
 
 use crate::carried::Carried;
 use crate::carrying::{Carrying, PostDestination, Signing, Uncarried};
-use crate::configuring::{Bounding as _, Readying as _};
+use crate::configuring::{Readying as _, Timing as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
     Hearing_Data, IngressRouting, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data,
@@ -280,7 +280,7 @@ where
         match self.read_post(room, event, PostRelation::Standalone)? {
             PostReading_Data::ReadBack => Ok(receipt.message_reference.clone()),
             PostReading_Data::Different => Err(refused(Refusal::SendMismatch)),
-            PostReading_Data::Unread(_) => Err(refused(Refusal::SendNotRead)),
+            PostReading_Data::Failure(_) => Err(refused(Refusal::SendNotRead)),
         }
     }
 
@@ -317,8 +317,8 @@ where
             .extend_text(&begun, &thread, figures.text)
             .map_err(Output::Unobserved)?
         {
-            Extending_Data::Extended(event) => event,
-            Extending_Data::Unextended(failure) => {
+            Extending_Data::EventId(event) => event,
+            Extending_Data::Failure(failure) => {
                 self.forget_refused(&begun.session, &failure);
                 return Err(refused(Refusal::Unposted(failure)));
             }
@@ -390,7 +390,7 @@ impl<Translator> Nexus<Translator> {
         match self.read_post(room, event, PostRelation::Standalone)? {
             PostReading_Data::ReadBack => Ok((thread, root.subject)),
             PostReading_Data::Different => Err(unknown()),
-            PostReading_Data::Unread(_) => Err(refused(Refusal::SendNotRead)),
+            PostReading_Data::Failure(_) => Err(refused(Refusal::SendNotRead)),
         }
     }
 
@@ -446,7 +446,7 @@ impl<Translator> Nexus<Translator> {
         match self.read_post(room, EventId(root.reply_to.0), relation)? {
             PostReading_Data::ReadBack => {}
             PostReading_Data::Different => return Err(refused(Refusal::ReplyMismatch)),
-            PostReading_Data::Unread(_) => return Err(refused(Refusal::ReplyNotRead)),
+            PostReading_Data::Failure(_) => return Err(refused(Refusal::ReplyNotRead)),
         }
         let proof = VerifiedReply {
             message_reference: reply.message_reference.clone(),
@@ -482,8 +482,8 @@ impl<Translator> Nexus<Translator> {
             .ready()
             .ok_or_else(|| refused(Refusal::Unconfigured))?;
         let session = match self.signed_in(&ready).map_err(Output::Unobserved)? {
-            Signing_Data::SignedIn(session) => session,
-            Signing_Data::Unsigned(failure) => return Err(refused(Refusal::Unsigned(failure))),
+            Signing_Data::Session(session) => session,
+            Signing_Data::Failure(failure) => return Err(refused(Refusal::Unsigned(failure))),
         };
         let reading = ReadPost_Data {
             matrix_client: ready.matrix_client.clone(),
@@ -491,11 +491,11 @@ impl<Translator> Nexus<Translator> {
             room_id,
             event_id,
             post_relation,
-            bounds: ready.bounds(),
+            timeout: ready.timeout(),
         }
         .carried(&self.translator)
         .map_err(Output::Unobserved)?;
-        if let PostReading_Data::Unread(failure) = &reading {
+        if let PostReading_Data::Failure(failure) = &reading {
             self.forget_refused(&session, failure);
         }
         Ok(reading)
@@ -562,7 +562,7 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
     fn read_media(&self) -> Result<MediaSetting, meta_signal_communication_nexus::Output> {
         self.store
             .media()
-            .map(|media| media.map_or(MediaSetting::Unset, MediaSetting::Set))
+            .map(|media| media.map_or(MediaSetting::Unset, MediaSetting::MediaStorage))
             .map_err(meta_signal_communication_nexus::Output::MediaRefused)
     }
 
