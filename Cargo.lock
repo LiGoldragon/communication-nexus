@@ -98,7 +98,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "communication-emission"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "base64",
  "datom-codec",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -140,9 +140,8 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus-daemon"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
- "blake3",
  "communication-emission",
  "communication-nexus",
  "datom-codec",
@@ -159,7 +158,7 @@ dependencies = [
 
 [[package]]
 name = "communication-translator"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "communication-emission",
  "communication-nexus",
@@ -425,8 +424,8 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-communication-nexus"
-version = "0.8.0"
-source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=f28ee845dc2841f68d0792e89bfdc796b7ff9e8c#f28ee845dc2841f68d0792e89bfdc796b7ff9e8c"
+version = "0.9.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=cd6544399c8c470261ef06671c8df35a4148ea8a#cd6544399c8c470261ef06671c8df35a4148ea8a"
 dependencies = [
  "datom-codec",
  "nexus",

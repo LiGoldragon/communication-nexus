@@ -267,7 +267,11 @@ impl Drop for Scratch {
 
 /// A Nexus over a fresh Matrix, with the fake translator.
 pub fn nexus(scratch: &Scratch) -> Nexus<Fake> {
-    let store = Store::open(&scratch.0.join("communication.matrix")).expect("a fresh Matrix");
+    let store = Store::open(
+        &scratch.0.join("communication.matrix"),
+        std::sync::mpsc::channel().0,
+    )
+    .expect("a fresh Matrix");
     Nexus::new(store, Fake::default(), ingress_routing())
 }
 

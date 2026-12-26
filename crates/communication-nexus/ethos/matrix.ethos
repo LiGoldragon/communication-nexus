@@ -1,46 +1,16 @@
 Matrix
 [ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference ]
-  :meta_signal_communication_nexus:[ Configuration IntakeMode IntakeCallId IntakeCall IntakeContinuity QuarantinedMessages MediaStorage ]
+  :meta_signal_communication_nexus:[ Configuration MediaStorage ]
   :communication_emission:[ RoomId Batch ThreadPurpose ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
   InboxSequence.Integer
   InboxRecord.{ MessageReference Faculty Subject Text InboxSequence }
   ReplyReadback.[ AwaitingReadback ReadBack ]
-  RecordedReplyBeforePurpose.{ MessageReference InReplyToReference InboxSequence ReplyReadback }
   RecordedReply.{ MessageReference InReplyToReference InboxSequence ReplyReadback ThreadPurpose }
-  ReferencedMessageBeforePrefixes.{ MessageReference MatrixThread }
   ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued event-id prefix
-  ReferenceFormat.[ Counters EventPrefixes ]
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
   StoredConfiguration.{ Configuration }
-  StoredMedia.{ MediaStorage }
-  PendingIntakeCalls.⟦ IntakeCall ⟧
-  StoredIntake.{ IntakeMode IntakeCallId PendingIntakeCalls IntakeContinuity QuarantinedMessages }
-  UnknownPublicOutcome.{ IntakeCallId }   ; deliberately neither a successful nor a failed request
-  SourceCopyPath.String
-  ReconciledCopyPath.String
-  WitnessPath.String
-  WitnessDigest.String
-  SealDigest.String
-  JournalPosition.Integer
-  HeldMatrixBatch.{ IntakeCallId JournalPosition RoomId Batch }
-  SealedMatrixBatch.{ SealDigest HeldMatrixBatch }
-  RetainedCheckpoint.{ SealedMatrixBatch WitnessDigest }
-  ReconciliationReceipt.{ RetainedCheckpoint }
-  RecoveryInput.[ Inspect.{ SourceCopyPath IntakeCallId }
-                  Reconcile.{ SourceCopyPath ReconciledCopyPath WitnessPath RetainedCheckpoint } ]
-  RecoveryOutput.[ Inspected.SealedMatrixBatch
-                   Reconciled.ReconciliationReceipt
-                   AlreadyReconciled.ReconciliationReceipt
-                   RecoveryRefused.RecoveryRefusal ]
-  RecoveryRefusal.[ NotExactHeldBatch
-                    NoKeptCheckpoint
-                    BoundaryChanged
-                    SealChanged
-                    WitnessChanged
-                    ConflictingReceipt
-                    CannotRead
-                    CannotWrite ] ]
+  StoredMedia.{ MediaStorage } ]
 []
 []
 []

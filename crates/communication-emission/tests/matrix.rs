@@ -10,8 +10,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use communication_emission::{
     AccessToken, Batch, Edit, Hearable as _, Homeserver, InSession, MatrixCalling as _, Message,
-    Place, Request, Resolving as _, RoomId, Session, Syncing as _, Unquoting as _, Verb, Words,
-    Writing,
+    Place, Request, Resolving as _, RoomId, Session, Syncing as _, Timeline, Unquoting as _, Verb,
+    Words, Writing,
 };
 use meta_signal_communication_nexus::{Device, MatrixClient, Program};
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ const SYNC: &str = r##"{
     "join": {
       "!chat:example.org": {
         "timeline": {
-          "limited": false,
+          "limited": true,
           "prev_batch": "t34-23535_0_0",
           "events": [
             {
@@ -128,9 +128,10 @@ fn written(event: &str, sender: &str, place: Place, text: &str) -> Message {
 #[test]
 fn a_sync_is_read_into_words_by_their_place() {
     let sync: serde_json::Value = serde_json::from_str(SYNC).expect("the recorded sync");
-    let (heard, batch) = sync
+    let (heard, timeline, batch) = sync
         .heard(&RoomId(ROOM.into()))
         .expect("an intelligible sync");
+    assert_eq!(timeline, Timeline::OlderLeftOut);
     assert_eq!(batch, Batch("s72595_4483_1934".into()));
     assert_eq!(
         heard,
@@ -173,10 +174,11 @@ fn a_sync_is_read_into_words_by_their_place() {
 fn a_sync_without_the_room_is_heard_empty() {
     let sync: serde_json::Value =
         serde_json::from_str(r#"{ "next_batch": "s1" }"#).expect("a sync");
-    let (heard, batch) = sync
+    let (heard, timeline, batch) = sync
         .heard(&RoomId(ROOM.into()))
         .expect("an intelligible sync");
     assert!(heard.is_empty());
+    assert_eq!(timeline, Timeline::Whole);
     assert_eq!(batch, Batch("s1".into()));
 }
 

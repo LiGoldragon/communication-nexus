@@ -181,6 +181,16 @@ impl datom_codec::Keying for Batch {
     }
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum Timeline {
+    Whole,
+    OlderLeftOut,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -629,6 +639,7 @@ pub enum Showing_Data {
 )]
 pub struct Hearing_Data_Heard_Data {
     pub words_vector: alloc::vec::Vec<Words>,
+    pub timeline: Timeline,
     pub batch: Batch,
 }
 #[rustfmt::skip]
@@ -639,7 +650,6 @@ pub struct Hearing_Data_Heard_Data {
 )]
 pub enum Hearing_Data {
     Heard(Hearing_Data_Heard_Data),
-    TimelineLimited,
     Failure(signal_communication_nexus::Failure),
 }
 #[rustfmt::skip]

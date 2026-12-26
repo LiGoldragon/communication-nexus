@@ -25,8 +25,6 @@ mod intake;
 mod naming;
 mod nexus;
 mod parting;
-mod reconciling;
-mod reference_migration;
 mod referencing;
 mod store;
 mod surveying;
@@ -40,16 +38,10 @@ pub use diagnosing::Diagnosing;
 pub use figuring::{Destination, Figure, Figures, Figuring, Placed};
 pub use generated::library::*;
 pub use generated::matrix::*;
-pub use hearing::{Heard, Hearing, HearingFailure, Placing};
-pub use intake::{AdmittingIntake, ReadingIntake};
+pub use hearing::{Heard, Hearing, Placing};
+pub use intake::{Intake, Running};
 pub use naming::CommunicationNexus;
 pub use nexus::{Changes, Locking, Nexus, Waking};
 pub use parting::{FrontMatter, Part, Parting};
-pub use reconciling::ReconcilingCopy;
-pub use store::{
-    ConfigurationBeforeMatrixClient, ConfigurationBeforeRenderer, ConfigurationWithOutputLimit,
-    Familial, Opening, PreviousOutputLimit, Remembering, Store,
-    StoredConfigurationBeforeMatrixClient, StoredConfigurationBeforeRenderer,
-    StoredConfigurationWithOutputLimit,
-};
+pub use store::{Familial, Opening, Remembering, Store};
 pub use surveying::{Overhearing, Surveying};

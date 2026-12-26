@@ -63,33 +63,3 @@ impl IngressReading for IngressRouting {
         Ok(routes)
     }
 }
-
-/// The start of a handoff may declare a held owner. An open declaration does
-/// not override an existing durable hold.
-pub trait InitialIntakeReading: Sized {
-    fn read_initial_intake() -> Result<Option<Self>, Box<dyn std::error::Error>>;
-}
-
-impl InitialIntakeReading for meta_signal_communication_nexus::IntakeMode {
-    fn read_initial_intake() -> Result<Option<Self>, Box<dyn std::error::Error>> {
-        let field = "COMMUNICATION_INITIAL_INTAKE";
-        let text = match std::env::var(field) {
-            Ok(text) => text,
-            Err(std::env::VarError::NotPresent) => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        let mut budget = Budget {
-            remaining: i64::try_from(signal::MAXIMUM_SIGNAL_BYTES)?,
-            reader: protos::ReaderBudget::try_from(signal::MAXIMUM_SIGNAL_BYTES)?,
-            depth: 0,
-            maximum_depth: i64::try_from(signal::MAXIMUM_SIGNAL_DEPTH)?,
-        };
-        let mode = Potential::<Self>::from(text.trim())
-            .actualize(&mut budget)
-            .map_err(|error| format!("invalid initial intake declaration: {error:?}"))?;
-        if mode == Self::Quarantining {
-            return Err("Communication quarantine must be requested on the held owner".into());
-        }
-        Ok(Some(mode))
-    }
-}

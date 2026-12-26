@@ -6,12 +6,12 @@
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::sync::mpsc;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use communication_nexus::{
-    AdmittingIntake as _, CommunicationNexus, Hearing as _, IngressRouting, Nexus, Opening as _,
-    ReadingIntake as _, Store,
+    CommunicationNexus, Hearing as _, IngressRouting, Locking as _, Nexus, Opening as _, Store,
 };
 use meta_signal_communication_nexus as meta;
 use nexus_exchange::{MemoryPlacing as _, Named as _, ValidAdmission};
@@ -23,7 +23,7 @@ use nexus_serving::{
 use shared_translator::placement::Place;
 use shared_translator::{Caller, PeerIdentity};
 use signal::{Frame, FrameCapacity};
-use signal_communication_nexus::{Answerable as _, Input, Output, Refusal};
+use signal_communication_nexus::{Answerable as _, Diagnostic, Input, Output};
 
 use crate::emitting::PairedTranslator;
 
@@ -44,11 +44,14 @@ impl TransportBounded for Bounds {
 }
 
 /// Everything one served Nexus holds: the Nexus itself, its emissions carried
-/// to its paired translator, its listeners and its bounds.
+/// to its paired translator, its listeners, its bounds, and what ends it: a
+/// stop, or the failure of its store or of a listener.
 pub struct Serving {
     pub nexus: Nexus<PairedTranslator>,
     pub listeners: Listeners<CommunicationNexus>,
     pub bounds: Arc<Bounds>,
+    pub end: Sender<Result<(), Diagnostic>>,
+    pub ended: Mutex<Receiver<Result<(), Diagnostic>>>,
 }
 
 /// The served Nexus, shared by the accepting threads, the hearing and every
@@ -68,37 +71,16 @@ pub trait DaemonStarting: Sized {
         admission: ValidAdmission,
         translator: PeerIdentity,
         ingress_routing: IngressRouting,
-        initial_intake: Option<meta::IntakeMode>,
     ) -> Result<Self, Box<dyn std::error::Error>>;
 
     /// Opens the public socket at once, so a Communicate before the
     /// configuration is ready is answered `Unconfigured`; starts the
-    /// hearing; and serves until a listener fails, answering with that
-    /// failure: the meta accepting and the public accepting each on a
-    /// thread of its own, both sockets' connections on `runtime`.
+    /// hearing; and serves until it is stopped, or the store or a listener
+    /// fails, answering with that failure once the requests taken in have
+    /// ended: the meta accepting and the public accepting each on a thread
+    /// of its own, both sockets' connections on `runtime`.
     fn serve(self, runtime: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>>;
 }
-
-/// The listener that could no longer accept, which ends the daemon.
-#[derive(Debug)]
-pub enum ListenerFailure {
-    /// The meta socket's listener.
-    Meta(std::io::Error),
-    /// The public socket's listener.
-    Public(std::io::Error),
-}
-
-impl std::fmt::Display for ListenerFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let title = CommunicationNexus::title().0;
-        match self {
-            Self::Meta(error) => write!(formatter, "{title} meta listener failed: {error}"),
-            Self::Public(error) => write!(formatter, "{title} public listener failed: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for ListenerFailure {}
 
 impl DaemonStarting for Daemon {
     fn bind(
@@ -106,26 +88,26 @@ impl DaemonStarting for Daemon {
         admission: ValidAdmission,
         translator: PeerIdentity,
         ingress_routing: IngressRouting,
-        initial_intake: Option<meta::IntakeMode>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let listeners = Listeners::<CommunicationNexus>::bind(place, admission, translator)?;
         let lane = EmissionLane::from(listeners.paths().translator.clone());
         // The shared layer names `<name>.memory`; this Nexus's store is a
         // Matrix, which matrix-engine keeps as `<name>.matrix`.
+        let (end, ended) = mpsc::channel();
         let store = Store::open(
             &place
                 .memory_path(CommunicationNexus::name())
                 .with_extension("matrix"),
+            end.clone(),
         )
         .map_err(|diagnostic| diagnostic.0)?;
-        store
-            .prepare_intake(initial_intake)
-            .map_err(|diagnostic| diagnostic.0)?;
         Ok(Self {
             serving: Arc::new(Serving {
                 nexus: Nexus::new(store, PairedTranslator { lane, admission }, ingress_routing),
                 listeners,
                 bounds: Arc::new(Bounds { admission }),
+                end,
+                ended: Mutex::new(ended),
             }),
         })
     }
@@ -134,7 +116,7 @@ impl DaemonStarting for Daemon {
         use tokio::signal::unix::{SignalKind, signal};
 
         // The pair's ordered shutdown keeps the translator alive until
-        // this daemon has finished its already admitted work.
+        // this daemon has finished the work it took in.
         let (mut terminate, mut interrupt) = {
             let _entered = runtime.enter();
             (
@@ -142,29 +124,24 @@ impl DaemonStarting for Daemon {
                 signal(SignalKind::interrupt())?,
             )
         };
-        let listener = self.serving.listeners.stage_public()?;
-        self.serving.listeners.publish_public(listener);
-        let hearing = Arc::clone(&self.serving);
-        std::thread::spawn(move || hearing.nexus.hear());
-        let (failed, failure) = mpsc::channel();
-        let shutting_down = Arc::clone(&self.serving);
-        let stopped = failed.clone();
+        let end = self.serving.end.clone();
         runtime.spawn(async move {
             tokio::select! {
                 _ = terminate.recv() => {}
                 _ = interrupt.recv() => {}
             }
-            let _ = tokio::task::spawn_blocking(move || {
-                shutting_down.nexus.store.drain_for_shutdown();
-                let _ = stopped.send(Ok(()));
-            })
-            .await;
+            let _ = end.send(Ok(()));
+        });
+        let listener = self.serving.listeners.stage_public()?;
+        self.serving.listeners.publish_public(listener);
+        let hearing = Arc::clone(&self.serving);
+        std::thread::spawn(move || {
+            let _ = hearing.end.send(Err(hearing.nexus.hear()));
         });
         // The meta socket admits the paired translator alone; each of its
         // connections is served on the runtime, side by side.
         let meta = Arc::new(self.clone());
         let meta_runtime = runtime.clone();
-        let meta_failed = failed.clone();
         std::thread::spawn(move || {
             let error = loop {
                 match meta.serving.listeners.accept_meta() {
@@ -175,14 +152,14 @@ impl DaemonStarting for Daemon {
                             meta.serving.bounds.admission,
                         ));
                     }
-                    Err(error) => break error,
+                    Err(error) => break format!("the meta listener failed: {error}"),
                 }
             };
-            let _ = meta_failed.send(Err(ListenerFailure::Meta(error)));
+            let _ = meta.serving.end.send(Err(Diagnostic(error)));
         });
         // The public socket keeps nobody out: every caller, the translator or a
         // direct one, has the one authority this Nexus's PeerAdmitting names.
-        let public = self;
+        let public = self.clone();
         std::thread::spawn(move || {
             let error = loop {
                 match public.serving.listeners.accept_public(&public) {
@@ -194,12 +171,14 @@ impl DaemonStarting for Daemon {
                             Arc::clone(&public.serving.bounds),
                         ));
                     }
-                    Err(error) => break error,
+                    Err(error) => break format!("the public listener failed: {error}"),
                 }
             };
-            let _ = failed.send(Err(ListenerFailure::Public(error)));
+            let _ = public.serving.end.send(Err(Diagnostic(error)));
         });
-        failure.recv()?.map_err(Into::into)
+        let ended = self.serving.ended.locked().recv()?;
+        self.serving.nexus.intake.stop();
+        ended.map_err(|diagnostic| diagnostic.0.into())
     }
 }
 
@@ -263,43 +242,18 @@ impl PublicServing for Daemon {
         _configuration: Arc<Bounds>,
     ) -> Reply<Output, Infallible, Infallible> {
         // Inbox reads the persisted view without contacting Matrix or
-        // changing the store. It is not an intake call, even while held.
-        if let Input::Inbox(_) = &input {
-            return Reply::Once(input.answer(&self.serving.nexus));
-        }
-        let permit = match self
-            .serving
-            .nexus
-            .store
-            .admit_intake(meta::IntakeCallKind::PublicRequest)
-        {
-            Ok(Some(permit)) => permit,
-            Ok(None) => {
+        // changing the store. It is answered even while held.
+        let _running = if matches!(input, Input::Inbox(_)) {
+            None
+        } else {
+            let Some(running) = self.serving.nexus.intake.enter() else {
                 return Reply::Once(Output::Unobserved(Unobserved::Rejection(
                     Rejection::Unadmitted,
                 )));
-            }
-            Err(diagnostic) => {
-                return Reply::Once(Output::CommunicateRefused(Refusal::Unrecorded(diagnostic)));
-            }
+            };
+            Some(running)
         };
-        let read_only = matches!(
-            input,
-            Input::VerifyReply(_)
-                | Input::VerifyInboxReply(_)
-                | Input::VerifySend(_)
-                | Input::VerifyThreadPost(_)
-        );
-        let output = input.answer(&self.serving.nexus);
-        if (read_only || output.accounts_for_posting())
-            && let Err(diagnostic) = permit.settled()
-        {
-            eprintln!(
-                "Communication could not keep a public settlement: {}",
-                diagnostic.0
-            );
-        }
-        Reply::Once(output)
+        Reply::Once(input.answer(&self.serving.nexus))
     }
 
     fn carried(&self, _grant: &(), _closing: &Arc<SubscriptionClosing>) -> bool {
@@ -315,37 +269,5 @@ impl PublicServing for Daemon {
             Frame::Opened(never) | Frame::Lagged(never) => match never {},
             Frame::Changed(never) => match never {},
         }
-    }
-}
-
-/// Output observed before any posting, or after the complete call succeeded.
-/// A transport miss or a refusal returned after a partial thread says nothing
-/// about the effects of the missing part.
-trait AccountsForPosting {
-    fn accounts_for_posting(&self) -> bool;
-}
-
-impl AccountsForPosting for Output {
-    fn accounts_for_posting(&self) -> bool {
-        matches!(
-            self,
-            Self::Communicated(_)
-                | Self::CommunicatedInThread(_)
-                | Self::CommunicatedFile(_)
-                | Self::CommunicatedReferenced(_)
-                | Self::Replied(_)
-                | Self::InboxReplyPosted(_)
-                | Self::CommunicatedFileReferenced(_)
-                | Self::ThreadStarted(_)
-                | Self::ThreadPosted(_)
-                | Self::CommunicateRefused(
-                    Refusal::Unconfigured
-                        | Refusal::Unchosen(_)
-                        | Refusal::UnknownMessageReference(_)
-                        | Refusal::EmptyThreadDescription
-                        | Refusal::UnknownThread
-                        | Refusal::SendNotRead
-                )
-        )
     }
 }

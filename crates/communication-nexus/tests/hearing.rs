@@ -4,16 +4,16 @@ mod fake;
 
 use communication_nexus::emission::{
     Batch, Delivering_Data, Emission, Hearing_Data, Hearing_Data_Heard_Data, Place, PostRelation,
-    RoomId, Thread_Data, ThreadPurpose, Words, Writing,
+    RoomId, Thread_Data, ThreadPurpose, Timeline, Words, Writing,
 };
 use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
-use meta_signal_communication_nexus::{Choosing, Listening, Living, Set};
+use meta_signal_communication_nexus::{Choosing, Listening, Living, Missed, Set, Untold_Data};
 use nexus::Unobserved;
 use signal_communication_nexus::{
-    Answering as _, Communication, EventId, MatrixThread, ReplyTo, Subject, Text, ThreadRoom,
-    ThreadRoot, UserId,
+    Answering as _, Communication, Diagnostic, EventId, MatrixThread, ReplyTo, Subject, Text,
+    ThreadRoom, ThreadRoot, UserId,
 };
 
 fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
@@ -30,6 +30,7 @@ fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
 fn heard(words: Vec<Words>, batch: &str) -> Hearing_Data {
     Hearing_Data::Heard(Hearing_Data_Heard_Data {
         words_vector: words,
+        timeline: Timeline::Whole,
         batch: Batch(batch.into()),
     })
 }
@@ -58,18 +59,22 @@ fn batch_kept(nexus: &communication_nexus::Nexus<fake::Fake>) -> Option<Batch> {
         .and_then(|chat| chat.batch_option)
 }
 
+fn missed(nexus: &communication_nexus::Nexus<fake::Fake>) -> Vec<Missed> {
+    nexus.read_intake().expect("readable").missed_vector
+}
+
 #[test]
 fn the_hearing_waits_until_ready_and_a_room_is_kept() {
     let scratch = Scratch::new();
     let nexus = nexus(&scratch);
-    assert_eq!(nexus.hear_once(), Heard::Waiting);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Waiting));
     configure(&nexus, Choosing::Everyone);
-    assert_eq!(nexus.hear_once(), Heard::Waiting);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Waiting));
     assert!(nexus.translator.sent().is_empty());
 }
 
 #[test]
-fn the_first_listen_only_learns_how_far_the_room_is() {
+fn what_he_answers_before_the_first_listen_is_heard() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     nexus.translator.listens.lock().unwrap().push_back(heard(
@@ -81,8 +86,8 @@ fn the_first_listen_only_learns_how_far_the_room_is() {
         )],
         "b1",
     ));
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert!(nexus.translator.delivered().is_empty());
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.translator.delivered().len(), 1);
     assert_eq!(
         nexus.store.chat().expect("readable"),
         Some(Chat {
@@ -117,8 +122,8 @@ fn his_thread_reply_reaches_the_roots_faculty_and_anothers_is_ignored() {
             "b2",
         ),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 1);
     assert_eq!(delivered[0].faculty, faculty("Communication"));
@@ -165,8 +170,8 @@ fn his_reply_to_a_post_reaches_its_faculty() {
             "b2",
         ),
     ]);
-    nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered[0].faculty, faculty("Communication"));
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
@@ -196,9 +201,9 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
         .lock()
         .unwrap()
         .extend([heard(vec![], "b0"), morning()]);
-    nexus.hear_once();
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     unthreaded(&nexus, None);
-    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert!(nexus.translator.delivered().is_empty());
     unthreaded(&nexus, Some(faculty("Inbox")));
     nexus
@@ -207,7 +212,7 @@ fn unthreaded_words_go_nowhere_unset_and_to_the_unthreaded_faculty_once_set() {
         .lock()
         .unwrap()
         .push_back(morning());
-    assert_eq!(nexus.hear_once(), Heard::Kept(2));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 2);
     for delivery in &delivered {
@@ -251,9 +256,17 @@ fn an_unobserved_delivery_is_not_replayed_from_the_old_listen() {
         .lock()
         .unwrap()
         .push_back(Err(Unobserved::Unanswered));
-    nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(0));
-    assert_eq!(nexus.translator.delivered().len(), 1);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    let delivered = nexus.translator.delivered();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(
+        missed(&nexus),
+        [Missed::Untold(Untold_Data {
+            message_reference: delivered[0].message_reference.clone(),
+            diagnostic: Diagnostic("Unanswered".into()),
+        })]
+    );
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
 
@@ -278,11 +291,18 @@ fn an_undelivered_word_is_reported_and_the_listen_kept() {
         .deliveries
         .lock()
         .unwrap()
-        .push_back(Ok(Delivering_Data::Undelivered(
-            signal_communication_nexus::Diagnostic("SendRefused".into()),
-        )));
-    nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(0));
+        .push_back(Ok(Delivering_Data::Undelivered(Diagnostic(
+            "SendRefused".into(),
+        ))));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(
+        missed(&nexus),
+        [Missed::Untold(Untold_Data {
+            message_reference: nexus.translator.delivered()[0].message_reference.clone(),
+            diagnostic: Diagnostic("SendRefused".into()),
+        })]
+    );
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
 
@@ -332,8 +352,8 @@ fn anothers_word_in_no_thread_reaches_no_faculty_even_with_one_set() {
             "b2",
         ),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 1);
     assert_eq!(delivered[0].text, Text("Good morning.".into()));
@@ -351,7 +371,7 @@ fn a_new_living_forgets_the_room_and_the_same_living_keeps_it() {
         .configure(&Set::Living(Living("@another:example.org".into())))
         .expect("a value kept");
     assert_eq!(nexus.store.chat().expect("readable"), None);
-    assert_eq!(nexus.hear_once(), Heard::Waiting);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Waiting));
 }
 
 #[test]
@@ -371,7 +391,7 @@ fn a_listen_answering_after_the_living_changed_is_dropped() {
         ),
     ]);
     unthreaded(&nexus, Some(faculty("System")));
-    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let (begun, begun_seen) = std::sync::mpsc::channel();
     let (answer, answered) = std::sync::mpsc::channel();
     *nexus.translator.listen_gate.lock().unwrap() = Some(ListenGate {
@@ -385,7 +405,7 @@ fn a_listen_answering_after_the_living_changed_is_dropped() {
             .configure(&Set::Living(Living("@another:example.org".into())))
             .expect("a value kept");
         answer.send(()).unwrap();
-        assert_eq!(hearing.join().unwrap(), Heard::Stale);
+        assert_eq!(hearing.join().unwrap(), Ok(Heard::Stale));
     });
     assert!(nexus.translator.delivered().is_empty());
     assert_eq!(nexus.store.chat().expect("readable"), None);
@@ -407,7 +427,7 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
             "b2",
         ),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let (begun, begun_seen) = std::sync::mpsc::channel();
     let (answer, answered) = std::sync::mpsc::channel();
     *nexus.translator.listen_gate.lock().unwrap() = Some(ListenGate {
@@ -421,7 +441,7 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
             .configure(&Set::Listening(Listening(10)))
             .expect("a value kept");
         answer.send(()).unwrap();
-        assert_eq!(hearing.join().unwrap(), Heard::Kept(1));
+        assert_eq!(hearing.join().unwrap(), Ok(Heard::Kept));
     });
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
@@ -459,10 +479,10 @@ fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
             "b2",
         ),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     unthreaded(&nexus, Some(faculty("System")));
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 2);
     let edit = &delivered[1];
@@ -494,9 +514,9 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
         heard(vec![words("$Yes1", LIVING, in_thread(), "Yes.")], "b1"),
         heard(vec![edited("$Yes1", in_thread(), "Yes, ship it.")], "b2"),
     ]);
-    nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     let edit = &delivered[1];
     assert_eq!(edit.faculty, faculty("Communication"));
@@ -532,11 +552,90 @@ fn an_edit_of_words_that_reached_no_thread_reaches_none() {
             "b2",
         ),
     ]);
-    nexus.hear_once();
-    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     unthreaded(&nexus, Some(faculty("Inbox")));
-    assert_eq!(nexus.hear_once(), Heard::Kept(0));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert!(nexus.translator.delivered().is_empty());
+    assert_eq!(
+        missed(&nexus),
+        [
+            Missed::Unplaced(EventId("$plain".into())),
+            Missed::UnknownEdit(EventId("$plain".into())),
+        ]
+    );
+}
+
+#[test]
+fn a_held_intake_hears_nothing_and_a_listen_that_ends_in_it_is_heard_again() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    let answered = || {
+        heard(
+            vec![words(
+                "$reply",
+                LIVING,
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
+                "Yes.",
+            )],
+            "b1",
+        )
+    };
+    nexus
+        .translator
+        .listens
+        .lock()
+        .unwrap()
+        .push_back(answered());
+    let (begun, begun_seen) = std::sync::mpsc::channel();
+    let (answer, gate) = std::sync::mpsc::channel();
+    *nexus.translator.listen_gate.lock().unwrap() = Some(ListenGate {
+        begun,
+        answer: gate,
+    });
+    std::thread::scope(|scope| {
+        let hearing = scope.spawn(|| nexus.hear_once());
+        begun_seen.recv().unwrap();
+        nexus.hold_intake().expect("held");
+        answer.send(()).unwrap();
+        assert_eq!(hearing.join().unwrap(), Ok(Heard::Stale));
+    });
+    assert_eq!(nexus.hear_once(), Ok(Heard::Waiting));
+    assert!(nexus.translator.delivered().is_empty());
+    nexus.resume_intake().expect("open");
+    nexus
+        .translator
+        .listens
+        .lock()
+        .unwrap()
+        .push_back(answered());
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.translator.delivered().len(), 1);
+}
+
+#[test]
+fn what_the_homeserver_leaves_out_is_told() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus
+        .translator
+        .listens
+        .lock()
+        .unwrap()
+        .push_back(Hearing_Data::Heard(Hearing_Data_Heard_Data {
+            words_vector: vec![words(
+                "$last",
+                LIVING,
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
+                "The newest.",
+            )],
+            timeline: Timeline::OlderLeftOut,
+            batch: Batch("b1".into()),
+        }));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(missed(&nexus), [Missed::OlderLeftOut]);
+    assert_eq!(nexus.translator.delivered().len(), 1);
+    assert_eq!(batch_kept(&nexus), Some(Batch("b1".into())));
 }
 
 #[test]
@@ -557,8 +656,8 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
             "b1",
         ),
     ]);
-    assert_eq!(first.hear_once(), Heard::Learned);
-    assert_eq!(first.hear_once(), Heard::Kept(1));
+    assert_eq!(first.hear_once(), Ok(Heard::Kept));
+    assert_eq!(first.hear_once(), Ok(Heard::Kept));
     let incoming = first.translator.delivered()[0].message_reference.clone();
     drop(first);
 
@@ -657,8 +756,8 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
             signal_communication_nexus::Diagnostic("no Flow route".into()),
         )),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::KeptUnsettled(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let latest = nexus.inbox(&inbox).unwrap();
     assert_eq!(latest.len(), 1);
     assert_eq!(latest[0].text, Text("Need an answer.".into()));

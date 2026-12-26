@@ -4,9 +4,7 @@
 use std::collections::HashMap;
 
 use matrix_engine::{
-    Decision, Engine, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
-    MatrixVersion, QueryPlan, RecordKey, SchemaHash, TableDescriptor, TableName, TableReference,
-    UpgradeFrom, UpgradeOutcome,
+    Engine, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash, TableDescriptor, TableName,
 };
 use signal_communication_nexus::{
     AnswerStatus, Diagnostic, Faculty, InReplyToReference, InboxMessage, MessageReference, Subject,
@@ -15,9 +13,7 @@ use signal_communication_nexus::{
 
 use crate::diagnosing::Diagnosing as _;
 use crate::emission::{RoomId, ThreadPurpose};
-use crate::generated::matrix::{
-    InboxRecord, InboxSequence, RecordedReply, RecordedReplyBeforePurpose, ReplyReadback,
-};
+use crate::generated::matrix::{InboxRecord, InboxSequence, RecordedReply, ReplyReadback};
 use crate::nexus::Locking as _;
 use crate::store::{Familial, Store};
 
@@ -31,62 +27,13 @@ impl Familial for InboxRecord {
     }
 }
 
-impl MatrixDefinition for RecordedReplyBeforePurpose {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(1)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-reply-v1")
-    }
-}
-
-impl MatrixDefinition for RecordedReply {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(2)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-reply-v2")
-    }
-}
-
-impl UpgradeFrom<RecordedReplyBeforePurpose> for RecordedReply {
-    type Refusal = std::convert::Infallible;
-
-    fn upgrade_from(before: RecordedReplyBeforePurpose) -> Decision<Self, Self::Refusal> {
-        Decision::Ready(Self {
-            message_reference: before.message_reference,
-            in_reply_to_reference: before.in_reply_to_reference,
-            inbox_sequence: before.inbox_sequence,
-            reply_readback: before.reply_readback,
-            thread_purpose: ThreadPurpose::Continuation,
-        })
-    }
-}
-
 impl Familial for RecordedReply {
     fn descriptor() -> TableDescriptor<Self> {
         TableDescriptor::new(
-            // The table coordinate stays fixed across the family's formats.
             TableName::new("communication_replies_v1"),
             FamilyName::new("communication-reply"),
-            Self::schema_hash(),
+            SchemaHash::for_label("communication-reply-v2"),
         )
-        .with_predecessor::<RecordedReplyBeforePurpose>()
-    }
-}
-
-pub(crate) fn open_replies(
-    engine: &mut Engine,
-) -> Result<TableReference<RecordedReply>, Diagnostic> {
-    match engine.upgrade_table::<RecordedReplyBeforePurpose, _>(RecordedReply::descriptor()) {
-        UpgradeOutcome::Upgraded(receipt) => Ok(receipt.table()),
-        UpgradeOutcome::AlreadyCurrent(table) => Ok(table),
-        UpgradeOutcome::Refused(refusal) => match *refusal.reason() {},
-        UpgradeOutcome::Failed(failure) => Err(Diagnostic(format!(
-            "the reply receipts could not be upgraded: {failure:?}"
-        ))),
     }
 }
 
@@ -167,10 +114,7 @@ impl Store {
         } else {
             commit.assert(self.inbox, entry)
         };
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
-        Ok(())
+        self.commit(&engine, commit)
     }
 
     pub(crate) fn keep_posted_reply(
@@ -190,10 +134,7 @@ impl Store {
                 thread_purpose: purpose,
             },
         );
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
-        Ok(())
+        self.commit(&engine, commit)
     }
 
     pub(crate) fn recorded_reply(
@@ -214,10 +155,7 @@ impl Store {
         let engine = self.engine.locked();
         entry.reply_readback = ReplyReadback::ReadBack;
         let commit = engine.begin_atomic_commit().mutate(self.replies, entry);
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
-        Ok(())
+        self.commit(&engine, commit)
     }
 
     pub(crate) fn latest_messages(

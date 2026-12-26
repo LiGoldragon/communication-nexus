@@ -28,8 +28,7 @@ Emission
             Failure ]
   Showing.[ EventId
             Failure ]
-  Hearing.[ Heard.{ ⟦ Words ⟧ Batch }
-            TimelineLimited
+  Hearing.[ Heard.{ ⟦ Words ⟧ Timeline Batch }
             Failure ]
   Delivering.[ Delivered
                Undelivered.Diagnostic ]      ; what Flow or its program answered
@@ -58,6 +57,8 @@ Emission
   PostRelation.[ Standalone                  ; a room message or a new thread's first message
                  Thread.{ ThreadRoot ReplyTo ThreadPurpose } ]
   Batch.String                               ; how far the room is heard
+  Timeline.[ Whole                           ; all that was said since the last listen
+             OlderLeftOut ]                  ; more was said than one listen holds: the newest alone
   Chart.String                               ; a Mermaid chart, as written
   ContentUri.String                          ; the homeserver's name for an uploaded file
   Caption.String                             ; what a picture is shown with

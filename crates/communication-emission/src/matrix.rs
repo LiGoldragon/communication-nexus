@@ -12,7 +12,7 @@ use translator_contract::Timeout;
 use crate::calling::{MatrixCalling as _, Request, Verb};
 use crate::{
     Access, Audience, Batch, IncomingPicture, PictureName, Place, PostRelation, ReadPost_Data,
-    RoomId, Session, ThreadPurpose, Words, Writing,
+    RoomId, Session, ThreadPurpose, Timeline, Words, Writing,
 };
 
 /// The session as the Matrix client reads it: the homeserver, the access
@@ -269,23 +269,31 @@ pub struct Edit {
     pub picture: Option<IncomingPicture>,
 }
 
-/// What a sync answered for one room: its messages, and how far the room is
-/// heard after it.
+/// What a sync answered for one room: its messages, whether they are all
+/// that was said since the last, and how far the room is heard after it.
 pub trait Syncing {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Batch), Failure>;
+    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Timeline, Batch), Failure>;
 }
 
 impl Syncing for Value {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Batch), Failure> {
+    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Timeline, Batch), Failure> {
         let batch = Batch(self.field("next_batch")?);
-        let messages = self
+        let timeline = self
             .pointer("/rooms/join")
             .and_then(|joined| joined.get(&room.0))
-            .and_then(|joined| joined.pointer("/timeline/events"))
+            .and_then(|joined| joined.get("timeline"));
+        let messages = timeline
+            .and_then(|timeline| timeline.get("events"))
             .and_then(Value::as_array)
             .map(|events| events.iter().filter_map(Value::message).collect())
             .unwrap_or_default();
-        Ok((messages, batch))
+        let limited = timeline.and_then(|timeline| timeline.get("limited"));
+        let timeline = if limited == Some(&Value::Bool(true)) {
+            Timeline::OlderLeftOut
+        } else {
+            Timeline::Whole
+        };
+        Ok((messages, timeline, batch))
     }
 }
 

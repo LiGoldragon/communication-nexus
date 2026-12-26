@@ -1,5 +1,23 @@
 # Upgrades
 
+## 0.15.0 — no intake kept in the store
+
+Every start is open, and what is said is heard. The store keeps no calls,
+no intake, no quarantine and no unknown outcomes; a store that 0.14.0 wrote
+opens as it is, and those tables in it are left alone. `ReadIntake` answers
+with the mode, the number of requests running, how the last listen ended and
+what was missed since the start: all of it in memory. Meta is 0.9.0:
+`QuarantinePriorIntake` and `SettlePublicUnknown` are gone, and so are
+`communication-reconcile` and `COMMUNICATION_INITIAL_INTAKE`, which a unit
+may still set and nothing reads.
+
+A store that was last opened by a version before 0.14.0 must be opened once
+by 0.14.0: the older formats are not read any more.
+
+What a homeserver left out of a listen, a notice that Flow did not take, an
+edit of nothing known and words with no thread to go to are named in
+`ReadIntake`. A write that the store refuses ends the daemon with its error.
+
 ## 0.14.0 — Communication on the new Ethos
 
 Move the ordinary and meta contracts, the Nexus pair and the clients

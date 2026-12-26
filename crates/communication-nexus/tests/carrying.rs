@@ -324,6 +324,7 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
     nexus.translator.listens.lock().unwrap().extend([
         Hearing_Data::Heard(Hearing_Data_Heard_Data {
             words_vector: vec![],
+            timeline: communication_nexus::emission::Timeline::Whole,
             batch: Batch("b1".into()),
         }),
         Hearing_Data::Heard(Hearing_Data_Heard_Data {
@@ -335,11 +336,12 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
                 writing: Writing::Written,
                 incoming_picture_option: None,
             }],
+            timeline: communication_nexus::emission::Timeline::Whole,
             batch: Batch("b2".into()),
         }),
     ]);
-    assert_eq!(nexus.hear_once(), Heard::Learned);
-    assert_eq!(nexus.hear_once(), Heard::Kept(1));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered.len(), 1);
     assert_eq!(delivered[0].faculty, faculty("Communication"));

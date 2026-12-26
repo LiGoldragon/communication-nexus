@@ -9,7 +9,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{
-    Configuration, ConfigurationRefusal, IntakeStatus, MediaSetting, MediaStorage, Set,
+    Configuration, ConfigurationRefusal, IntakeMode, IntakeStatus, MediaSetting, MediaStorage, Set,
 };
 use signal_communication_nexus::{
     Communication, Diagnostic, EventId, Faculty, FileCommunication, InboxMessage,
@@ -29,8 +29,8 @@ use crate::emission::{
     Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
 };
 use crate::figuring::Figuring as _;
-use crate::generated::matrix::{RecordedReply, Root};
-use crate::intake::ReadingIntake as _;
+use crate::generated::matrix::{Chat, RecordedReply, Root};
+use crate::intake::Intake;
 use crate::referencing::message_at;
 use crate::store::{Remembering as _, Store};
 use crate::surveying::Surveying as _;
@@ -45,6 +45,10 @@ pub struct Nexus<Translator> {
     pub serial: Mutex<()>,
     pub session: Mutex<Option<Session>>,
     pub changes: Changes,
+    pub intake: Intake,
+    /// How far the room is heard. The Matrix keeps it only when something
+    /// was said.
+    pub(crate) reached: Mutex<Option<Chat>>,
 }
 
 /// What the hearing waits on: a count of the changes to the configuration
@@ -66,6 +70,8 @@ impl<Translator> Nexus<Translator> {
             serial: Mutex::new(()),
             session: Mutex::new(None),
             changes: Changes::default(),
+            intake: Intake::default(),
+            reached: Mutex::new(None),
         }
     }
     /// Records a receipt only after the homeserver has returned the posted
@@ -567,51 +573,17 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
     }
 
     fn hold_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output::IntakeRefused;
-        self.store.hold_intake().map_err(IntakeRefused)?;
-        self.store.read_intake().map_err(IntakeRefused)
+        Ok(self.intake.set(IntakeMode::Held))
     }
 
     fn read_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
-        self.store
-            .read_intake()
-            .map_err(meta_signal_communication_nexus::Output::IntakeRefused)
-    }
-
-    fn quarantine_prior_intake(
-        &self,
-    ) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output::IntakeRefused;
-        self.store
-            .quarantine_prior_intake()
-            .map_err(IntakeRefused)?;
-        let status = self.store.read_intake().map_err(IntakeRefused);
-        self.changes.changed();
-        status
+        Ok(self.intake.status())
     }
 
     fn resume_intake(&self) -> Result<IntakeStatus, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output::IntakeRefused;
-        self.store.resume_intake().map_err(IntakeRefused)?;
+        let status = self.intake.set(IntakeMode::Open);
         self.changes.changed();
-        self.store.read_intake().map_err(IntakeRefused)
-    }
-
-    fn settle_public_unknown(
-        &self,
-        id: &meta_signal_communication_nexus::IntakeCallId,
-    ) -> Result<
-        meta_signal_communication_nexus::IntakeCallId,
-        meta_signal_communication_nexus::Output,
-    > {
-        use meta_signal_communication_nexus::{Output, PublicUnknownRefused_Data};
-        self.store.settle_public_unknown(id).map_err(|reason| {
-            Output::PublicUnknownRefused(PublicUnknownRefused_Data {
-                intake_call_id: *id,
-                public_unknown_refusal: reason,
-            })
-        })?;
-        Ok(*id)
+        Ok(status)
     }
 
     fn show(&self) -> Result<Configuration, meta_signal_communication_nexus::Output> {

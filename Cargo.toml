@@ -4,7 +4,7 @@ resolver = "2"
 
 [workspace.dependencies]
 signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "45c43f975447835c524724c5ae6445cd62884d1e", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "f28ee845dc2841f68d0792e89bfdc796b7ff9e8c", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "cd6544399c8c470261ef06671c8df35a4148ea8a", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
@@ -26,8 +26,6 @@ serde_json = "1"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # A picture's bytes inside the JSON request the Matrix client reads.
 base64 = "0.22"
-# Binds the approved offline reconciliation to the seal and witness bytes.
-blake3 = "1.8"
 nix = { version = "0.30", features = ["fs", "poll", "user"] }
 # The base builds these with the union of their consumers' features; the
 # edge to those features is carried here, as the base asks.

@@ -261,12 +261,11 @@ A Communicate, one at a time:
    refuses stops the pictures left, reported.
 
 The hearing, a thread of its own, waits until the configuration is ready and
-a room is kept, then listens, one listen after another. The first listen of a
-room only learns how far the room is: nothing said before it is delivered.
+a room is kept, then listens, one listen after another.
 The machine acts on the living alone. A message is his when its sender, as
 the homeserver names it, is the configured `Living`; any other message
-reaches no thread, and one from an account that is not the machine's own is
-reported with its event id and sender. The listen hears the kept room and
+reaches no thread, and an account that is not the machine's own is named in
+`ReadIntake`. The listen hears the kept room and
 its messages alone, so an invite, a reaction, a membership change and every
 other room reach nothing, and the Nexus joins no room it is invited to. What
 a listen heard is judged against the configuration and the room as they are
@@ -282,22 +281,22 @@ Each message of his is placed:
   with its subject;
 - a reply to a post whose root the Matrix keeps: the same;
 - anywhere else: delivered to the configured `Unthreaded` faculty with an
-  empty subject, or reported and left where none is configured;
+  empty subject, or left where none is configured, and named in `ReadIntake`;
 - an edit of a message of his (`m.replace`): delivered where that message
   was delivered, with its subject, whatever is configured now, his new text
   whole, with the original message's short reference. The translator reads the edited
   message from the homeserver for its place; an edit of a message another
   account wrote, of one that cannot be read, or of one that reached no
-  thread, is reported and reaches none.
+  thread, is named in `ReadIntake` and reaches none.
 
 A message of his once delivered is kept as a root of the faculty and subject
 it reached, unless a root of that event is kept already, so that his edit of
 it, or a reply or a thread on it, goes back to that faculty.
 
-How far the room is heard is kept after each listen. A delivery Flow refuses
-is reported and the hearing goes on; an emission that goes unobserved
-(`Unobserved`) leaves the listen unkept, and it is tried again after the
-configured pause.
+How far the room is heard is kept with each listen that brought something,
+before Flow is told of it. Flow is told of each message once: a notice that
+it refuses, or whose end is not seen, is not sent again. The message stands
+in `Inbox`, and `ReadIntake` names it, `Untold`.
 
 ## Configuration
 
@@ -363,49 +362,20 @@ it opens is a plain private chat, read by the homeserver. mautrix-go's
 crypto would encrypt inside the Matrix client's `send` and decrypt inside its
 `sync` and `event`, so the translator keeps reading plain events.
 
-## Reconcile a held Matrix batch on a sealed copy
+## The intake
 
-`communication-reconcile` is offline. `Inspect.{ <absolute-copy> <call> }`
-returns the BLAKE3 seal digest and exact held call, journal position, room
-and kept cursor. Keep that output private; it includes a sync token.
-Inspect refuses anything other than one orphaned MatrixBatch at the
-held high-water with a kept checkpoint.
+`communication-meta HoldIntake` closes the intake: no post and no
+verification is taken in, and nothing of his is heard, until `ResumeIntake`.
+`Inbox` is answered all the same. What a listen brings while the intake is
+held is dropped, and heard again after. Both, and `ReadIntake`, answer
+`{ <mode> <requests running> <the last listen> [ <missed> … ] }`: how the
+last listen ended, and each message of his that reached no thread, each
+account that wrote in the room and is not his, and each time that a listen
+left older messages out. It is all in memory: every start is open, with
+nothing missed.
 
-An operator independently reviews the full affected Matrix interval and
-Flow admissions and checks that resuming from the kept cursor will not
-reissue an old notice. For example, an authenticated, complete room
-history can cover a conservative interval down to an older trusted
-cursor and show all the confirmed events behind the kept cursor. An
-absent or inconsistent witness is not permission to clear the call.
-The operator's witness file must record the reviewed interval,
-per-event disposition and why the retained cursor is safe. The file's
-BLAKE3 binds its bytes, not the truth or completeness of its claims.
-
-Invoke `Reconcile.{ <absolute-copy> <new-absolute-copy> <witness-file>
-{ <exact-inspected-seal> <BLAKE3-of-witness-file> } }`. It validates the
-copied bytes, witness digest and exact boundary, atomically removes
-only the held batch and keeps the disposition receipt. It never
-overwrites a file. The original stays untouched; the new image still
-reads Held and keeps the cursor, Inbox and reply receipts. Repeating
-the same approval on the resulting image returns the existing
-receipt without writing another image. Only a successful
-`Reconciled` authorizes consideration of the new image.
-
-## Record an unknown public outcome while Held
-
-`communication-meta SettlePublicUnknown.<id>` records one unsettled
-`PublicRequest` as unknown while intake is Held. It neither contacts Matrix
-nor retries or claims an outcome for that request. The unknown record and
-removal of that one pending ID are one commit. The kept Matrix cursor, Inbox,
-receipts and other pending calls do not change. A running ID, a MatrixBatch
-or an unrecognized ID is refused. A repeat while Held returns the same
-`PublicUnknownRecorded.<id>` without another write. Resume separately.
-
-For an orderly service stop, signal the pair launcher first: the Nexus cuts
-new admission in memory and finishes admitted work while its translator is
-still available. In systemd this requires `KillMode=mixed`, with a stop
-timeout sufficient for the configured calls to drain. To start again
-without a manual resume, the startup declaration must be Open (or absent)
-and the kept state must already be Open and settled. An explicit Held
-declaration, a held store or an unsettled call is not overridden. A hard
-kill, crash or expired stop timeout is not an orderly stop.
+A stop (SIGTERM, SIGINT) closes the intake, lets the requests that were
+taken in end, and ends the daemon: a listen that is waiting is not waited
+for. The launcher keeps the translator up until then, which in systemd needs
+`KillMode=mixed`. A write that the store refuses ends the daemon the same
+way, with its error, and the unit starts it again.

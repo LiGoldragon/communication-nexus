@@ -3,39 +3,27 @@
 //! configuration. The engine has one owner, so every reading and writing
 //! goes through one lock.
 //!
-//! The configuration as 0.3 kept it, before the renderer, and as 0.4 kept
-//! it, before the Matrix client and the output limit, is upgraded on open:
-//! every value kept, each one it did not have unset. The v3 configuration
-//! drops its output limit: process calls use the shared Signal limit.
-//!
 //! A value set that changes who the living is forgets the room kept, in the
 //! same commit: the room was his who was the living before.
 
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::mpsc::Sender;
 
 use matrix_engine::{
-    Decision, Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
-    MatrixVersion, QueryPlan, RecordKey, SchemaHash, SchemaVersion, TableDescriptor, TableName,
-    TableReference, UpgradeFrom, UpgradeOutcome,
+    AtomicCommit, Engine, EngineOpen, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash,
+    SchemaVersion, TableDescriptor, TableName, TableReference,
 };
-use meta_signal_communication_nexus::{
-    CallTimeout, Choosing, Configuration, Credential, Device, FlowProgram, Listening, Living,
-    MatrixClient, MediaStorage, Pause, Renderer, SecretReader, Set, TextBudget, Unthreaded,
-};
+use meta_signal_communication_nexus::{Configuration, MediaStorage, Set};
 use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageReference};
 
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
-    Chat, InboxRecord, ReconciliationReceipt, RecordedReply, ReferenceFormat, ReferencedMessage,
-    Root, StoredConfiguration, StoredIntake, StoredMedia, UnknownPublicOutcome,
+    Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration, StoredMedia,
 };
-use crate::inbox::open_replies;
-use crate::intake::RunningIntake;
 use crate::nexus::Locking as _;
-use crate::reference_migration::open_references;
 use crate::referencing::shortest_reference;
 
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(1);
@@ -87,229 +75,6 @@ impl Familial for StoredMedia {
     }
 }
 
-/// The configuration with the Matrix client and no separate output limit.
-impl MatrixDefinition for StoredConfiguration {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(4)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-configuration-v4")
-    }
-}
-
-/// The previous limit is carried only by the predecessor's archive.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct PreviousOutputLimit(pub i64);
-
-/// Configuration in v3, in its original field order.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ConfigurationWithOutputLimit {
-    pub text_budget_option: Option<TextBudget>,
-    pub credential_option: Option<Credential>,
-    pub secret_reader_option: Option<SecretReader>,
-    pub living_option: Option<Living>,
-    pub device_option: Option<Device>,
-    pub flow_program_option: Option<FlowProgram>,
-    pub listening_option: Option<Listening>,
-    pub call_timeout_option: Option<CallTimeout>,
-    pub pause_option: Option<Pause>,
-    pub choosing_option: Option<Choosing>,
-    pub unthreaded_option: Option<Unthreaded>,
-    pub renderer_option: Option<Renderer>,
-    pub matrix_client_option: Option<MatrixClient>,
-    pub output_limit_option: Option<PreviousOutputLimit>,
-}
-
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct StoredConfigurationWithOutputLimit {
-    pub configuration: ConfigurationWithOutputLimit,
-}
-
-impl EngineRecord for StoredConfigurationWithOutputLimit {
-    fn record_key(&self) -> RecordKey {
-        RecordKey::new(CONFIGURATION_KEY)
-    }
-}
-
-impl MatrixDefinition for StoredConfigurationWithOutputLimit {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(3)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-configuration-v3")
-    }
-}
-
-impl Familial for StoredConfigurationWithOutputLimit {
-    fn descriptor() -> TableDescriptor<Self> {
-        TableDescriptor::new(
-            CONFIGURATION,
-            FamilyName::new("communication-configuration"),
-            Self::schema_hash(),
-        )
-    }
-}
-
-impl UpgradeFrom<StoredConfigurationWithOutputLimit> for StoredConfiguration {
-    type Refusal = std::convert::Infallible;
-
-    fn upgrade_from(before: StoredConfigurationWithOutputLimit) -> Decision<Self, Self::Refusal> {
-        let before = before.configuration;
-        Decision::Ready(Self {
-            configuration: Configuration {
-                text_budget_option: before.text_budget_option,
-                credential_option: before.credential_option,
-                secret_reader_option: before.secret_reader_option,
-                living_option: before.living_option,
-                device_option: before.device_option,
-                flow_program_option: before.flow_program_option,
-                listening_option: before.listening_option,
-                call_timeout_option: before.call_timeout_option,
-                pause_option: before.pause_option,
-                choosing_option: before.choosing_option,
-                unthreaded_option: before.unthreaded_option,
-                renderer_option: before.renderer_option,
-                matrix_client_option: before.matrix_client_option,
-            },
-        })
-    }
-}
-
-/// `Configuration` as Meta Signal Communication 0.4 and 0.5 laid it out,
-/// with the renderer and before the Matrix client.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ConfigurationBeforeMatrixClient {
-    pub text_budget_option: Option<TextBudget>,
-    pub credential_option: Option<Credential>,
-    pub secret_reader_option: Option<SecretReader>,
-    pub living_option: Option<Living>,
-    pub device_option: Option<Device>,
-    pub flow_program_option: Option<FlowProgram>,
-    pub listening_option: Option<Listening>,
-    pub call_timeout_option: Option<CallTimeout>,
-    pub pause_option: Option<Pause>,
-    pub choosing_option: Option<Choosing>,
-    pub unthreaded_option: Option<Unthreaded>,
-    pub renderer_option: Option<Renderer>,
-}
-
-/// The configuration as 0.4 kept it.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct StoredConfigurationBeforeMatrixClient {
-    pub configuration: ConfigurationBeforeMatrixClient,
-}
-
-impl EngineRecord for StoredConfigurationBeforeMatrixClient {
-    fn record_key(&self) -> RecordKey {
-        RecordKey::new(CONFIGURATION_KEY)
-    }
-}
-
-impl MatrixDefinition for StoredConfigurationBeforeMatrixClient {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(2)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-configuration-v2")
-    }
-}
-
-/// Every value kept; the Matrix client is set afterwards.
-impl UpgradeFrom<StoredConfigurationBeforeMatrixClient> for StoredConfiguration {
-    type Refusal = std::convert::Infallible;
-
-    fn upgrade_from(
-        before: StoredConfigurationBeforeMatrixClient,
-    ) -> Decision<Self, Self::Refusal> {
-        let before = before.configuration;
-        Decision::Ready(Self {
-            configuration: Configuration {
-                text_budget_option: before.text_budget_option,
-                credential_option: before.credential_option,
-                secret_reader_option: before.secret_reader_option,
-                living_option: before.living_option,
-                device_option: before.device_option,
-                flow_program_option: before.flow_program_option,
-                listening_option: before.listening_option,
-                call_timeout_option: before.call_timeout_option,
-                pause_option: before.pause_option,
-                choosing_option: before.choosing_option,
-                unthreaded_option: before.unthreaded_option,
-                renderer_option: before.renderer_option,
-                matrix_client_option: None,
-            },
-        })
-    }
-}
-
-/// `Configuration` as Meta Signal Communication 0.3 laid it out, before the
-/// renderer.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ConfigurationBeforeRenderer {
-    pub text_budget_option: Option<TextBudget>,
-    pub credential_option: Option<Credential>,
-    pub secret_reader_option: Option<SecretReader>,
-    pub living_option: Option<Living>,
-    pub device_option: Option<Device>,
-    pub flow_program_option: Option<FlowProgram>,
-    pub listening_option: Option<Listening>,
-    pub call_timeout_option: Option<CallTimeout>,
-    pub pause_option: Option<Pause>,
-    pub choosing_option: Option<Choosing>,
-    pub unthreaded_option: Option<Unthreaded>,
-}
-
-/// The configuration as 0.3 kept it.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct StoredConfigurationBeforeRenderer {
-    pub configuration: ConfigurationBeforeRenderer,
-}
-
-impl EngineRecord for StoredConfigurationBeforeRenderer {
-    fn record_key(&self) -> RecordKey {
-        RecordKey::new(CONFIGURATION_KEY)
-    }
-}
-
-impl MatrixDefinition for StoredConfigurationBeforeRenderer {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(1)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("communication-configuration-v1")
-    }
-}
-
-/// Every value kept; the renderer and the Matrix client are set afterwards.
-impl UpgradeFrom<StoredConfigurationBeforeRenderer> for StoredConfiguration {
-    type Refusal = std::convert::Infallible;
-
-    fn upgrade_from(before: StoredConfigurationBeforeRenderer) -> Decision<Self, Self::Refusal> {
-        let before = before.configuration;
-        Decision::Ready(Self {
-            configuration: Configuration {
-                text_budget_option: before.text_budget_option,
-                credential_option: before.credential_option,
-                secret_reader_option: before.secret_reader_option,
-                living_option: before.living_option,
-                device_option: before.device_option,
-                flow_program_option: before.flow_program_option,
-                listening_option: before.listening_option,
-                call_timeout_option: before.call_timeout_option,
-                pause_option: before.pause_option,
-                choosing_option: before.choosing_option,
-                unthreaded_option: before.unthreaded_option,
-                renderer_option: None,
-                matrix_client_option: None,
-            },
-        })
-    }
-}
-
 /// A family names itself once, so it is declared and registered alike.
 pub trait Familial: Sized {
     fn descriptor() -> TableDescriptor<Self>;
@@ -340,124 +105,82 @@ impl Familial for StoredConfiguration {
         TableDescriptor::new(
             CONFIGURATION,
             FamilyName::new("communication-configuration"),
-            Self::schema_hash(),
+            SchemaHash::for_label("communication-configuration-v4"),
         )
-        .with_predecessor::<StoredConfigurationBeforeRenderer>()
-        .with_predecessor::<StoredConfigurationBeforeMatrixClient>()
-        .with_predecessor::<StoredConfigurationWithOutputLimit>()
     }
 }
 
-/// The family `CONFIGURATION` also named before the Matrix client, for a
-/// store written by 0.4 and for the test that writes one.
-impl Familial for StoredConfigurationBeforeMatrixClient {
+impl Familial for ReferencedMessage {
     fn descriptor() -> TableDescriptor<Self> {
         TableDescriptor::new(
-            CONFIGURATION,
-            FamilyName::new("communication-configuration"),
-            Self::schema_hash(),
+            TableName::new("communication_references_v1"),
+            FamilyName::new("communication-reference"),
+            SchemaHash::for_label("communication-reference-v2"),
         )
     }
 }
 
-/// The family `CONFIGURATION` also named before the renderer, for a store
-/// written before it and for the test that writes one.
-impl Familial for StoredConfigurationBeforeRenderer {
-    fn descriptor() -> TableDescriptor<Self> {
-        TableDescriptor::new(
-            CONFIGURATION,
-            FamilyName::new("communication-configuration"),
-            Self::schema_hash(),
-        )
-    }
-}
-
-/// The engine, behind its one lock, and a reference to each family.
+/// The engine, behind its one lock, a reference to each family, and what
+/// ends the daemon: a write that failed does, since the engine takes none
+/// after it.
 pub struct Store {
     pub(crate) engine: Mutex<Engine>,
     pub(crate) inbox: TableReference<InboxRecord>,
     pub(crate) replies: TableReference<RecordedReply>,
-    pub(crate) intake: TableReference<StoredIntake>,
-    pub(crate) reconciliations: TableReference<ReconciliationReceipt>,
-    pub(crate) intake_running: Mutex<RunningIntake>,
-    pub(crate) intake_drained: std::sync::Condvar,
-    pub(crate) unknown_public_outcomes: TableReference<UnknownPublicOutcome>,
     roots: TableReference<Root>,
     pub(crate) references: TableReference<ReferencedMessage>,
-    pub(crate) chat: TableReference<Chat>,
+    chat: TableReference<Chat>,
     configuration: TableReference<StoredConfiguration>,
     media: TableReference<StoredMedia>,
+    ended: Sender<Result<(), Diagnostic>>,
 }
 
 /// A store is opened at its path, every family declared in the open.
 pub trait Opening: Sized {
-    fn open(path: &Path) -> Result<Self, Diagnostic>;
+    fn open(path: &Path, ended: Sender<Result<(), Diagnostic>>) -> Result<Self, Diagnostic>;
 }
 
 impl Opening for Store {
-    fn open(path: &Path) -> Result<Self, Diagnostic> {
+    fn open(path: &Path, ended: Sender<Result<(), Diagnostic>>) -> Result<Self, Diagnostic> {
         if let Some(directory) = path.parent() {
             std::fs::create_dir_all(directory).map_err(|error| error.diagnostic())?;
         }
+        Self::opened(path, ended).map_err(|error| error.diagnostic())
+    }
+}
+
+impl Store {
+    fn opened(path: &Path, ended: Sender<Result<(), Diagnostic>>) -> matrix_engine::Result<Self> {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION)
                 .with_family(&Root::descriptor())
                 .with_family(&InboxRecord::descriptor())
                 .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
-                .with_family(&ReferenceFormat::descriptor())
                 .with_family(&Chat::descriptor())
-                .with_family(&StoredIntake::descriptor())
-                .with_family(&UnknownPublicOutcome::descriptor())
-                .with_family(&ReconciliationReceipt::descriptor())
                 .with_family(&StoredConfiguration::descriptor())
                 .with_family(&StoredMedia::descriptor()),
-        )
-        .map_err(|error| error.diagnostic())?;
-        let inbox = engine
-            .register_table(InboxRecord::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let replies = open_replies(&mut engine)?;
-        let roots = engine
-            .register_table(Root::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let references = open_references(&mut engine)?;
-        let reference_format = engine
-            .register_table(ReferenceFormat::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let chat = engine
-            .register_table(Chat::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let intake = engine
-            .register_table(StoredIntake::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let unknown_public_outcomes = engine
-            .register_table(UnknownPublicOutcome::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let reconciliations = engine
-            .register_table(ReconciliationReceipt::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let configuration = KeptConfiguration::kept_in(&engine).upgraded(&mut engine)?;
-        let media = engine
-            .register_table(StoredMedia::descriptor())
-            .map_err(|error| error.diagnostic())?;
-        let store = Self {
+        )?;
+        Ok(Self {
+            inbox: engine.register_table(InboxRecord::descriptor())?,
+            replies: engine.register_table(RecordedReply::descriptor())?,
+            roots: engine.register_table(Root::descriptor())?,
+            references: engine.register_table(ReferencedMessage::descriptor())?,
+            chat: engine.register_table(Chat::descriptor())?,
+            configuration: engine.register_table(StoredConfiguration::descriptor())?,
+            media: engine.register_table(StoredMedia::descriptor())?,
             engine: Mutex::new(engine),
-            roots,
-            intake,
-            reconciliations,
-            intake_running: Mutex::default(),
-            intake_drained: std::sync::Condvar::new(),
-            unknown_public_outcomes,
-            inbox,
-            replies,
-            references,
-            chat,
-            configuration,
-            media,
-        };
-        store.upgrade_reference_format(reference_format)?;
-        Ok(store)
+            ended,
+        })
+    }
+
+    /// One commit. A write that failed ends the daemon.
+    pub(crate) fn commit(&self, engine: &Engine, commit: AtomicCommit) -> Result<(), Diagnostic> {
+        engine.commit_atomic(commit).map(|_| ()).map_err(|error| {
+            let diagnostic = error.diagnostic();
+            let _ = self.ended.send(Err(diagnostic.clone()));
+            diagnostic
+        })
     }
 }
 
@@ -490,96 +213,7 @@ impl Store {
         } else {
             commit.assert(self.media, stored)
         };
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
-        Ok(())
-    }
-}
-
-/// The configuration a store keeps, as its catalog names it before the
-/// configuration is registered.
-#[derive(Clone, Copy, Debug)]
-enum KeptConfiguration {
-    /// As 0.3 kept it, before the renderer.
-    BeforeRenderer,
-    /// As 0.4 kept it, before the Matrix client and the output limit.
-    BeforeMatrixClient,
-    /// As 0.13 kept it, with a separate output limit.
-    WithOutputLimit,
-    /// As this version keeps it, or none yet.
-    Current,
-}
-
-impl KeptConfiguration {
-    fn kept_in(engine: &Engine) -> Self {
-        match engine
-            .catalog()
-            .family_identity(&CONFIGURATION)
-            .map(|identity| identity.schema_hash())
-        {
-            Some(hash) if hash == StoredConfigurationBeforeRenderer::schema_hash() => {
-                Self::BeforeRenderer
-            }
-            Some(hash) if hash == StoredConfigurationBeforeMatrixClient::schema_hash() => {
-                Self::BeforeMatrixClient
-            }
-            Some(hash) if hash == StoredConfigurationWithOutputLimit::schema_hash() => {
-                Self::WithOutputLimit
-            }
-            _ => Self::Current,
-        }
-    }
-
-    /// The configuration's table, its records upgraded from the format
-    /// kept; a store already current, or new, is registered as it is.
-    fn upgraded(
-        self,
-        engine: &mut Engine,
-    ) -> Result<TableReference<StoredConfiguration>, Diagnostic> {
-        match self {
-            Self::BeforeRenderer => engine
-                .upgrade_table::<StoredConfigurationBeforeRenderer, _>(
-                    StoredConfiguration::descriptor(),
-                )
-                .table(self),
-            Self::BeforeMatrixClient => engine
-                .upgrade_table::<StoredConfigurationBeforeMatrixClient, _>(
-                    StoredConfiguration::descriptor(),
-                )
-                .table(self),
-            Self::WithOutputLimit | Self::Current => engine
-                .upgrade_table::<StoredConfigurationWithOutputLimit, _>(
-                    StoredConfiguration::descriptor(),
-                )
-                .table(self),
-        }
-    }
-}
-
-/// An upgrade's outcome, as the table it leaves or why it left none.
-trait UpgradedTable {
-    fn table(
-        self,
-        kept: KeptConfiguration,
-    ) -> Result<TableReference<StoredConfiguration>, Diagnostic>;
-}
-
-impl<Refusal: std::fmt::Debug> UpgradedTable for UpgradeOutcome<StoredConfiguration, Refusal> {
-    fn table(
-        self,
-        kept: KeptConfiguration,
-    ) -> Result<TableReference<StoredConfiguration>, Diagnostic> {
-        match self {
-            UpgradeOutcome::Upgraded(receipt) => Ok(receipt.table()),
-            UpgradeOutcome::AlreadyCurrent(configuration) => Ok(configuration),
-            UpgradeOutcome::Refused(refusal) => Err(Diagnostic(format!(
-                "the configuration kept {kept:?} was refused: {refusal:?}"
-            ))),
-            UpgradeOutcome::Failed(failure) => Err(Diagnostic(format!(
-                "the configuration kept {kept:?} could not be upgraded: {failure:?}"
-            ))),
-        }
+        self.commit(&engine, commit)
     }
 }
 
@@ -668,9 +302,7 @@ impl Remembering for Store {
         } else {
             commit
         };
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
+        self.commit(&engine, commit)?;
         Ok(configuration)
     }
 
@@ -695,10 +327,7 @@ impl Remembering for Store {
         } else {
             commit.assert(self.chat, chat)
         };
-        engine
-            .commit_atomic(commit)
-            .map(|_| ())
-            .map_err(|error| error.diagnostic())
+        self.commit(&engine, commit)
     }
 
     fn root(&self, event_id: &EventId) -> Result<Option<Root>, Diagnostic> {
@@ -724,10 +353,7 @@ impl Remembering for Store {
     fn keep_root(&self, root: Root) -> Result<(), Diagnostic> {
         let engine = self.engine.locked();
         let commit = engine.begin_atomic_commit().assert(self.roots, root);
-        engine
-            .commit_atomic(commit)
-            .map(|_| ())
-            .map_err(|error| error.diagnostic())
+        self.commit(&engine, commit)
     }
 
     fn issue_reference(&self, thread: MatrixThread) -> Result<MessageReference, Diagnostic> {
@@ -759,9 +385,7 @@ impl Remembering for Store {
                 matrix_thread: thread,
             },
         );
-        engine
-            .commit_atomic(commit)
-            .map_err(|error| error.diagnostic())?;
+        self.commit(&engine, commit)?;
         Ok(reference)
     }
 
@@ -817,14 +441,14 @@ mod tests {
             ("0001", "$0001gL9"),
         ];
         {
-            let store = Store::open(&matrix).unwrap();
+            let store = Store::open(&matrix, std::sync::mpsc::channel().0).unwrap();
             for (reference, event) in samples {
                 let target = make(event);
                 assert_eq!(store.issue_reference(target).unwrap().0, reference);
             }
         }
         {
-            let store = Store::open(&matrix).unwrap();
+            let store = Store::open(&matrix, std::sync::mpsc::channel().0).unwrap();
             for (handle, event) in samples {
                 let target = make(event);
                 let reference = MessageReference(handle.into());
