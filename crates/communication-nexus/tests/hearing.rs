@@ -185,6 +185,15 @@ fn his_reply_to_a_post_reaches_its_faculty() {
     let delivered = nexus.translator.delivered();
     assert_eq!(delivered[0].faculty, faculty("Communication"));
     assert_eq!(delivered[0].subject, Subject("The reset rule".into()));
+    assert_eq!(
+        nexus
+            .store
+            .referenced_thread(&delivered[0].message_reference)
+            .unwrap()
+            .unwrap()
+            .thread_root,
+        ThreadRoot("$reply".into())
+    );
 }
 
 #[test]
@@ -612,24 +621,30 @@ fn a_held_intake_hears_nothing_and_a_listen_that_ends_in_it_is_heard_again() {
 }
 
 #[test]
-fn what_the_homeserver_leaves_out_is_told() {
+fn what_the_homeserver_leaves_out_is_told_after_the_first_listen() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
-    nexus
-        .translator
-        .listens
-        .lock()
-        .unwrap()
-        .push_back(Hearing_Data::Heard(Hearing_Data_Heard_Data {
-            words_vector: vec![words(
+    let limited = |words_vector, batch: &str| {
+        Hearing_Data::Heard(Hearing_Data_Heard_Data {
+            words_vector,
+            timeline: Timeline::OlderLeftOut,
+            batch: Batch(batch.into()),
+        })
+    };
+    nexus.translator.listens.lock().unwrap().extend([
+        limited(vec![], "b0"),
+        limited(
+            vec![words(
                 "$last",
                 LIVING,
                 Place::ThreadRoot(ThreadRoot("$post0".into())),
                 "The newest.",
             )],
-            timeline: Timeline::OlderLeftOut,
-            batch: Batch("b1".into()),
-        }));
+            "b1",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(missed(&nexus), []);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(missed(&nexus), [Missed::OlderLeftOut]);
     assert_eq!(nexus.translator.delivered().len(), 1);
@@ -973,9 +988,20 @@ fn a_reply_to_the_words_before_his_edit_does_not_answer_the_words_after_it() {
 }
 
 #[test]
-fn the_inbox_is_read_while_a_post_is_under_way() {
+fn he_is_heard_and_the_inbox_read_while_a_post_is_under_way() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().push_back(heard(
+        vec![words(
+            "$stop",
+            LIVING,
+            Place::ThreadRoot(ThreadRoot("$post0".into())),
+            "Stop.",
+        )],
+        "b1",
+    ));
     let _posting = nexus.serial.lock().unwrap();
-    assert!(inbox(&nexus).is_empty());
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert_eq!(nexus.translator.delivered().len(), 1);
+    assert_eq!(inbox(&nexus)[0].text, Text("Stop.".into()));
 }

@@ -1,5 +1,15 @@
 # Upgrades
 
+## 0.18.2 — he is heard while something is posted
+
+Nothing is to be done; the store is the same, and the two programs move
+together. What he writes while a post goes up is heard and told at once. The
+answer to a plain reply of his begins a thread at his own words, also where he
+replied to the first message of a thread. After a kill, Flow may be told twice
+of one listen, and nothing of his is left untold. A room post can carry a
+thread. The place for pictures is taken as it is said: one that does not do is
+`Unsavable` at the first picture, and it need not be private.
+
 ## 0.18.1 — what the Matrix client saw of a picture is told
 
 Nothing is to be done. A picture of his that the homeserver does not give is

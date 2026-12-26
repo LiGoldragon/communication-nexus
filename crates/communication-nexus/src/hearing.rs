@@ -2,22 +2,24 @@
 //! the configuration ready and a room kept, then listens, one listen after
 //! another. Each message of the living's is placed by its thread's root and
 //! kept in the inbox, then the thread the root names is told of it through
-//! Flow, once. What a listen heard is kept before Flow is told, so no notice
-//! is sent twice; one that Flow does not take is told in the intake.
+//! Flow, once; one that Flow does not take is told in the intake. How far the
+//! room is heard is kept after that, so a Nexus killed in between tells the
+//! same listen again, and nothing of his is left untold.
 //!
 //! The machine acts on the living alone: a message whose sender, as the
 //! homeserver names it, is not the configured living reaches no thread, and
 //! one from an account that is not the machine's own is told in the intake.
 //! What a listen heard is judged against the intake, the configuration and
-//! the room as they are when it answers, under the serial lock, so no value
-//! set falls between the judging and the delivery; a listen that answers
-//! after one of them changed is dropped, delivered nowhere and kept nowhere.
+//! the room as they are when it answers, under a lock that a value set takes
+//! too, so none falls between the judging and the delivery; a listen that
+//! answers after one of them changed is dropped, delivered nowhere and kept
+//! nowhere. A post under way holds it back in nothing.
 
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untaken, Untold_Data};
 use signal_communication_nexus::{
-    Attachment, AttachmentKind, Diagnostic, EventId, Faculty, SavedFile, Subject, ThreadRoot,
+    Attachment, AttachmentKind, Diagnostic, EventId, Faculty, SavedFile, Subject,
 };
 
 use crate::carried::Carried;
@@ -49,20 +51,6 @@ pub enum Heard {
     Failed(LastListen, Pause),
 }
 
-trait RelatedEvent {
-    fn related_event(&self) -> Option<&str>;
-}
-
-impl RelatedEvent for Place {
-    fn related_event(&self) -> Option<&str> {
-        match self {
-            Self::ThreadRoot(root) => Some(&root.0),
-            Self::ReplyTo(reply) => Some(&reply.0),
-            Self::Unthreaded => None,
-        }
-    }
-}
-
 /// Where a message of his goes: the thread its root names, with the
 /// root's subject; the configured unthreaded faculty with no subject; or
 /// nowhere.
@@ -80,9 +68,10 @@ impl<Translator> Placing for Nexus<Translator> {
         place: &Place,
         ready: &ReadyConfiguration,
     ) -> Result<Option<(Faculty, Subject)>, Diagnostic> {
-        let rooted = match place.related_event() {
-            Some(id) => self.store.root(&EventId(id.to_owned()))?,
-            None => None,
+        let rooted = match place {
+            Place::ThreadRoot(root) => self.store.root(&EventId(root.0.clone()))?,
+            Place::ReplyTo(reply) => self.store.root(&EventId(reply.0.clone()))?,
+            Place::Unthreaded => None,
         };
         Ok(match rooted {
             Some(root) => Some((root.faculty, root.subject)),
@@ -128,13 +117,14 @@ where
             Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
         };
         let reached = self.reached.locked().clone();
+        let since = reached
+            .filter(|reached| reached.room_id == chat.room_id)
+            .unwrap_or(chat.clone())
+            .batch_option;
         let heard = match (Listen_Data {
             session: session.clone(),
             room_id: chat.room_id.clone(),
-            batch_option: reached
-                .filter(|reached| reached.room_id == chat.room_id)
-                .unwrap_or(chat.clone())
-                .batch_option,
+            batch_option: since.clone(),
             listening: ready.listening,
             timeout: ready.timeout(),
         })
@@ -147,7 +137,7 @@ where
             }
             Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
         };
-        let _serial = self.serial.locked();
+        let mut reached = self.reached.locked();
         let Some(_running) = self.intake.enter() else {
             return Ok(Heard::Stale);
         };
@@ -155,7 +145,7 @@ where
             (Some(now), Some(kept)) if now.living == ready.living && kept == chat => now,
             _ => return Ok(Heard::Stale),
         };
-        if heard.timeline == Timeline::OlderLeftOut {
+        if heard.timeline == Timeline::OlderLeftOut && since.is_some() {
             self.intake.missed(Missed::OlderLeftOut);
         }
         let mut deliveries = Vec::new();
@@ -173,8 +163,13 @@ where
                         self.intake.missed(Missed::Unplaced(words.event_id.clone()));
                         continue;
                     };
-                    let root = place.related_event().map(|id| ThreadRoot(id.to_owned()));
-                    let posted = message_at(&chat.room_id, root.as_ref(), &words.event_id);
+                    // A message he replies to may itself stand in a thread,
+                    // and Matrix roots no thread there: his own is the root.
+                    let root = match place {
+                        Place::ThreadRoot(root) => Some(root),
+                        Place::ReplyTo(_) | Place::Unthreaded => None,
+                    };
+                    let posted = message_at(&chat.room_id, root, &words.event_id);
                     if self.store.root(&words.event_id)?.is_none() {
                         self.store.keep_root(Root {
                             event_id: words.event_id.clone(),
@@ -211,14 +206,6 @@ where
                 timeout: ready.timeout(),
             });
         }
-        let reached = Chat {
-            room_id: chat.room_id,
-            batch_option: Some(heard.batch),
-        };
-        if !heard.words_vector.is_empty() {
-            self.store.keep_chat(reached.clone())?;
-        }
-        *self.reached.locked() = Some(reached);
         for delivery in deliveries {
             let untaken = match delivery.carried(&self.translator) {
                 Ok(Delivering_Data::Delivered) => continue,
@@ -230,6 +217,14 @@ where
                 untaken,
             }));
         }
+        let now = Chat {
+            room_id: chat.room_id,
+            batch_option: Some(heard.batch),
+        };
+        if !heard.words_vector.is_empty() {
+            self.store.keep_chat(now.clone())?;
+        }
+        *reached = Some(now);
         Ok(Heard::Kept)
     }
 
@@ -277,9 +272,7 @@ where
             attachment.saved_file = FetchPicture_Data {
                 session: session.clone(),
                 room_id: room.clone(),
-                living: ready.living.clone(),
                 event_id: words.event_id.clone(),
-                writing: words.writing.clone(),
                 media_storage,
                 timeout: ready.timeout(),
             }

@@ -69,18 +69,20 @@ fn reference_key(reference: &MessageReference) -> RecordKey {
     RecordKey::new(reference.0.clone())
 }
 
-// Only the value's relative order matters; use the store's own commit
-// position instead of a second mutable sequence or the sender's clock.
-fn sequence(engine: &Engine) -> Result<InboxSequence, Diagnostic> {
-    let sequence = engine
-        .current_commit_sequence()
-        .map_err(|error| error.diagnostic())?;
-    i64::try_from(sequence.value())
-        .map(InboxSequence)
-        .map_err(|error| error.diagnostic())
-}
-
 impl Store {
+    /// Only the value's relative order matters; use the store's own commit
+    /// position instead of a second mutable sequence or the sender's clock.
+    pub(crate) fn sequence(&self) -> Result<InboxSequence, Diagnostic> {
+        let sequence = self
+            .engine
+            .locked()
+            .current_commit_sequence()
+            .map_err(|error| error.diagnostic())?;
+        i64::try_from(sequence.value())
+            .map(InboxSequence)
+            .map_err(|error| error.diagnostic())
+    }
+
     /// A message of his that is kept.
     pub(crate) fn inbox_record(
         &self,
@@ -126,6 +128,7 @@ impl Store {
         attachment_option: Option<Attachment>,
     ) -> Result<(), Diagnostic> {
         let kept = self.inbox_record(&message_reference)?;
+        let inbox_sequence = self.sequence()?;
         let engine = self.engine.locked();
         let kept_attachment = self.attachment(&engine, &message_reference)?;
         if kept.as_ref().is_some_and(|kept| kept.text == text)
@@ -139,7 +142,7 @@ impl Store {
             faculty,
             subject,
             text,
-            inbox_sequence: sequence(&engine)?,
+            inbox_sequence,
         };
         let commit = engine.begin_atomic_commit();
         let commit = match kept {
@@ -163,6 +166,7 @@ impl Store {
         &self,
         receipt: MessageReference,
         target: &MessageReference,
+        inbox_sequence: InboxSequence,
         purpose: ThreadPurpose,
     ) -> Result<(), Diagnostic> {
         let engine = self.engine.locked();
@@ -171,7 +175,7 @@ impl Store {
             RecordedReply {
                 message_reference: receipt,
                 in_reply_to_reference: InReplyToReference(target.0.clone()),
-                inbox_sequence: sequence(&engine)?,
+                inbox_sequence,
                 reply_readback: ReplyReadback::AwaitingReadback,
                 thread_purpose: purpose,
             },

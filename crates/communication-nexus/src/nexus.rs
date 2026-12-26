@@ -1,9 +1,10 @@
 //! The running Nexus: its Matrix, its translator, the session it holds in
 //! memory alone, and the word the hearing waits on. A Communicate and a
 //! value set are carried one at a time, under the serial lock. The hearing
-//! takes it only to judge and deliver what a listen heard, never while it
-//! listens, so a listen never holds a Communicate back and no value set
-//! falls between what is heard and where it is delivered.
+//! judges and delivers what a listen heard under another, of how far the room
+//! is heard, which a value set takes too: neither the hearing nor a
+//! Communicate holds the other back, and no value set falls between what is
+//! heard and where it is delivered.
 
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -12,9 +13,9 @@ use meta_signal_communication_nexus::{
     Configuration, IntakeMode, IntakeStatus, MediaSetting, MediaStorage, Set,
 };
 use signal_communication_nexus::{
-    Communication, Diagnostic, EventId, Faculty, FileCommunication, InboxMessage,
-    InboxReplyReceipt, InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply,
-    Refusal, SendReceipt, Subject, Text, ThreadPost, ThreadStart, VerifiedReply,
+    Communication, EventId, Faculty, FileCommunication, InboxMessage, InboxReplyReceipt,
+    InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply, Refusal, SendReceipt,
+    Subject, Text, ThreadPost, ThreadStart, VerifiedReply,
 };
 
 use crate::carried::Carried;
@@ -32,7 +33,8 @@ use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
 
 /// The Nexus whole. Its locks are taken in one order: the serial lock, then
-/// the session, then the store's own; the changes' lock is taken alone.
+/// how far the room is heard, then the session, then the store's own; the
+/// changes' lock is taken alone.
 pub struct Nexus<Translator> {
     pub store: Store,
     pub translator: Translator,
@@ -196,12 +198,10 @@ where
     }
 
     fn verify_reply(&self, receipt: &MessageReference) -> Result<VerifiedReply, Output> {
-        let _serial = self.serial.locked();
         self.verify_recorded_reply(self.reply_for_receipt(receipt)?)
     }
 
     fn verify_inbox_reply(&self, receipt: &InboxReplyReceipt) -> Result<VerifiedReply, Output> {
-        let _serial = self.serial.locked();
         let reply = self.reply_for_receipt(&receipt.message_reference)?;
         let target = MessageReference(reply.in_reply_to_reference.0.clone());
         let heard = self.store.inbox_record(&target).map_err(unrecorded)?;
@@ -212,7 +212,6 @@ where
     }
 
     fn verify_send(&self, receipt: &SendReceipt) -> Result<MessageReference, Output> {
-        let _serial = self.serial.locked();
         let unknown = || refused(Refusal::UnknownSendReceipt);
         let posted = self
             .store
@@ -262,7 +261,6 @@ where
     }
 
     fn verify_thread_post(&self, receipt: &SendReceipt) -> Result<VerifiedReply, Output> {
-        let _serial = self.serial.locked();
         let reply = self.reply_for_receipt(&receipt.message_reference)?;
         let posted = self
             .store
@@ -281,7 +279,7 @@ where
 }
 
 impl<Translator> Nexus<Translator> {
-    /// A named, standalone root this faculty sent. A route alone is not
+    /// A standalone root this faculty sent. A route alone is not
     /// ownership: a message of the living's keeps one too, and is in the inbox.
     fn own_thread(
         &self,
@@ -299,7 +297,7 @@ impl<Translator> Nexus<Translator> {
             .store
             .root(&EventId(thread.thread_root.0.clone()))
             .map_err(unrecorded)?
-            .filter(|root| &root.faculty == faculty && !root.subject.0.trim().is_empty())
+            .filter(|root| &root.faculty == faculty)
             .ok_or_else(unknown)?;
         match self.store.inbox_record(reference).map_err(unrecorded)? {
             Some(_) => Err(unknown()),
@@ -432,6 +430,7 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
     /// session: the next call signs in with what is set.
     fn configure(&self, set: &Set) -> Result<Set, meta_signal_communication_nexus::Output> {
         let _serial = self.serial.locked();
+        let _reached = self.reached.locked();
         self.store
             .configure(set.clone())
             .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)?;
@@ -444,25 +443,10 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
         &self,
         storage: &MediaStorage,
     ) -> Result<MediaStorage, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output::MediaRefused;
-        use std::path::{Component, Path, PathBuf};
-
-        let directory = &storage.media_directory.0;
-        let path = Path::new(directory);
-        if !path.is_absolute()
-            || path.components().collect::<PathBuf>().as_os_str() != path.as_os_str()
-            || path.components().any(|part| part == Component::ParentDir)
-            || directory.chars().any(char::is_control)
-            || storage.media_limit.0 <= 0
-        {
-            return Err(MediaRefused(Diagnostic(
-                "picture storage needs a clean absolute directory and a positive byte limit".into(),
-            )));
-        }
         let _serial = self.serial.locked();
         self.store
             .keep_media(storage.clone())
-            .map_err(MediaRefused)?;
+            .map_err(meta_signal_communication_nexus::Output::MediaRefused)?;
         Ok(storage.clone())
     }
 

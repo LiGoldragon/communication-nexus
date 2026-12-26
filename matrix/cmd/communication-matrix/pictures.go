@@ -20,13 +20,10 @@ import (
 
 type fetchPicture struct {
 	authenticated
-	RoomID        id.RoomID  `json:"room_id"`
-	SourceEvent   id.EventID `json:"source_event_id"`
-	OriginalEvent id.EventID `json:"original_event_id"`
-	Sender        id.UserID  `json:"sender"`
-	Edited        bool       `json:"edited"`
-	Directory     string     `json:"directory"`
-	MaxBytes      int64      `json:"max_bytes"`
+	RoomID    id.RoomID  `json:"room_id"`
+	EventID   id.EventID `json:"event_id"`
+	Directory string     `json:"directory"`
+	MaxBytes  int64      `json:"max_bytes"`
 }
 
 type pictureAnswer struct {
@@ -35,47 +32,24 @@ type pictureAnswer struct {
 }
 
 type imageContent struct {
-	Type event.MessageType        `json:"msgtype"`
-	URL  id.ContentURIString      `json:"url"`
-	File *event.EncryptedFileInfo `json:"file"`
+	URL        id.ContentURIString      `json:"url"`
+	File       *event.EncryptedFileInfo `json:"file"`
+	NewContent *imageContent            `json:"m.new_content"`
 }
 
-type imageEvent struct {
-	imageContent
-	NewContent *imageContent    `json:"m.new_content"`
-	Relation   *event.RelatesTo `json:"m.relates_to"`
-}
-
-// This lookup is scoped to the configured room. A sync's image marker is not
-// authority to download a URI: obtain it from the exact authenticated event.
+// The picture is read from its event here, so that no attachment key leaves
+// this process. An edit's is the new one.
 func (r fetchPicture) image(ctx context.Context, c *mautrix.Client) (*imageContent, error) {
-	const other = badAnswer("the event is not a picture of that message")
-	heard, err := c.GetEvent(ctx, r.RoomID, r.SourceEvent)
+	heard, err := c.GetEvent(ctx, r.RoomID, r.EventID)
 	if err != nil {
 		return nil, err
 	}
-	if heard == nil || heard.Type != event.EventMessage ||
-		heard.ID != r.SourceEvent || heard.Sender != r.Sender ||
-		(heard.RoomID != "" && heard.RoomID != r.RoomID) {
-		return nil, other
-	}
-	var content imageEvent
-	if err := json.Unmarshal(heard.Content.VeryRaw, &content); err != nil {
+	image := new(imageContent)
+	if err := json.Unmarshal(heard.Content.VeryRaw, image); err != nil {
 		return nil, err
 	}
-	image := &content.imageContent
-	if r.Edited {
-		if content.Relation == nil || content.Relation.Type != event.RelReplace ||
-			content.Relation.EventID != r.OriginalEvent || r.SourceEvent == r.OriginalEvent {
-			return nil, other
-		}
-		image = content.NewContent
-	} else if r.SourceEvent != r.OriginalEvent ||
-		(content.Relation != nil && content.Relation.Type == event.RelReplace) {
-		return nil, other
-	}
-	if image == nil || image.Type != event.MsgImage {
-		return nil, other
+	if image.NewContent != nil {
+		image = image.NewContent
 	}
 	return image, nil
 }
@@ -169,22 +143,11 @@ func (r fetchPicture) save(data []byte) (string, error) {
 	if err := os.Mkdir(r.Directory, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return "", err
 	}
-	before, err := os.Lstat(r.Directory)
-	if err != nil {
-		return "", err
-	}
-	if !before.IsDir() || before.Mode().Perm()&0o077 != 0 {
-		return "", errors.New("media directory is not private")
-	}
 	root, err := os.OpenRoot(r.Directory)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	opened, err := root.Stat(".")
-	if err != nil || !os.SameFile(before, opened) {
-		return "", errors.New("media directory changed")
-	}
 	temp := ".incoming-" + rand.Text()
 	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -198,7 +161,7 @@ func (r fetchPicture) save(data []byte) (string, error) {
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return "", err
 	}
-	digest := sha256.Sum256([]byte(r.SourceEvent))
+	digest := sha256.Sum256([]byte(r.EventID))
 	name := fmt.Sprintf("%x%s", digest, imageSuffix(data))
 	if err := root.Rename(temp, name); err != nil {
 		return "", err

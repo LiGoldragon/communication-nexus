@@ -430,9 +430,7 @@ pub struct ReadPost_Data {
 pub struct FetchPicture_Data {
     pub session: Session,
     pub room_id: RoomId,
-    pub living: meta_signal_communication_nexus::Living,
     pub event_id: signal_communication_nexus::EventId,
-    pub writing: Writing,
     pub media_storage: meta_signal_communication_nexus::MediaStorage,
     pub timeout: translator_contract::Timeout,
 }

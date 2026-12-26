@@ -1,7 +1,7 @@
 //! The Thinking Machine names Matrix messages by their issued event-ID prefixes.
 
 use signal_communication_nexus::{
-    Diagnostic, EventId, MatrixThread, MessageReference, ReplyTo, ThreadRoom, ThreadRoot,
+    EventId, MatrixThread, MessageReference, ReplyTo, ThreadRoom, ThreadRoot,
 };
 
 use crate::emission::RoomId;
@@ -20,26 +20,17 @@ pub(crate) fn message_at(
     }
 }
 
-/// Matrix event hashes are ASCII base64url. A collision lengthens the new
-/// spelling, never a spelling already issued for a different post.
+/// The first four letters of the event ID after its `$`. A collision
+/// lengthens the new spelling, never one already issued for another post; an
+/// ID with no spelling left is its own.
 pub(crate) fn shortest_reference(
     event: &ReplyTo,
     mut held: impl FnMut(&str) -> bool,
-) -> Result<MessageReference, Diagnostic> {
+) -> MessageReference {
     const MINIMUM_PREFIX: usize = 4;
-    let hash = event
-        .0
-        .strip_prefix('$')
-        .filter(|hash| {
-            hash.len() >= MINIMUM_PREFIX
-                && hash
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        })
-        .ok_or_else(|| Diagnostic("the Matrix event has no short hash reference".into()))?;
-    (MINIMUM_PREFIX..=hash.len())
-        .map(|width| &hash[..width])
-        .find(|prefix| !held(prefix))
-        .map(|prefix| MessageReference(prefix.to_owned()))
-        .ok_or_else(|| Diagnostic("every prefix of the Matrix event is held".into()))
+    let hash = event.0.strip_prefix('$').unwrap_or(&event.0);
+    let prefix = (MINIMUM_PREFIX..=hash.len())
+        .filter_map(|width| hash.get(..width))
+        .find(|prefix| !held(prefix));
+    MessageReference(prefix.unwrap_or(&event.0).to_owned())
 }

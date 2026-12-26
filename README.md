@@ -32,9 +32,10 @@ text as an image whose caption is the subject.
 The faculty is the thread his words go back to, as Flow names it: a
 `Faculty.{ Role Domain }`, written `{ Code Communication }`. The answer
 comes once the post is on the homeserver and its short reference is recorded.
-His message reaches the faculty on main as a Flow `Living`: one short
-reply handle separate from his words, which are unchanged. A genuine
-subject appears between the handle and his words; otherwise it is omitted.
+His message reaches the faculty on main as a Flow `Living`: its context is
+the short reference to answer at, with the subject where there is one
+(`MatrixReply.{ CAp- Some.«The reset rule» }`), and then come his words, which
+are unchanged.
 Only Communication keeps the room, canonical thread root and event being
 answered. An edit carries the same short handle and the new words whole.
 What he sent beside his words, a picture, a voice message, a video or a
@@ -43,7 +44,7 @@ file, is no part of them: it follows on a line of its own, as
 no place for it.
 
 ```datom
-Living.{ Unbound abcd ReplyHandle.CAp- «Is this ready?» }
+Living.{ «MatrixReply.{ CAp- None }» «Is this ready?» }
 ```
 
 To answer there, copy the whole reference:
@@ -102,9 +103,9 @@ shortening does not name a post in a Communication tool. On upgrade
 from 0.10.0, re-read Inbox for the new names of kept posts; old counter
 handles are not aliases.
 Put only the description in `Send.Thread`; copy its returned thread
-reference into `Send.InThread` for each piece of content. Neither a room
-post nor a child receipt can stand in for the thread. The tool can append
-only to a named root its configured faculty started in the kept room.
+reference into `Send.InThread` for each piece of content. The receipt of a
+room post is such a reference too; a child's is not. The tool can append only
+to a root its configured faculty sent in the kept room.
 
 The inbox keeps addressed messages independently of Flow delivery, including
 when the Flow notification is refused, each with his own words, what he sent
@@ -278,9 +279,10 @@ reaches no thread, and an account that is not the machine's own is named in
 its messages alone, so an invite, a reaction, a membership change and every
 other room reach nothing, and the Nexus joins no room it is invited to. What
 a listen heard is judged against the configuration and the room as they are
-when it answers, under the serial lock that a value set also takes: a listen
+when it answers, under a lock that a value set also takes: a listen
 that answers after the living or the room changed is dropped, delivered
-nowhere and kept nowhere, and the next listen is made anew. A value that
+nowhere and kept nowhere, and the next listen is made anew. A post under way
+does not hold him back: he is heard meanwhile. A value that
 changes who the living is forgets the kept room in the same commit, so the
 next Communicate opens a room inviting the new living alone.
 
@@ -309,7 +311,8 @@ it reached, unless a root of that event is kept already, so that his edit of
 it, or a reply or a thread on it, goes back to that faculty.
 
 How far the room is heard is kept with each listen that brought something,
-before Flow is told of it. Flow is told of each message once: a notice that
+after Flow is told of it: a Nexus killed in between tells Flow again of what
+that listen brought. Otherwise Flow is told of each message once: a notice that
 it does not take (any answer but `Sent`, or a `SendAccepted` whose delivery goes
 on), or whose end is not seen, is not sent again. The message stands
 in `Inbox`, and `ReadIntake` names it, `Untold`, with what Flow answered or
@@ -440,7 +443,7 @@ held is dropped, and heard again after. Both, and `ReadIntake`, answer
 `{ <mode> <requests running> <the last listen> [ <missed> … ] }`: how the
 last listen ended, and each message of his that reached no thread, each
 account that wrote in the room and is not his, and each time that a listen
-left older messages out. It is all in memory: every start is open, with
+after another left older messages out. It is all in memory: every start is open, with
 nothing missed.
 
 A stop (SIGTERM) closes the intake, answers the requests that were taken in,

@@ -23,7 +23,7 @@ use crate::emission::{
 };
 use crate::figuring::Figuring as _;
 use crate::generated::library::ReadyConfiguration;
-use crate::generated::matrix::{Chat, Root};
+use crate::generated::matrix::{Chat, InboxSequence, Root};
 use crate::nexus::{Locking as _, Nexus, Waking as _};
 use crate::referencing::message_at;
 use crate::store::Remembering as _;
@@ -219,6 +219,8 @@ pub struct Begun {
     pub ready: ReadyConfiguration,
     pub session: Session,
     pub room_id: RoomId,
+    /// The store's then: an edit of his heard later is not answered by it.
+    pub(crate) inbox_sequence: InboxSequence,
 }
 
 impl<Translator> Nexus<Translator>
@@ -296,6 +298,7 @@ where
             ready,
             session,
             room_id,
+            inbox_sequence: self.store.sequence().map_err(Refusal::Unrecorded)?,
         })
     }
 }
@@ -368,7 +371,7 @@ where
             let kept = match posting {
                 Ok(Posting_Data::EventId(event_id)) => {
                     let posted = message_at(&begun.room_id, thread_root.as_ref(), &event_id);
-                    self.keep(&thing, &posted, first.is_none())
+                    self.keep(begun, &thing, &posted, first.is_none())
                         .map(|reference| (posted, reference))
                         .map_err(|diagnostic| {
                             PostFailure::Unkept(Unkept_Data {
@@ -406,6 +409,7 @@ where
     /// with the message of his that it answers.
     fn keep(
         &self,
+        begun: &Begun,
         thing: &Thing<'_>,
         posted: &MatrixThread,
         first: bool,
@@ -420,8 +424,12 @@ where
         }
         let reference = self.store.issue_reference(posted.clone())?;
         if let Some((target, purpose)) = &thing.answered {
-            self.store
-                .keep_posted_reply(reference.clone(), target, purpose.clone())?;
+            self.store.keep_posted_reply(
+                reference.clone(),
+                target,
+                begun.inbox_sequence,
+                purpose.clone(),
+            )?;
         }
         Ok(Some(reference))
     }

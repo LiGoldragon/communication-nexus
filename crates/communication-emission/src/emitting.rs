@@ -33,7 +33,7 @@ use crate::{
     FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data, Load_Data, Loading_Data,
     OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data, PostReading_Data, Posting_Data,
     ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data,
-    Upload_Data, Uploading_Data, Width, Writing,
+    Upload_Data, Uploading_Data, Width,
 };
 
 /// The account signed in by the secret its entry keeps.
@@ -73,7 +73,6 @@ impl SigningIn for SignIn_Data {
         let password = self.secret(entry, SecretField::Secret)?;
         let login = self.secret(entry, SecretField::Login)?;
         let homeserver = self.secret(entry, SecretField::Homeserver)?;
-        let homeserver = homeserver.trim_end_matches('/').to_owned();
         self.asked(
             Verb::Login,
             json!({
@@ -98,7 +97,6 @@ impl SigningIn for SignIn_Data {
     fn with_access_token(&self, entry: &Entry) -> Result<Session, SigningFailure> {
         let token = self.secret(entry, SecretField::Secret)?;
         let homeserver = self.secret(entry, SecretField::Homeserver)?;
-        let homeserver = homeserver.trim_end_matches('/').to_owned();
         self.asked(
             Verb::Whoami,
             json!({
@@ -408,18 +406,11 @@ impl Emittable for FetchPicture_Data {
     type Outcome = SavedFile;
 
     fn emit(&self) -> Result<SavedFile, Unobserved> {
-        let original = match &self.writing {
-            Writing::Written(_) => &self.event_id,
-            Writing::Edited(original) => original,
-        };
         let answer = self.in_session().call(
             Verb::FetchPicture,
             json!({
                 "room_id": self.room_id.0,
-                "source_event_id": self.event_id.0,
-                "original_event_id": original.0,
-                "sender": self.living.0,
-                "edited": original != &self.event_id,
+                "event_id": self.event_id.0,
                 "directory": self.media_storage.media_directory.0,
                 "max_bytes": self.media_storage.media_limit.0,
             }),

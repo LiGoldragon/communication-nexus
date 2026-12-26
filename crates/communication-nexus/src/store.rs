@@ -362,18 +362,13 @@ impl Remembering for Store {
             .iter()
             .find(|record| record.matrix_thread.reply_to == thread.reply_to)
         {
-            if kept.matrix_thread == thread {
-                return Ok(kept.message_reference.clone());
-            }
-            return Err(Diagnostic(
-                "the Matrix event already has a different reply route".into(),
-            ));
+            return Ok(kept.message_reference.clone());
         }
         let occupied: HashSet<_> = records
             .iter()
             .map(|record| record.message_reference.0.as_str())
             .collect();
-        let reference = shortest_reference(&thread.reply_to, |prefix| occupied.contains(prefix))?;
+        let reference = shortest_reference(&thread.reply_to, |prefix| occupied.contains(prefix));
         let commit = engine.begin_atomic_commit().assert(
             self.references,
             ReferencedMessage {
@@ -452,6 +447,8 @@ mod tests {
             ("Ab-_re", "$Ab-_reveal"),
             ("ab-_", "$ab-_lower"),
             ("0001", "$0001gL9"),
+            ("1504", "$1504:example.org"),
+            ("$ab", "$ab"),
         ];
         {
             let store = Store::open(&matrix, std::sync::mpsc::channel().0).unwrap();
