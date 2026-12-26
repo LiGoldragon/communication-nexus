@@ -1,5 +1,11 @@
 # Upgrades
 
+## 0.18.3 — a listen of many long messages is heard
+
+Nothing is to be done. The Matrix client writes `<`, `>` and `&` as they are,
+one byte and not six, so a hundred long messages with their HTML no longer
+pass what a call may answer.
+
 ## 0.18.2 — he is heard while something is posted
 
 Nothing is to be done; the store is the same, and the two programs move

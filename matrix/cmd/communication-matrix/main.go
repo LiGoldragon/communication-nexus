@@ -135,7 +135,9 @@ func run(verbs []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		a = answer{Failed: failed(err)}
 	}
-	if err := json.NewEncoder(out).Encode(a); err != nil {
+	encoder := json.NewEncoder(out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(a); err != nil {
 		return errors.New("could not write the Matrix answer")
 	}
 	return nil
