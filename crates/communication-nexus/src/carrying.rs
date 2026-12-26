@@ -157,8 +157,8 @@ pub(crate) struct Thing<'a> {
     pub destination: Destination<'a>,
     /// Whom the first message calls.
     pub called: Option<Living>,
-    /// The message of his that it answers.
-    pub answered: Option<(&'a MessageReference, ThreadPurpose)>,
+    /// The message of his that it answers, as it was when that was asked.
+    pub answered: Option<(&'a MessageReference, InboxSequence, ThreadPurpose)>,
 }
 
 /// What is written, headed by a subject that is not blank; or nothing.
@@ -209,7 +209,7 @@ pub(crate) trait Carrying {
         communication: &Communication,
         destination: Destination<'_>,
         calling: bool,
-        answered: Option<(&MessageReference, ThreadPurpose)>,
+        answered: Option<(&MessageReference, InboxSequence, ThreadPurpose)>,
     ) -> Result<MessageReference, Uncarried>;
 }
 
@@ -219,8 +219,6 @@ pub struct Begun {
     pub ready: ReadyConfiguration,
     pub session: Session,
     pub room_id: RoomId,
-    /// The store's then: an edit of his heard later is not answered by it.
-    pub(crate) inbox_sequence: InboxSequence,
 }
 
 impl<Translator> Nexus<Translator>
@@ -298,7 +296,6 @@ where
             ready,
             session,
             room_id,
-            inbox_sequence: self.store.sequence().map_err(Refusal::Unrecorded)?,
         })
     }
 }
@@ -371,7 +368,7 @@ where
             let kept = match posting {
                 Ok(Posting_Data::EventId(event_id)) => {
                     let posted = message_at(&begun.room_id, thread_root.as_ref(), &event_id);
-                    self.keep(begun, &thing, &posted, first.is_none())
+                    self.keep(&thing, &posted, first.is_none())
                         .map(|reference| (posted, reference))
                         .map_err(|diagnostic| {
                             PostFailure::Unkept(Unkept_Data {
@@ -409,7 +406,6 @@ where
     /// with the message of his that it answers.
     fn keep(
         &self,
-        begun: &Begun,
         thing: &Thing<'_>,
         posted: &MatrixThread,
         first: bool,
@@ -423,13 +419,9 @@ where
             return Ok(None);
         }
         let reference = self.store.issue_reference(posted.clone())?;
-        if let Some((target, purpose)) = &thing.answered {
-            self.store.keep_posted_reply(
-                reference.clone(),
-                target,
-                begun.inbox_sequence,
-                purpose.clone(),
-            )?;
+        if let Some((target, asked, purpose)) = &thing.answered {
+            self.store
+                .keep_posted_reply(reference.clone(), target, *asked, purpose.clone())?;
         }
         Ok(Some(reference))
     }
@@ -448,7 +440,7 @@ where
         communication: &Communication,
         destination: Destination<'_>,
         calling: bool,
-        answered: Option<(&MessageReference, ThreadPurpose)>,
+        answered: Option<(&MessageReference, InboxSequence, ThreadPurpose)>,
     ) -> Result<MessageReference, Uncarried> {
         let Communication {
             faculty,

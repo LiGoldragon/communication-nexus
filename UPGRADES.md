@@ -1,5 +1,11 @@
 # Upgrades
 
+## 0.18.4 — an answer is to the words as they were when it was asked for
+
+Nothing is to be done. An edit of his that is heard while an answer waits for
+another's post stays `Unanswered`. A listen of many long messages in any
+letters is heard, also where the homeserver writes each as `\uXXXX`.
+
 ## 0.18.3 — a listen of many long messages is heard
 
 Nothing is to be done. The Matrix client writes `<`, `>` and `&` as they are,

@@ -27,7 +27,7 @@ use crate::emission::{
     Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data,
     Surveying_Data, Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
 };
-use crate::generated::matrix::{Chat, RecordedReply};
+use crate::generated::matrix::{Chat, InboxSequence, RecordedReply};
 use crate::intake::Intake;
 use crate::store::{Remembering as _, Store};
 use crate::unfolding::Unfolding as _;
@@ -161,11 +161,13 @@ where
     }
 
     fn reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
+        let asked = self.store.sequence().map_err(unrecorded)?;
         let _serial = self.serial.locked();
-        self.answer(reply, ThreadPurpose::Continuation, true)
+        self.answer(reply, asked, ThreadPurpose::Continuation, true)
     }
 
     fn reply_to_inbox(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
+        let asked = self.store.sequence().map_err(unrecorded)?;
         let _serial = self.serial.locked();
         let heard = self
             .store
@@ -174,7 +176,7 @@ where
         if heard.is_none_or(|heard| heard.faculty != reply.communication.faculty) {
             return Err(unknown_message(&reply.message_reference));
         }
-        self.answer(reply, ThreadPurpose::DirectReply, false)
+        self.answer(reply, asked, ThreadPurpose::DirectReply, false)
     }
 
     fn communicate_file_referenced(
@@ -244,6 +246,7 @@ where
     }
 
     fn post_in_thread(&self, post: &ThreadPost) -> Result<MessageReference, Output> {
+        let asked = self.store.sequence().map_err(unrecorded)?;
         let _serial = self.serial.locked();
         let (thread, subject) = self.own_thread(&post.faculty, &post.message_reference)?;
         let communication = Communication {
@@ -256,7 +259,7 @@ where
             &communication,
             Destination::Thread(&thread, purpose.clone()),
             false,
-            Some((&post.message_reference, purpose)),
+            Some((&post.message_reference, asked, purpose)),
         )?)
     }
 
@@ -308,6 +311,7 @@ impl<Translator> Nexus<Translator> {
     fn answer(
         &self,
         reply: &ReferencedReply,
+        asked: InboxSequence,
         purpose: ThreadPurpose,
         calling: bool,
     ) -> Result<MessageReference, Output>
@@ -323,7 +327,7 @@ impl<Translator> Nexus<Translator> {
             &reply.communication,
             Destination::Thread(&target, purpose.clone()),
             calling,
-            Some((&reply.message_reference, purpose)),
+            Some((&reply.message_reference, asked, purpose)),
         )?)
     }
 

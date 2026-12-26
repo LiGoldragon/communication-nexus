@@ -27,10 +27,11 @@ func readJSON(ctx context.Context, c *mautrix.Client, address string, shape json
 		return nil, err
 	}
 	data = bytes.TrimSpace(data)
-	if len(data) == 0 || data[0] != byte(shape) || !json.Valid(data) {
+	var read any
+	if len(data) == 0 || data[0] != byte(shape) || json.Unmarshal(data, &read) != nil {
 		return nil, badAnswer("unexpected homeserver JSON shape")
 	}
-	return json.RawMessage(data), nil
+	return read, nil
 }
 
 type state struct {
