@@ -14,26 +14,21 @@ use meta_signal_communication_nexus::{
 use signal_communication_nexus::{
     Communication, Diagnostic, EventId, Faculty, FileCommunication, InboxMessage,
     InboxReplyReceipt, InboxRequest, MatrixThread, MessageReference, Output, ReferencedReply,
-    Refusal, SendReceipt, Subject, Text, ThreadCommunication, ThreadPost, ThreadStart,
-    VerifiedReply,
+    Refusal, SendReceipt, Subject, Text, ThreadPost, ThreadStart, VerifiedReply,
 };
 
 use crate::carried::Carried;
-use crate::carrying::{Carrying, PostDestination, Signing, Uncarried};
+use crate::carrying::{Carrying, Destination, Signing, Uncarried};
 use crate::configuring::{Readying as _, Timing as _};
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Extend_Data, Extending_Data,
-    Hearing_Data, IngressRouting, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data,
-    Opening_Data, Post_Data, PostReading_Data, PostRelation, Posting_Data, ReadPost_Data, RoomId,
-    Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
-    Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, IngressRouting,
+    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data, PostReading_Data,
+    PostRelation, Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data,
+    Survey_Data, Surveying_Data, Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
 };
-use crate::figuring::Figuring as _;
-use crate::generated::matrix::{Chat, RecordedReply, Root};
+use crate::generated::matrix::{Chat, RecordedReply};
 use crate::intake::Intake;
-use crate::referencing::message_at;
 use crate::store::{Remembering as _, Store};
-use crate::surveying::Surveying as _;
 use crate::unfolding::Unfolding as _;
 
 /// The Nexus whole. Its locks are taken in one order: the serial lock, then
@@ -73,19 +68,6 @@ impl<Translator> Nexus<Translator> {
             intake: Intake::default(),
             reached: Mutex::new(None),
         }
-    }
-    /// Records a receipt only after the homeserver has returned the posted
-    /// event, on either the short-reference or exact-ID input lane.
-    fn keep_reply(
-        &self,
-        posted: MatrixThread,
-        target: &MessageReference,
-        purpose: ThreadPurpose,
-    ) -> Result<MessageReference, signal_communication_nexus::Diagnostic> {
-        let receipt = self.store.issue_reference(posted)?;
-        self.store
-            .keep_posted_reply(receipt.clone(), target, purpose)?;
-        Ok(receipt)
     }
 }
 
@@ -164,71 +146,35 @@ where
     Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
     Draw_Data: Carried<Translator, Outcome = Drawing_Data>,
     Post_Data: Carried<Translator, Outcome = Posting_Data>,
-    Show_Data: Carried<Translator, Outcome = Showing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
     Load_Data: Carried<Translator, Outcome = Loading_Data>,
     Upload_Data: Carried<Translator, Outcome = Uploading_Data>,
-    Extend_Data: Carried<Translator, Outcome = Extending_Data>,
     ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
 {
-    fn communicate(&self, communication: &Communication) -> Result<EventId, Output> {
-        let _serial = self.serial.locked();
-        let posted = self.carry(communication, PostDestination::Standalone)?;
-        Ok(EventId(posted.reply_to.0))
-    }
-
-    fn communicate_in_thread(&self, reply: &ThreadCommunication) -> Result<EventId, Output> {
-        let _serial = self.serial.locked();
-        let purpose = ThreadPurpose::Continuation;
-        let posted = self.carry(
-            &reply.communication,
-            PostDestination::InThread(&reply.matrix_thread, purpose.clone()),
-        )?;
-        let event = EventId(posted.reply_to.0.clone());
-        if let Err(diagnostic) = self
-            .store
-            .issue_reference(reply.matrix_thread.clone())
-            .and_then(|target| self.keep_reply(posted, &target, purpose))
-        {
-            eprintln!(
-                "Communication Nexus could not keep a receipt for an exact reply: {}",
-                diagnostic.0
-            );
-        }
-        Ok(event)
-    }
-
-    fn communicate_file(&self, file: &FileCommunication) -> Result<EventId, Output> {
-        let _serial = self.serial.locked();
-        let posted = self.unfold(file)?;
-        Ok(EventId(posted.reply_to.0))
-    }
-
     fn communicate_referenced(
         &self,
         communication: &Communication,
     ) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        let posted = self.carry(communication, PostDestination::Standalone)?;
-        self.store.issue_reference(posted).map_err(unrecorded)
+        Ok(self.carry(communication, Destination::Room, true, None)?)
     }
 
     fn reply(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        self.post_referenced_reply(reply, ThreadPurpose::Continuation)
+        self.answer(reply, ThreadPurpose::Continuation, true)
     }
 
     fn reply_to_inbox(&self, reply: &ReferencedReply) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        let faculty = self
+        let heard = self
             .store
-            .inbox_faculty(&reply.message_reference)
+            .inbox_record(&reply.message_reference)
             .map_err(unrecorded)?;
-        if faculty.as_ref() != Some(&reply.communication.faculty) {
+        if heard.is_none_or(|heard| heard.faculty != reply.communication.faculty) {
             return Err(unknown_message(&reply.message_reference));
         }
-        self.post_referenced_reply(reply, ThreadPurpose::DirectReply)
+        self.answer(reply, ThreadPurpose::DirectReply, false)
     }
 
     fn communicate_file_referenced(
@@ -236,11 +182,11 @@ where
         file: &FileCommunication,
     ) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        let posted = self.unfold(file)?;
-        self.store.issue_reference(posted).map_err(unrecorded)
+        Ok(self.unfold(file)?)
     }
+
+    /// Read from the store alone, and so beside a post that is under way.
     fn inbox(&self, request: &InboxRequest) -> Result<Vec<InboxMessage>, Output> {
-        let _serial = self.serial.locked();
         let limit = usize::try_from(request.message_limit.0)
             .map_err(|_| refused(Refusal::InvalidMessageLimit))?;
         let Some(chat) = self.store.chat().map_err(unrecorded)? else {
@@ -260,8 +206,8 @@ where
         let _serial = self.serial.locked();
         let reply = self.reply_for_receipt(&receipt.message_reference)?;
         let target = MessageReference(reply.in_reply_to_reference.0.clone());
-        let faculty = self.store.inbox_faculty(&target).map_err(unrecorded)?;
-        if faculty.as_ref() != Some(&receipt.faculty) {
+        let heard = self.store.inbox_record(&target).map_err(unrecorded)?;
+        if heard.is_none_or(|heard| heard.faculty != receipt.faculty) {
             return Err(refused(Refusal::UnknownReplyReceipt));
         }
         self.verify_recorded_reply(reply)
@@ -292,59 +238,29 @@ where
 
     fn start_thread(&self, start: &ThreadStart) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
-        if start.subject.0.trim().is_empty() {
-            return Err(refused(Refusal::EmptyThreadDescription));
-        }
-        let begun = self.begun(&start.faculty, None)?;
-        let root = self.rooted(
-            &begun,
-            &start.faculty,
-            &start.subject,
-            Text(String::new()),
-            &PostDestination::Standalone,
-        )?;
-        self.store
-            .issue_reference(message_at(&begun.room_id, None, &root))
-            .map_err(unrecorded)
+        let communication = Communication {
+            faculty: start.faculty.clone(),
+            subject: start.subject.clone(),
+            text: Text(String::new()),
+        };
+        Ok(self.carry(&communication, Destination::Room, true, None)?)
     }
 
     fn post_in_thread(&self, post: &ThreadPost) -> Result<MessageReference, Output> {
         let _serial = self.serial.locked();
         let (thread, subject) = self.own_thread(&post.faculty, &post.message_reference)?;
-        let begun = self.begun(&post.faculty, Some(&thread))?;
-        let figures = post.text.figures();
-        let pictures = figures
-            .charts
-            .into_iter()
-            .map(|chart| self.drawn(&begun, chart))
-            .collect::<Result<Vec<_>, _>>()?;
-        self.surveyed(&begun.ready, &begun.session, &begun.room_id)?;
-        let event = match self
-            .extend_text(&begun, &thread, figures.text)
-            .map_err(Output::Unobserved)?
-        {
-            Extending_Data::EventId(event) => event,
-            Extending_Data::Failure(failure) => {
-                self.forget_refused(&begun.session, &failure);
-                return Err(refused(Refusal::Unposted(failure)));
-            }
+        let communication = Communication {
+            faculty: post.faculty.clone(),
+            subject,
+            text: post.text.clone(),
         };
-        self.store
-            .keep_root(Root {
-                event_id: event.clone(),
-                faculty: post.faculty.clone(),
-                subject: subject.clone(),
-            })
-            .map_err(unrecorded)?;
-        let receipt = self
-            .keep_reply(
-                message_at(&begun.room_id, Some(&thread.thread_root), &event),
-                &post.message_reference,
-                ThreadPurpose::Continuation,
-            )
-            .map_err(unrecorded)?;
-        self.show(&begun, &post.faculty, &subject, Some(&thread), pictures);
-        Ok(receipt)
+        let purpose = ThreadPurpose::Continuation;
+        Ok(self.carry(
+            &communication,
+            Destination::Thread(&thread, purpose.clone()),
+            false,
+            Some((&post.message_reference, purpose)),
+        )?)
     }
 
     fn verify_thread_post(&self, receipt: &SendReceipt) -> Result<VerifiedReply, Output> {
@@ -368,16 +284,12 @@ where
 
 impl<Translator> Nexus<Translator> {
     /// A named, standalone root this faculty sent. A route alone is not
-    /// ownership: replying to a thread started by the living keeps a route too.
+    /// ownership: a message of the living's keeps one too, and is in the inbox.
     fn own_thread(
         &self,
         faculty: &Faculty,
         reference: &MessageReference,
-    ) -> Result<(MatrixThread, Subject), Output>
-    where
-        Self: Signing,
-        ReadPost_Data: Carried<Translator, Outcome = PostReading_Data>,
-    {
+    ) -> Result<(MatrixThread, Subject), Output> {
         let unknown = || refused(Refusal::UnknownThread);
         let thread = self
             .store
@@ -385,25 +297,23 @@ impl<Translator> Nexus<Translator> {
             .map_err(unrecorded)?
             .filter(|thread| thread.thread_root.0 == thread.reply_to.0)
             .ok_or_else(unknown)?;
-        let event = EventId(thread.thread_root.0.clone());
         let root = self
             .store
-            .root(&event)
+            .root(&EventId(thread.thread_root.0.clone()))
             .map_err(unrecorded)?
             .filter(|root| &root.faculty == faculty && !root.subject.0.trim().is_empty())
             .ok_or_else(unknown)?;
-        let room = self.current_room(&thread)?;
-        match self.read_post(room, event, PostRelation::Standalone)? {
-            PostReading_Data::ReadBack => Ok((thread, root.subject)),
-            PostReading_Data::Different => Err(unknown()),
-            PostReading_Data::Failure(_) => Err(refused(Refusal::SendNotRead)),
+        match self.store.inbox_record(reference).map_err(unrecorded)? {
+            Some(_) => Err(unknown()),
+            None => Ok((thread, root.subject)),
         }
     }
 
-    fn post_referenced_reply(
+    fn answer(
         &self,
         reply: &ReferencedReply,
         purpose: ThreadPurpose,
+        calling: bool,
     ) -> Result<MessageReference, Output>
     where
         Self: Carrying,
@@ -413,12 +323,12 @@ impl<Translator> Nexus<Translator> {
             .referenced_thread(&reply.message_reference)
             .map_err(unrecorded)?
             .ok_or_else(|| unknown_message(&reply.message_reference))?;
-        let posted = self.carry(
+        Ok(self.carry(
             &reply.communication,
-            PostDestination::InThread(&target, purpose.clone()),
-        )?;
-        self.keep_reply(posted, &reply.message_reference, purpose)
-            .map_err(unrecorded)
+            Destination::Thread(&target, purpose.clone()),
+            calling,
+            Some((&reply.message_reference, purpose)),
+        )?)
     }
 
     fn reply_for_receipt(&self, receipt: &MessageReference) -> Result<RecordedReply, Output> {
@@ -523,7 +433,8 @@ fn unrecorded(diagnostic: signal_communication_nexus::Diagnostic) -> Output {
 impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator> {
     /// Every setting but the text budget is the Nexus's; the text budget is
     /// the translator's, read from its bootstrap, and is refused here. A value kept
-    /// wakes the hearing, which may be ready now.
+    /// wakes the hearing, which may be ready now, and drops the session: the
+    /// next call signs in with what is set.
     fn configure(&self, set: &Set) -> Result<Set, meta_signal_communication_nexus::Output> {
         use meta_signal_communication_nexus::Output as MetaOutput;
         if let Set::TextBudget(_) = set {
@@ -535,6 +446,7 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
         self.store.configure(set.clone()).map_err(|diagnostic| {
             MetaOutput::ConfigureRefused(ConfigurationRefusal::Unrecorded(diagnostic))
         })?;
+        *self.session.locked() = None;
         self.changes.changed();
         Ok(set.clone())
     }

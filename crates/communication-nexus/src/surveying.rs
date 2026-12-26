@@ -1,22 +1,19 @@
-//! Who can read what the room is sent, read before every post, its text
-//! and each picture alike: the machine posts to the living alone. A room
-//! whose members, joined or invited, hold anyone besides the machine and the
-//! living, or which lets anyone join it or read its history, is overheard,
-//! and nothing is sent into it. What is read is the room as it was a moment
-//! before the send; Matrix offers no send that holds only while the room is
-//! unchanged.
+//! Who can read what the room is sent, read once for each thing
+//! communicated, before its first message goes up: the machine posts to the
+//! living alone. A room whose members, joined or invited, hold anyone besides
+//! the machine and the living, or which lets anyone join it or read its
+//! history, is overheard, and nothing is sent into it; nor into one that he
+//! is not in. What is read is the room as it was a moment before the post;
+//! Matrix offers no send that holds only while the room is unchanged.
 
 use signal_communication_nexus::{Overhearer, Refusal, UserId};
 
 use meta_signal_communication_nexus::Living;
 
 use crate::carried::Carried;
-use crate::carrying::{Signing as _, Uncarried};
+use crate::carrying::{Begun, Signing as _, Uncarried};
 use crate::configuring::Timing as _;
-use crate::emission::{
-    Access, Audience, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
-};
-use crate::generated::library::ReadyConfiguration;
+use crate::emission::{Access, Audience, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data};
 use crate::nexus::Nexus;
 
 /// Who besides the machine and the living could read what a room is sent.
@@ -39,17 +36,12 @@ impl Overhearing for Audience {
     }
 }
 
-/// The room's audience read and judged before a send.
+/// The room's audience read and judged before a post.
 pub trait Surveying {
     /// Nothing when the room is the machine's and the living's alone; the
-    /// refusal when anyone else could read it, or when who is in it cannot
-    /// be read; or that the survey went unobserved.
-    fn surveyed(
-        &self,
-        ready: &ReadyConfiguration,
-        session: &Session,
-        room_id: &RoomId,
-    ) -> Result<(), Uncarried>;
+    /// refusal when anyone else could read it, when he is not in it, or when
+    /// who is in it cannot be read; or that the survey went unobserved.
+    fn surveyed(&self, begun: &Begun) -> Result<(), Uncarried>;
 }
 
 impl<Translator> Surveying for Nexus<Translator>
@@ -57,34 +49,32 @@ where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Survey_Data: Carried<Translator, Outcome = Surveying_Data>,
 {
-    fn surveyed(
-        &self,
-        ready: &ReadyConfiguration,
-        session: &Session,
-        room_id: &RoomId,
-    ) -> Result<(), Uncarried> {
+    fn surveyed(&self, begun: &Begun) -> Result<(), Uncarried> {
+        let living = &begun.ready.living;
         match (Survey_Data {
-            session: session.clone(),
-            room_id: room_id.clone(),
-            matrix_client: ready.matrix_client.clone(),
-            timeout: ready.timeout(),
+            session: begun.session.clone(),
+            room_id: begun.room_id.clone(),
+            matrix_client: begun.ready.matrix_client.clone(),
+            timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
         {
             Surveying_Data::Audience(audience) => {
-                let overhearers = audience.overhearers(&session.user_id, &ready.living);
-                if overhearers.is_empty() {
-                    Ok(())
-                } else {
-                    eprintln!(
-                        "Communication Nexus sends nothing into {}: it could be read by {overhearers:?} besides the machine and the living",
-                        room_id.0
-                    );
-                    Err(Refusal::Overheard(overhearers).into())
+                let overhearers = audience.overhearers(&begun.session.user_id, living);
+                if !overhearers.is_empty() {
+                    return Err(Refusal::Overheard(overhearers).into());
                 }
+                if !audience
+                    .user_id_vector
+                    .iter()
+                    .any(|user_id| user_id.0 == living.0)
+                {
+                    return Err(Refusal::LivingAbsent.into());
+                }
+                Ok(())
             }
             Surveying_Data::Failure(failure) => {
-                self.forget_refused(session, &failure);
+                self.forget_refused(&begun.session, &failure);
                 Err(Refusal::Unsurveyed(failure).into())
             }
         }

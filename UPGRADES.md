@@ -1,5 +1,28 @@
 # Upgrades
 
+## 0.16.0 — the answer says what happened
+
+Signal is 0.8.0 and Meta 0.9.1: both ends move together. A store of 0.14.0 or
+0.15.0 opens as it is; one table is added, of what he sent beside his words.
+
+`CommunicatedReferenced`, `CommunicatedFileReferenced`, `Replied`,
+`InboxReplyPosted`, `ThreadStarted` and `ThreadPosted` now say that every
+message of the thing is up. When one is not, the rest is not tried, and the
+answer is `CommunicateRefused.Unfinished.{ <first reference> <why> }`, which
+tells apart what is not up, what may be, and what is up and not kept. New
+refusals: `Held` while the intake is held, `LivingAbsent` when he has left the
+room, `Empty` for nothing to post, which was `EmptyThreadDescription`.
+
+`Communicate`, `CommunicateInThread` and `CommunicateFile` are gone, with the
+event IDs in their answers. The tool of the threads hands on the Nexus's own
+answer: `InboxReplyPosted` where it said `Replied`, `InboxReplyVerified` where
+it said `ReplyVerified`, and a refusal as it is.
+
+`Inbox` tells what he sent beside his words as an `Attachment`, where it stood
+as text after them, and Flow is told the same on a line of its own. A line he
+quotes himself stays in his words. An edit makes its message `Unanswered`.
+A value set signs in anew.
+
 ## 0.15.0 — no intake kept in the store
 
 Every start is open, and what is said is heard. The store keeps no calls,

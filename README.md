@@ -33,6 +33,10 @@ reply handle separate from his words, which are unchanged. A genuine
 subject appears between the handle and his words; otherwise it is omitted.
 Only Communication keeps the room, canonical thread root and event being
 answered. An edit carries the same short handle and the new words whole.
+What he sent beside his words, a picture, a voice message, a video or a
+file, is no part of them: it follows on a line of its own, as
+`Attachment.{ Audio «Voice message.ogg» Unsaved }`, since Flow's `Living` has
+no place for it.
 
 ```datom
 Living.{ Unbound abcd ReplyHandle.CAp- «Is this ready?» }
@@ -65,8 +69,7 @@ The text and any pictures go in the named thread, the text alone, with
 no subject heading. Each carries the thread relation alone: the event it
 answers is named only as the reply fallback (`is_falling_back: true`), so his
 client draws no quote. The room must match
-the current kept chat; no thread reply opens a room, and each send still
-checks the single-account audience. If he wrote in the room timeline rather
+the current kept chat, and no thread reply opens a room. If he wrote in the room timeline rather
 than a thread, his event is the root of the thread the reply starts.
 
 ## Direct Matrix tool
@@ -79,13 +82,14 @@ Its one argument is `{ <Tool> <Faculty> }`, for example:
 ```
 
 The tool accepts a single JSON argument `request`. No shell, file handoff,
-room ID, event ID, or user-supplied faculty is needed. Examples:
+room ID, event ID, or user-supplied faculty is needed. The answer is the
+Nexus's own, as it came. Examples:
 
 | `request` | Meaning |
 |---|---|
 | `Inbox.10` | Newest ten kept messages in the current room for the configured faculty, even while intake is held. |
-| `Reply.{ CAp- «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `Replied.<receipt>` after the homeserver acknowledges the post. |
-| `VerifyReply.0001` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `ReplyVerified.{ <receipt> <replied-to reference> }`. |
+| `Reply.{ CAp- «The reset rule» «Yes, it is ready.» }` | Reply to that exact message in its Matrix thread without mentioning anyone. Returns `InboxReplyPosted.<receipt>` after the homeserver acknowledges the post. |
+| `VerifyReply.0001` | Read the posted event from Matrix. A direct receipt must match the exact thread root and reply target, have no fallback flag (or have it set to false), and carry an empty `m.mentions` object. Legacy receipts are checked as fallback posts. On a match, `InboxReplyVerified.{ <receipt> <replied-to reference> }`. |
 | `Send.Room.«Good morning.»` | Post text to the room timeline without a subject; returns `CommunicatedReferenced.<receipt>`. |
 | `Send.Thread.«The reset rule»` | Post just this brief description as the root; returns `ThreadStarted.<thread>`. |
 | `Send.InThread.{ Ab_Z «It is ready.» }` | Put the content inside the thread `Ab_Z` without another mention; returns `ThreadPosted.<receipt>`. |
@@ -106,15 +110,16 @@ post nor a child receipt can stand in for the thread. The tool can append
 only to a named root its configured faculty started in the kept room.
 
 The inbox keeps addressed messages independently of Flow delivery, including
-when the Flow notification is refused. An edit updates the same reference.
+when the Flow notification is refused, each with his own words, what he sent
+beside them, and whether it is answered. An edit updates the same reference,
+and is newer than every answer to the words before it.
 `Unanswered` means no receipt is kept; `ReplyPosted.<receipt>` means Matrix
 acknowledged the post but readback is not yet confirmed; only `Answered.<receipt>`
 means the receipt was independently verified. No Flow admission is evidence
 of an outbound reply. Verification matches the bot author, posted event,
 canonical thread and immediate reply target. Send verification matches the
 bot author and exact event in the kept room and requires no reply relation.
-If verification fails, retry verification, not posting; a send with no
-confirmable response might already have posted.
+If verification fails, retry verification, not posting.
 
 The inbox is populated by heard messages. The upgrade keeps its existing
 messages, order, and verified replies; it does not infer whether historic
@@ -143,18 +148,24 @@ anywhere else stays in the text.
 Everything is read, drawn and put on the homeserver before anything is
 posted. A file that cannot be read, or a picture that is not a readable
 PNG, is refused `CommunicateRefused.Unloaded.{ <path> «<why>» }`, and
-nothing is posted. His reply anywhere in the thread reaches the faculty
-with the subject, as any reply in a kept thread does.
+nothing is posted. His reply to any message of the thread reaches the
+faculty with the subject.
 
-## Exact-ID machine Signal
+## What did not go up
 
-The wire operations `Communicate`, `CommunicateInThread` and `CommunicateFile`
-remain available to code working with Matrix directly. They retain full
-event IDs in their receipts, and `CommunicateInThread` takes the exact
-`MatrixThread.{ ThreadRoom ThreadRoot ReplyTo }`. The mautrix process and its
-Matrix JSON still use the exact IDs for both APIs; references are resolved
-before a post is carried. The `communication` CLI and both MCP tools
-only expose short-reference operations.
+Something communicated is several messages when it is a file or holds a
+chart. The first that does not go up ends it, and the answer says what is
+up and what that one came to:
+
+```datom
+CommunicateRefused.Unfinished.{ Some.d0-L Unposted.Refused.{ 429 M_LIMIT_EXCEEDED } }
+```
+
+The reference is that of the first message, where it is up. `Unposted` is the
+homeserver's own refusal: the message is not up. `PerhapsPosted`: no answer of
+the homeserver's was read, so it may be up. `Unkept.{ <event ID> «<why>» }`: it
+is up, and the Nexus could not keep it. `Unobserved`: the translator gave no
+outcome. `Empty` is the refusal of a thing with nothing in it to post.
 
 ## A thread without a shell: the MCP
 
@@ -210,24 +221,25 @@ object is `Unintelligible`.
 | `OpenRoom` | makes a private chat with him, the living invited | `RoomId` |
 | `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG from the file named by its last argument, and puts it on the homeserver | `Picture` |
-| `Post` | posts Markdown as the HTML his client shows: standalone, as a thread continuation, or as a direct reply to an exact message with no mention | `EventId` |
-| `Show` | posts a picture as an image with its caption: the subject for a chart, the alternative text for a picture a file names | `EventId` |
-| `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Batch }` |
+| `Post` | posts one message: Markdown, as the HTML his client shows, or a picture with its caption; standalone, as a thread continuation, or as a direct reply to an exact message; calling him or nobody | `EventId` |
+| `ReadPost` | reads a posted message back, and compares it | `ReadBack` or `Different` |
+| `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Timeline Batch }` |
+| `FetchPicture` | saves a picture of his in the configured directory | `SavedFile` |
 | `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
 | `Load` | reads a file's text, as the translator's own user | `Text` |
 | `Upload` | reads a picture a file names, a PNG, and puts it on the homeserver | `Picture` |
-| `Extend` | posts a part of a file inside its thread, its text alone, after the message before it | `EventId` |
 
 An emission the Nexus could not carry to its translator and read the answer
 of is `Unobserved`, and is never one of the translator's outcomes: it is
 `Unsubmitted` when the translator's socket was not reached, `Rejection` when
 the translator answered that it rejected the frame (`Unadmitted` or
-`Undecodable`), and `Unanswered` when no answer could be read. A Communicate whose emission is
-unobserved is answered `Unobserved` with it, and is not a refusal.
+`Undecodable`), and `Unanswered` when no answer could be read. Before
+anything is posted it is answered `Unobserved`, and is not a refusal; of a post
+it is told in `Unfinished`.
 
 ## What the Nexus does
 
-A Communicate, one at a time:
+A thing communicated, one at a time:
 
 1. Refused `Unconfigured` until every setting but `Unthreaded` is set.
 2. Refused `Unchosen` unless the configured choosing lets the faculty through:
@@ -236,7 +248,7 @@ A Communicate, one at a time:
    password, by the Matrix login, as the configured device; or with an
    access token, as it is kept, the homeserver naming its account and its
    device. The session is held in memory alone; a refusal of its token
-   forgets it.
+   forgets it, and so does a value set.
 4. Opens the room when the Matrix holds none (`Unopened` on failure), and
    keeps it. The first thing communicated reaches him as the room's invite;
    a homeserver counts no post made before he joined, so every root after
@@ -244,21 +256,18 @@ A Communicate, one at a time:
 5. Draws each chart of the text, in order, and puts it on the homeserver;
    the first that fails refuses the whole, `Undrawn`, before anything is
    posted.
-6. Surveys the room before the text and again before each picture. The
-   machine posts to the living alone: when anyone besides the machine and
-   the living is joined or invited, or the room lets anyone join it or read
-   its history, the Communicate is refused `Overheard`, naming them
-   (`UserId.<user id>`, or `Anyone`), and nothing is posted; when the
-   members cannot be read it is refused `Unsurveyed`. A survey reads the
-   room as it was a moment before the send: Matrix has no send that holds
-   only while the room is unchanged.
-7. Posts the text without its charts (`Unposted` on failure), keeps the
-   root, its faculty and subject (`Unrecorded` on failure), shows each
-   picture after it, keeping each as a root of the same faculty and subject,
-   so that a reply to a picture goes back alike, and answers
-   `Communicated.<event id>` of the text. A picture that fails to post is
-   reported; the text is already posted. A survey before a picture that
-   refuses stops the pictures left, reported.
+6. Surveys the room, once. The machine posts to the living alone: when
+   anyone besides the machine and the living is joined or invited, or the
+   room lets anyone join it or read its history, it is refused `Overheard`,
+   naming them (`UserId.<user id>`, or `Anyone`); when he is neither in the
+   room nor invited, `LivingAbsent`; when the members cannot be read,
+   `Unsurveyed`. A survey reads the room as it was a moment before the send:
+   Matrix has no send that holds only while the room is unchanged.
+7. Posts the text without its charts, under its subject, then each picture,
+   and keeps each message as a root of the same faculty and subject, so that a
+   reply to any of them goes back alike. The first calls him by name. It
+   answers `CommunicatedReferenced.<reference>` of the first once all are up,
+   or `Unfinished`.
 
 The hearing, a thread of its own, waits until the configuration is ready and
 a room is kept, then listens, one listen after another.
@@ -284,10 +293,15 @@ Each message of his is placed:
   empty subject, or left where none is configured, and named in `ReadIntake`;
 - an edit of a message of his (`m.replace`): delivered where that message
   was delivered, with its subject, whatever is configured now, his new text
-  whole, with the original message's short reference. The translator reads the edited
-  message from the homeserver for its place; an edit of a message another
-  account wrote, of one that cannot be read, or of one that reached no
-  thread, is named in `ReadIntake` and reaches none.
+  whole, with the original message's short reference. The Matrix knows where
+  that was; an edit of a message that reached no thread is named in
+  `ReadIntake` and reaches none.
+
+His words are kept and told as he wrote them, a line he quotes with them. What
+he sent beside them is an `Attachment.{ <kind> <file name> <saved file> }`: a
+`Picture`, `Audio`, `Video` or `File`. A picture is saved once `ConfigureMedia` has
+set a place and a limit for it, and then its path is told, or why it is
+`Unavailable`; anything else is `Unsaved`.
 
 A message of his once delivered is kept as a root of the faculty and subject
 it reached, unless a root of that event is kept already, so that his edit of
@@ -295,8 +309,9 @@ it, or a reply or a thread on it, goes back to that faculty.
 
 How far the room is heard is kept with each listen that brought something,
 before Flow is told of it. Flow is told of each message once: a notice that
-it refuses, or whose end is not seen, is not sent again. The message stands
-in `Inbox`, and `ReadIntake` names it, `Untold`.
+it does not take (any answer but `Sent`, or a `SendAccepted` whose delivery goes
+on), or whose end is not seen, is not sent again. The message stands
+in `Inbox`, and `ReadIntake` names it, `Untold`, with what was answered.
 
 ## Configuration
 
@@ -318,6 +333,7 @@ communication-meta 'Configure.Unthreaded.None'
 communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
 communication-meta 'Configure.Renderer.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }'
 communication-meta 'Configure.MatrixClient./nix/store/…-communication-nexus/bin/communication-matrix'
+communication-meta 'ConfigureMedia.{ /home/li/pictures/matrix 20000000 }'
 communication-meta 'Show'
 ```
 
@@ -364,8 +380,8 @@ crypto would encrypt inside the Matrix client's `send` and decrypt inside its
 
 ## The intake
 
-`communication-meta HoldIntake` closes the intake: no post and no
-verification is taken in, and nothing of his is heard, until `ResumeIntake`.
+`communication-meta HoldIntake` closes the intake: a post or a verification is
+refused, `Held`, and nothing of his is heard, until `ResumeIntake`.
 `Inbox` is answered all the same. What a listen brings while the intake is
 held is dropped, and heard again after. Both, and `ReadIntake`, answer
 `{ <mode> <requests running> <the last listen> [ <missed> … ] }`: how the

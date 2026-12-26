@@ -38,6 +38,7 @@ use meta_signal_communication_nexus::FlowProgram;
 use signal_communication_nexus::MatrixThread;
 
 impl Thread_Data {
+    /// In that thread, replying to the message it names.
     pub fn targeted(thread: &MatrixThread, thread_purpose: ThreadPurpose) -> Self {
         Self {
             thread_root: thread.thread_root.clone(),
@@ -70,13 +71,13 @@ pub use calling::{
 #[cfg(feature = "emitting")]
 pub use emitting::{Field, Reading, SecretReading};
 #[cfg(feature = "emitting")]
-pub use generated::flow::{Context, DIGEST as FLOW_DIGEST, FlowLiving, MatrixReply};
+pub use generated::flow::{Context, DIGEST as FLOW_DIGEST, FlowLiving, FlowTaking, MatrixReply};
 #[cfg(feature = "emitting")]
 pub use matrix::{
-    Edit, Editing, Fielded, Filtering, Hearable, InSession, Listenable, Message, PostEventReading,
-    Resolving, RoomMessage, RoomState, SessionWriting, Surveyable, Syncing, Unquoting,
+    Fielded, Filtering, Hearable, InSession, PostEventReading, RoomMessage, RoomState,
+    SessionWriting, Surveyable, Syncing,
 };
 #[cfg(feature = "emitting")]
 pub use picturing::{Png, PngRefusal};
 #[cfg(feature = "emitting")]
-pub use texting::{Compacting, FlowRequest, MessageContent, PostBody, ThreadRelation};
+pub use texting::{Compacting, FlowAnswer, FlowRequest, MessageContent, PostBody, ThreadRelation};

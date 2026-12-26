@@ -4,15 +4,15 @@
 #![cfg(feature = "emitting")]
 
 use communication_emission::{
-    AccessToken, Caption, ContentUri, Deliver_Data, DeliveryContext, Extend_Data, FlowRequest as _,
-    FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow, MessageContent as _, Picture,
-    Post_Data, PostBody as _, PostRelation, RoomId, Session, Show_Data, Size, Thread_Data,
-    ThreadPurpose, Width,
+    AccessToken, Caption, Content, ContentUri, Deliver_Data, DeliveryContext, FlowAnswer as _,
+    FlowRequest as _, FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow,
+    MessageContent as _, Picture, Post_Data, PostBody as _, PostRelation, RoomId, Session,
+    Shown_Data, Size, Thread_Data, ThreadPurpose, Width, Written_Data,
 };
 use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
 use signal_communication_nexus::{
-    Domain, Faculty, MatrixThread, MessageReference, ReplyTo, Role, Subject, Text, ThreadRoom,
-    ThreadRoot, UserId,
+    Attachment, AttachmentKind, Domain, Faculty, FileName, FilePath, MatrixThread,
+    MessageReference, ReplyTo, Role, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
 use translator_contract::{Milliseconds, Timeout};
 
@@ -67,34 +67,28 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
         message_reference: message_reference(),
         subject: Subject(subject.into()),
         text: Text(text.into()),
+        attachment_option: None,
         timeout: timeout(),
     }
 }
 
-fn post(post_relation: PostRelation) -> Post_Data {
+fn written(subject: Option<&str>, text: &str) -> Written_Data {
+    Written_Data {
+        subject_option: subject.map(|subject| Subject(subject.into())),
+        text: Text(text.into()),
+    }
+}
+
+fn post(content: Content, post_relation: PostRelation) -> Post_Data {
     Post_Data {
         matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!destination:example.org".into()),
-        living: Living("@li:example.org".into()),
-        subject: Subject("The reset rule".into()),
-        text: Text("Reset.2 is published; it holds one question for you.".into()),
+        content,
         post_relation,
+        living_option: None,
         timeout: timeout(),
     }
-}
-
-fn in_thread(purpose: ThreadPurpose) -> PostRelation {
-    PostRelation::Thread(Thread_Data::targeted(&matrix_thread(), purpose))
-}
-
-fn relation() -> serde_json::Value {
-    serde_json::json!({
-        "rel_type": "m.thread",
-        "event_id": "$root",
-        "is_falling_back": true,
-        "m.in_reply_to": { "event_id": "$reply" },
-    })
 }
 
 #[test]
@@ -128,35 +122,61 @@ fn empty_subject_does_not_change_the_verbatim_words() {
 }
 
 #[test]
-fn a_root_reads_its_subject_then_its_text() {
-    assert_eq!(
-        post(PostRelation::Standalone).body(),
-        "The reset rule\n\nReset.2 is published; it holds one question for you."
-    );
-}
-
-#[test]
-fn a_room_post_has_no_empty_heading_or_relation() {
-    let post = Post_Data {
-        subject: Subject(String::new()),
-        ..post(PostRelation::Standalone)
+fn what_he_sent_beside_his_words_follows_them_as_a_datom_of_its_own() {
+    let voice = Attachment {
+        attachment_kind: AttachmentKind::Audio,
+        file_name: FileName("Voice message.ogg".into()),
+        saved_file: SavedFile::Unsaved,
     };
-    assert_eq!(post.body(), post.text.0);
-    assert_eq!(post.formatted_body(), format!("<p>{}</p>\n", post.text.0));
-    assert!(post.content().get("m.relates_to").is_none());
+    let sent = |text: &str, attachment: Attachment| {
+        Deliver_Data {
+            attachment_option: Some(attachment),
+            ..delivery(faculty(), "", text)
+        }
+        .flow_request()
+    };
+    assert_eq!(
+        sent("", voice),
+        "Send.{ { Code Communication } Living.{ «MatrixReply.{ m01ab23cd None }» «Attachment.{ Audio «Voice message.ogg» Unsaved }» } }"
+    );
+    assert_eq!(
+        sent(
+            "An owl.",
+            Attachment {
+                attachment_kind: AttachmentKind::Picture,
+                file_name: FileName("owl.jpg".into()),
+                saved_file: SavedFile::FilePath(FilePath("/srv/pictures/owl.jpg".into())),
+            }
+        ),
+        "Send.{ { Code Communication } Living.{ «MatrixReply.{ m01ab23cd None }» «An owl.\nAttachment.{ Picture owl.jpg FilePath./srv/pictures/owl.jpg }» } }"
+    );
 }
 
 #[test]
-fn a_post_inside_a_thread_is_its_text_alone() {
-    let post = post(in_thread(ThreadPurpose::Continuation));
+fn only_flows_taking_of_a_notice_is_one() {
+    for (answer, taken) in [
+        ("Sent.0a1b", true),
+        ("SendRefused.Unregistered", false),
+        ("", false),
+    ] {
+        assert_eq!(answer.is_taking(), taken, "{answer}");
+    }
+}
+
+#[test]
+fn a_text_with_a_subject_reads_the_subject_then_the_text() {
     assert_eq!(
-        post.body(),
-        "Reset.2 is published; it holds one question for you."
+        written(Some("The reset rule"), "It holds one question.").body(),
+        "The reset rule\n\nIt holds one question."
     );
-    assert_eq!(
-        post.formatted_body(),
-        "<p>Reset.2 is published; it holds one question for you.</p>\n"
-    );
+    assert_eq!(written(Some("The reset rule"), "").body(), "The reset rule");
+}
+
+#[test]
+fn a_text_without_a_subject_is_itself_alone() {
+    let written = written(None, "It holds one question.");
+    assert_eq!(written.body(), "It holds one question.");
+    assert_eq!(written.formatted_body(), "<p>It holds one question.</p>\n");
 }
 
 #[test]
@@ -209,92 +229,25 @@ fn both_presentations_keep_multiline_words_verbatim() {
 }
 
 #[test]
-fn a_post_is_shown_as_html_its_heading_escaped() {
-    let mut post = post(PostRelation::Standalone);
-    post.subject = Subject("The <reset> rule".into());
-    post.text = Text("**Reset.2** is published:\n\n- one question\n- `one` answer".into());
+fn a_text_is_shown_as_html_its_heading_escaped() {
     assert_eq!(
-        post.formatted_body(),
+        written(
+            Some("The <reset> rule"),
+            "**Reset.2** is published:\n\n- one question\n- `one` answer"
+        )
+        .formatted_body(),
         "<p><strong>The &lt;reset&gt; rule</strong></p>\n\
          <p><strong>Reset.2</strong> is published:</p>\n\
          <ul>\n<li>one question</li>\n<li><code>one</code> answer</li>\n</ul>\n"
     );
 }
 
-#[test]
-fn a_post_in_an_existing_thread_names_its_root_and_its_reply_only_as_fallback() {
-    let post = post(in_thread(ThreadPurpose::Continuation));
-    assert_eq!(post.content()["m.relates_to"], relation());
-    // The context's room is not used as a replacement for the request's
-    // destination room.
-    assert_eq!(post.room_id.0, "!destination:example.org");
+fn words() -> Content {
+    Content::Written(written(None, "It holds one question."))
 }
 
-#[test]
-fn a_root_post_has_no_matrix_relationship() {
-    let content = post(PostRelation::Standalone).content();
-    assert!(content.get("m.relates_to").is_none());
-    assert_eq!(
-        content["m.mentions"],
-        serde_json::json!({ "user_ids": ["@li:example.org"] })
-    );
-}
-
-#[test]
-fn a_direct_reply_names_the_same_root_and_exact_target_without_mentioning_anyone() {
-    let content = post(in_thread(ThreadPurpose::DirectReply)).content();
-    let mut expected = relation();
-    expected["is_falling_back"] = false.into();
-    assert_eq!(content["m.relates_to"], expected);
-    assert_eq!(content["m.mentions"], serde_json::json!({}));
-}
-
-#[test]
-fn a_picture_in_an_existing_thread_has_the_same_relationship() {
-    let show = Show_Data {
-        matrix_client: matrix_client(),
-        session: session(),
-        room_id: RoomId("!chat:example.org".into()),
-        picture: Picture {
-            content_uri: ContentUri("mxc://example.org/chart".into()),
-            width: Width(640),
-            height: Height(480),
-            size: Size(12_345),
-        },
-        caption: Caption("The chart".into()),
-        matrix_thread_option: Some(matrix_thread()),
-        timeout: timeout(),
-    };
-    assert_eq!(show.content()["m.relates_to"], relation());
-}
-
-#[test]
-fn a_part_of_a_file_is_its_text_alone_mentioning_no_one_after_the_one_before_it() {
-    let part = Extend_Data {
-        matrix_client: matrix_client(),
-        session: session(),
-        room_id: RoomId("!chat:example.org".into()),
-        text: Text("**Then** the second part.".into()),
-        matrix_thread: matrix_thread(),
-        timeout: timeout(),
-    };
-    let content = part.content();
-    assert_eq!(content["msgtype"], "m.text");
-    assert_eq!(content["body"], "**Then** the second part.");
-    assert_eq!(
-        content["formatted_body"],
-        "<p><strong>Then</strong> the second part.</p>\n"
-    );
-    assert_eq!(content["m.mentions"], serde_json::json!({}));
-    assert_eq!(content["m.relates_to"], relation());
-}
-
-#[test]
-fn a_picture_is_shown_with_its_caption() {
-    let show = Show_Data {
-        matrix_client: matrix_client(),
-        session: session(),
-        room_id: RoomId("!chat:example.org".into()),
+fn owl() -> Content {
+    Content::Shown(Shown_Data {
         picture: Picture {
             content_uri: ContentUri("mxc://example.org/owl".into()),
             width: Width(320),
@@ -302,11 +255,49 @@ fn a_picture_is_shown_with_its_caption() {
             size: Size(2_048),
         },
         caption: Caption("An owl at dusk".into()),
-        matrix_thread_option: None,
-        timeout: timeout(),
-    };
-    let content = show.content();
+    })
+}
+
+#[test]
+fn a_post_in_a_thread_names_its_root_and_the_message_before_it() {
+    for (purpose, falling_back) in [
+        (ThreadPurpose::Continuation, true),
+        (ThreadPurpose::DirectReply, false),
+    ] {
+        for content in [words(), owl()] {
+            let thread = Thread_Data::targeted(&matrix_thread(), purpose.clone());
+            let content = post(content, PostRelation::Thread(thread)).content();
+            assert_eq!(
+                content["m.relates_to"],
+                serde_json::json!({
+                    "rel_type": "m.thread",
+                    "event_id": "$root",
+                    "is_falling_back": falling_back,
+                    "m.in_reply_to": { "event_id": "$reply" },
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn a_post_in_the_room_has_no_relation_and_calls_whom_it_names() {
+    for content in [words(), owl()] {
+        let mut post = post(content, PostRelation::Standalone);
+        assert!(post.content().get("m.relates_to").is_none());
+        assert_eq!(post.content()["m.mentions"], serde_json::json!({}));
+        post.living_option = Some(Living("@li:example.org".into()));
+        assert_eq!(
+            post.content()["m.mentions"],
+            serde_json::json!({ "user_ids": ["@li:example.org"] })
+        );
+    }
+}
+
+#[test]
+fn a_picture_is_shown_with_its_caption() {
+    let content = owl().content();
+    assert_eq!(content["msgtype"], "m.image");
     assert_eq!(content["body"], "An owl at dusk");
     assert_eq!(content["filename"], "An owl at dusk.png");
-    assert!(content.get("m.relates_to").is_none());
 }

@@ -44,6 +44,16 @@ pub struct InboxRecord {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct AttachmentRecord {
+    pub message_reference: signal_communication_nexus::MessageReference,
+    pub attachment: signal_communication_nexus::Attachment,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum ReplyReadback {
     AwaitingReadback,
     ReadBack,

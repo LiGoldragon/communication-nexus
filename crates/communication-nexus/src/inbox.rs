@@ -1,19 +1,19 @@
 //! The latest addressed words and the evidence for answers to them.
 //! Flow delivery is only a notification; it does not constitute a reply.
 
-use std::collections::HashMap;
-
 use matrix_engine::{
     Engine, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash, TableDescriptor, TableName,
 };
 use signal_communication_nexus::{
-    AnswerStatus, Diagnostic, Faculty, InReplyToReference, InboxMessage, MessageReference, Subject,
-    Text,
+    AnswerStatus, Attachment, Diagnostic, EventId, Faculty, InReplyToReference, InboxMessage,
+    MessageReference, Subject, Text,
 };
 
 use crate::diagnosing::Diagnosing as _;
 use crate::emission::{RoomId, ThreadPurpose};
-use crate::generated::matrix::{InboxRecord, InboxSequence, RecordedReply, ReplyReadback};
+use crate::generated::matrix::{
+    AttachmentRecord, InboxRecord, InboxSequence, RecordedReply, ReplyReadback,
+};
 use crate::nexus::Locking as _;
 use crate::store::{Familial, Store};
 
@@ -34,6 +34,22 @@ impl Familial for RecordedReply {
             FamilyName::new("communication-reply"),
             SchemaHash::for_label("communication-reply-v2"),
         )
+    }
+}
+
+impl Familial for AttachmentRecord {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            TableName::new("communication_attachments_v1"),
+            FamilyName::new("communication-attachment"),
+            SchemaHash::for_label("communication-attachment-v1"),
+        )
+    }
+}
+
+impl EngineRecord for AttachmentRecord {
+    fn record_key(&self) -> RecordKey {
+        reference_key(&self.message_reference)
     }
 }
 
@@ -65,54 +81,80 @@ fn sequence(engine: &Engine) -> Result<InboxSequence, Diagnostic> {
 }
 
 impl Store {
-    pub(crate) fn inbox_faculty(
+    /// A message of his that is kept.
+    pub(crate) fn inbox_record(
         &self,
         reference: &MessageReference,
-    ) -> Result<Option<Faculty>, Diagnostic> {
+    ) -> Result<Option<InboxRecord>, Diagnostic> {
         let engine = self.engine.locked();
         let snapshot = engine
             .match_records(QueryPlan::key(self.inbox, reference_key(reference)))
             .map_err(|error| error.diagnostic())?;
+        Ok(snapshot.records().first().cloned())
+    }
+
+    /// The message of his that this event is.
+    pub(crate) fn heard(&self, event: &EventId) -> Result<Option<InboxRecord>, Diagnostic> {
+        match self.reference_of(event)? {
+            Some(reference) => self.inbox_record(&reference),
+            None => Ok(None),
+        }
+    }
+
+    fn attachment(
+        &self,
+        engine: &Engine,
+        reference: &MessageReference,
+    ) -> Result<Option<Attachment>, Diagnostic> {
+        let snapshot = engine
+            .match_records(QueryPlan::key(self.attachments, reference_key(reference)))
+            .map_err(|error| error.diagnostic())?;
         Ok(snapshot
             .records()
             .first()
-            .map(|record| record.faculty.clone()))
+            .map(|record| record.attachment.clone()))
     }
 
+    /// Keeps his words, and what he sent beside them; an edit of his replaces
+    /// both, and is newer than every answer to the words before it.
     pub(crate) fn keep_incoming(
         &self,
         message_reference: MessageReference,
         faculty: Faculty,
         subject: Subject,
         text: Text,
+        attachment_option: Option<Attachment>,
     ) -> Result<(), Diagnostic> {
+        let kept = self.inbox_record(&message_reference)?;
         let engine = self.engine.locked();
-        let snapshot = engine
-            .match_records(QueryPlan::key(
-                self.inbox,
-                reference_key(&message_reference),
-            ))
-            .map_err(|error| error.diagnostic())?;
-        let kept = snapshot.records().first();
-        if kept.is_some_and(|existing| existing.text == text) {
+        let kept_attachment = self.attachment(&engine, &message_reference)?;
+        if kept.as_ref().is_some_and(|kept| kept.text == text)
+            && kept_attachment == attachment_option
+        {
             return Ok(());
         }
-        let (faculty, subject) = match kept {
-            Some(record) => (record.faculty.clone(), record.subject.clone()),
-            None => (faculty, subject),
-        };
+        let key = reference_key(&message_reference);
         let entry = InboxRecord {
-            message_reference,
+            message_reference: message_reference.clone(),
             faculty,
             subject,
             text,
             inbox_sequence: sequence(&engine)?,
         };
         let commit = engine.begin_atomic_commit();
-        let commit = if kept.is_some() {
-            commit.mutate(self.inbox, entry)
-        } else {
-            commit.assert(self.inbox, entry)
+        let commit = match kept {
+            Some(_) => commit.mutate(self.inbox, entry),
+            None => commit.assert(self.inbox, entry),
+        };
+        let record = |attachment| AttachmentRecord {
+            message_reference,
+            attachment,
+        };
+        let commit = match (kept_attachment, attachment_option) {
+            (None, None) => commit,
+            (None, Some(attachment)) => commit.assert(self.attachments, record(attachment)),
+            (Some(_), Some(attachment)) => commit.mutate(self.attachments, record(attachment)),
+            (Some(_), None) => commit.retract(self.attachments, key),
         };
         self.commit(&engine, commit)
     }
@@ -168,22 +210,6 @@ impl Store {
         let replies = engine
             .match_records(QueryPlan::all(self.replies))
             .map_err(|error| error.diagnostic())?;
-        let mut best = HashMap::new();
-        for receipt in replies.records() {
-            let rank = |entry: &RecordedReply| {
-                (
-                    entry.reply_readback == ReplyReadback::ReadBack,
-                    entry.inbox_sequence.0,
-                )
-            };
-            best.entry(receipt.in_reply_to_reference.0.as_str())
-                .and_modify(|selected: &mut &RecordedReply| {
-                    if rank(receipt) > rank(selected) {
-                        *selected = receipt;
-                    }
-                })
-                .or_insert(receipt);
-        }
         let inbox = engine
             .match_records(QueryPlan::all(self.inbox))
             .map_err(|error| error.diagnostic())?;
@@ -206,14 +232,29 @@ impl Store {
             {
                 continue;
             }
-            let answer_status = match best.get(reference.0.as_str()) {
+            // A reply posted before his words as they are now does not
+            // answer them.
+            let answer = replies
+                .records()
+                .iter()
+                .filter(|reply| {
+                    reply.in_reply_to_reference.0 == reference.0
+                        && reply.inbox_sequence.0 > entry.inbox_sequence.0
+                })
+                .max_by_key(|reply| {
+                    (
+                        reply.reply_readback == ReplyReadback::ReadBack,
+                        reply.inbox_sequence.0,
+                    )
+                });
+            let answer_status = match answer {
                 None => AnswerStatus::Unanswered,
-                Some(receipt) => match receipt.reply_readback {
+                Some(reply) => match reply.reply_readback {
                     ReplyReadback::AwaitingReadback => {
-                        AnswerStatus::ReplyPosted(receipt.message_reference.clone())
+                        AnswerStatus::ReplyPosted(reply.message_reference.clone())
                     }
                     ReplyReadback::ReadBack => {
-                        AnswerStatus::Answered(receipt.message_reference.clone())
+                        AnswerStatus::Answered(reply.message_reference.clone())
                     }
                 },
             };
@@ -221,6 +262,7 @@ impl Store {
                 message_reference: reference.clone(),
                 subject: entry.subject.clone(),
                 text: entry.text.clone(),
+                attachment_option: self.attachment(&engine, reference)?,
                 answer_status,
             });
         }

@@ -16,7 +16,9 @@
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untold_Data};
-use signal_communication_nexus::{Diagnostic, EventId, Faculty, Subject, Text, ThreadRoot};
+use signal_communication_nexus::{
+    Attachment, AttachmentKind, Diagnostic, EventId, Faculty, SavedFile, Subject, ThreadRoot,
+};
 
 use crate::carried::Carried;
 use crate::carrying::Signing as _;
@@ -24,8 +26,7 @@ use crate::configuring::Readying as _;
 use crate::configuring::Timing as _;
 use crate::emission::{
     Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, LocatingFlow as _,
-    PictureFetching_Data, Place, RoomId, Session, SignIn_Data, Signing_Data, Timeline, Words,
-    Writing,
+    Place, RoomId, Session, SignIn_Data, Signing_Data, Timeline, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
@@ -62,13 +63,13 @@ impl RelatedEvent for Place {
     }
 }
 
-/// Where one message of his goes: the thread its root names, with the
+/// Where a message of his goes: the thread its root names, with the
 /// root's subject; the configured unthreaded faculty with no subject; or
 /// nowhere.
 pub trait Placing {
     fn placed(
         &self,
-        words: &Words,
+        place: &Place,
         ready: &ReadyConfiguration,
     ) -> Result<Option<(Faculty, Subject)>, Diagnostic>;
 }
@@ -76,19 +77,10 @@ pub trait Placing {
 impl<Translator> Placing for Nexus<Translator> {
     fn placed(
         &self,
-        words: &Words,
+        place: &Place,
         ready: &ReadyConfiguration,
     ) -> Result<Option<(Faculty, Subject)>, Diagnostic> {
-        // His edit goes where the message it edits went, whatever the
-        // settings are now; a message that reached no thread gives its edit
-        // nowhere to go.
-        if words.writing == Writing::Edited {
-            return Ok(self
-                .store
-                .root(&words.event_id)?
-                .map(|root| (root.faculty, root.subject)));
-        }
-        let rooted = match words.place.related_event() {
+        let rooted = match place.related_event() {
             Some(id) => self.store.root(&EventId(id.to_owned()))?,
             None => None,
         };
@@ -119,7 +111,7 @@ where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
-    FetchPicture_Data: Carried<Translator, Outcome = PictureFetching_Data>,
+    FetchPicture_Data: Carried<Translator, Outcome = SavedFile>,
 {
     fn hear_once(&self) -> Result<Heard, Diagnostic> {
         if !self.intake.is_open() {
@@ -176,42 +168,48 @@ where
                 }
                 continue;
             }
-            let Some((faculty, subject)) = self.placed(words, &ready)? else {
-                self.intake.missed(match words.writing {
-                    Writing::Written => Missed::Unplaced(words.event_id.clone()),
-                    Writing::Edited => Missed::UnknownEdit(words.event_id.clone()),
-                });
-                continue;
+            let (message_reference, faculty, subject) = match &words.writing {
+                Writing::Written(place) => {
+                    let Some((faculty, subject)) = self.placed(place, &ready)? else {
+                        self.intake.missed(Missed::Unplaced(words.event_id.clone()));
+                        continue;
+                    };
+                    let root = place.related_event().map(|id| ThreadRoot(id.to_owned()));
+                    let posted = message_at(&chat.room_id, root.as_ref(), &words.event_id);
+                    if self.store.root(&words.event_id)?.is_none() {
+                        self.store.keep_root(Root {
+                            event_id: words.event_id.clone(),
+                            faculty: faculty.clone(),
+                            subject: subject.clone(),
+                        })?;
+                    }
+                    (self.store.issue_reference(posted)?, faculty, subject)
+                }
+                // His edit goes where the message it edits went, whatever the
+                // settings are now.
+                Writing::Edited(original) => match self.store.heard(original)? {
+                    Some(kept) => (kept.message_reference, kept.faculty, kept.subject),
+                    None => {
+                        self.intake.missed(Missed::UnknownEdit(original.clone()));
+                        continue;
+                    }
+                },
             };
-            let root = words
-                .place
-                .related_event()
-                .map(|id| ThreadRoot(id.to_owned()));
-            let message_reference = self.store.issue_reference(message_at(
-                &chat.room_id,
-                root.as_ref(),
-                &words.event_id,
-            ))?;
-            let text = self.incoming_text(words, &ready, &session, &chat.room_id);
+            let attachment_option = self.attached(words, &ready, &session, &chat.room_id)?;
             self.store.keep_incoming(
                 message_reference.clone(),
                 faculty.clone(),
                 subject.clone(),
-                text.clone(),
+                words.text.clone(),
+                attachment_option.clone(),
             )?;
-            if self.store.root(&words.event_id)?.is_none() {
-                self.store.keep_root(Root {
-                    event_id: words.event_id.clone(),
-                    faculty: faculty.clone(),
-                    subject: subject.clone(),
-                })?;
-            }
             deliveries.push(Deliver_Data {
                 located_flow: self.ingress_routing.locate_flow(&ready.flow_program),
                 delivery_context: self.ingress_routing.delivery_context.clone(),
                 faculty,
                 subject,
-                text,
+                text: words.text.clone(),
+                attachment_option,
                 message_reference,
                 timeout: ready.timeout(),
             });
@@ -262,60 +260,38 @@ where
 
 impl<Translator> Nexus<Translator>
 where
-    FetchPicture_Data: Carried<Translator, Outcome = PictureFetching_Data>,
+    FetchPicture_Data: Carried<Translator, Outcome = SavedFile>,
 {
-    /// Only placed words from the living reach here.
-    /// Both notices use this same text, with or without a saved file.
-    fn incoming_text(
+    /// What he sent beside his words; a picture is saved once a place for it
+    /// is set. Only placed words from the living reach here.
+    fn attached(
         &self,
         words: &Words,
         ready: &ReadyConfiguration,
         session: &Session,
         room: &RoomId,
-    ) -> Text {
-        let Some(picture) = &words.incoming_picture_option else {
-            return words.text.clone();
+    ) -> Result<Option<Attachment>, Diagnostic> {
+        let Some(mut attachment) = words.attachment_option.clone() else {
+            return Ok(None);
         };
-        let result = match self.store.media() {
-            Ok(Some(media_storage)) => FetchPicture_Data {
+        if attachment.attachment_kind == AttachmentKind::Picture
+            && let Some(media_storage) = self.store.media()?
+        {
+            attachment.saved_file = FetchPicture_Data {
                 matrix_client: ready.matrix_client.clone(),
                 session: session.clone(),
                 room_id: room.clone(),
                 living: ready.living.clone(),
                 event_id: words.event_id.clone(),
-                incoming_picture: picture.clone(),
                 writing: words.writing.clone(),
                 media_storage,
                 timeout: ready.timeout(),
             }
             .carried(&self.translator)
-            .unwrap_or_else(|_| {
-                PictureFetching_Data::Unavailable(Diagnostic(
-                    "the attachment fetch did not answer".into(),
-                ))
-            }),
-            Ok(None) => PictureFetching_Data::Unavailable(Diagnostic(
-                "picture storage is not configured".into(),
-            )),
-            Err(_) => PictureFetching_Data::Unavailable(Diagnostic(
-                "picture storage could not be read".into(),
-            )),
-        };
-        let mut text = words.text.0.clone();
-        if picture.picture_name.0 != text {
-            if !text.is_empty() {
-                text.push('\n');
-            }
-            text.push_str(&picture.picture_name.0);
+            .unwrap_or_else(|unobserved| {
+                SavedFile::Unavailable(Diagnostic(format!("{unobserved:?}")))
+            });
         }
-        match result {
-            PictureFetching_Data::FilePath(path) => {
-                text.push_str(&format!("\nPicture: {}", path.0))
-            }
-            PictureFetching_Data::Unavailable(reason) => {
-                text.push_str(&format!("\nPicture unavailable: {}", reason.0))
-            }
-        }
-        Text(text)
+        Ok(Some(attachment))
     }
 }

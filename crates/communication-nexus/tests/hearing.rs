@@ -9,21 +9,23 @@ use communication_nexus::emission::{
 use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
-use meta_signal_communication_nexus::{Choosing, Listening, Living, Missed, Set, Untold_Data};
+use meta_signal_communication_nexus::{
+    Choosing, Listening, Living, MediaDirectory, MediaLimit, MediaStorage, Missed, Set, Untold_Data,
+};
 use nexus::Unobserved;
 use signal_communication_nexus::{
-    Answering as _, Communication, Diagnostic, EventId, MatrixThread, ReplyTo, Subject, Text,
-    ThreadRoom, ThreadRoot, UserId,
+    AnswerStatus, Answering as _, Attachment, AttachmentKind, Communication, Diagnostic, EventId,
+    FileName, FilePath, InboxMessage, InboxRequest, MatrixThread, MessageLimit, ReferencedReply,
+    ReplyTo, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
 
 fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
     Words {
         event_id: EventId(event.into()),
         user_id: UserId(sender.into()),
-        place,
+        writing: Writing::Written(place),
         text: Text(text.into()),
-        writing: Writing::Written,
-        incoming_picture_option: None,
+        attachment_option: None,
     }
 }
 
@@ -42,7 +44,7 @@ fn communicated(scratch: &Scratch) -> communication_nexus::Nexus<fake::Fake> {
     let nexus = nexus(scratch);
     configure(&nexus, Choosing::Everyone);
     nexus
-        .communicate(&Communication {
+        .communicate_referenced(&Communication {
             faculty: faculty("Communication"),
             subject: Subject("The reset rule".into()),
             text: Text("One question for you.".into()),
@@ -446,11 +448,11 @@ fn a_listen_answering_after_another_value_set_is_delivered() {
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
 }
 
-fn edited(event: &str, place: Place, text: &str) -> Words {
+/// His edit of `original`, an event of its own as Matrix has it.
+fn edited(original: &str, text: &str) -> Words {
     Words {
-        writing: Writing::Edited,
-        incoming_picture_option: None,
-        ..words(event, LIVING, place, text)
+        writing: Writing::Edited(EventId(original.into())),
+        ..words("$edit", LIVING, Place::Unthreaded, text)
     }
 }
 
@@ -470,14 +472,7 @@ fn his_edit_reaches_the_faculty_that_got_his_message_whatever_is_set_now() {
             )],
             "b1",
         ),
-        heard(
-            vec![edited(
-                "$said",
-                Place::Unthreaded,
-                "It's in a thread apparently",
-            )],
-            "b2",
-        ),
+        heard(vec![edited("$said", "It's in a thread apparently")], "b2"),
     ]);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
@@ -512,7 +507,7 @@ fn his_edit_in_a_thread_reaches_its_faculty_with_its_subject() {
     nexus.translator.listens.lock().unwrap().extend([
         heard(vec![], "b0"),
         heard(vec![words("$Yes1", LIVING, in_thread(), "Yes.")], "b1"),
-        heard(vec![edited("$Yes1", in_thread(), "Yes, ship it.")], "b2"),
+        heard(vec![edited("$Yes1", "Yes, ship it.")], "b2"),
     ]);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
@@ -547,10 +542,7 @@ fn an_edit_of_words_that_reached_no_thread_reaches_none() {
             vec![words("$plain", LIVING, Place::Unthreaded, "Good morning.")],
             "b1",
         ),
-        heard(
-            vec![edited("$plain", Place::Unthreaded, "Good morning!")],
-            "b2",
-        ),
+        heard(vec![edited("$plain", "Good morning!")], "b2"),
     ]);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
@@ -640,7 +632,7 @@ fn what_the_homeserver_leaves_out_is_told() {
 
 #[test]
 fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post() {
-    use signal_communication_nexus::{MessageReference, Output, ReferencedReply, Refusal};
+    use signal_communication_nexus::{MessageReference, Output, Refusal};
 
     let scratch = Scratch::new();
     let first = communicated(&scratch);
@@ -717,10 +709,7 @@ fn an_incoming_reference_survives_restart_and_a_reply_receipt_names_the_new_post
 #[test]
 fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
     use communication_nexus::emission::PostReading_Data;
-    use signal_communication_nexus::{
-        AnswerStatus, InboxReplyReceipt, InboxRequest, MessageLimit, Output, ReferencedReply,
-        Refusal,
-    };
+    use signal_communication_nexus::{InboxReplyReceipt, Output, Refusal};
 
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
@@ -837,4 +826,152 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
     assert!(nexus.translator.sent().into_iter().any(|emission| {
         matches!(emission, Emission::ReadPost(read) if read.post_relation == direct)
     }));
+}
+
+/// What he sent beside his words, as the homeserver names it.
+fn attachment(attachment_kind: AttachmentKind, name: &str) -> Attachment {
+    Attachment {
+        attachment_kind,
+        file_name: FileName(name.into()),
+        saved_file: SavedFile::Unsaved,
+    }
+}
+
+fn inbox(nexus: &communication_nexus::Nexus<fake::Fake>) -> Vec<InboxMessage> {
+    nexus
+        .inbox(&InboxRequest {
+            faculty: faculty("Communication"),
+            message_limit: MessageLimit(9),
+        })
+        .expect("readable")
+}
+
+#[test]
+fn what_he_sends_beside_his_words_is_told_apart_from_them() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    unthreaded(&nexus, Some(faculty("Communication")));
+    let sent = |event: &str, text: &str, attachment: Attachment| Words {
+        attachment_option: Some(attachment),
+        ..words(event, LIVING, Place::Unthreaded, text)
+    };
+    let voice = attachment(AttachmentKind::Audio, "Voice message.ogg");
+    let owl = attachment(AttachmentKind::Picture, "owl.jpg");
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(
+            vec![
+                sent("$voice", "", voice.clone()),
+                sent("$unsaved", "An owl.", owl.clone()),
+            ],
+            "b1",
+        ),
+        heard(
+            vec![
+                sent("$saved", "", owl.clone()),
+                sent("$gone", "", owl.clone()),
+                sent("$late", "", owl.clone()),
+            ],
+            "b2",
+        ),
+    ]);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    nexus
+        .configure_media(&MediaStorage {
+            media_directory: MediaDirectory("/srv/pictures".into()),
+            media_limit: MediaLimit(1_000),
+        })
+        .expect("a place kept");
+    let saved = SavedFile::FilePath(FilePath("/srv/pictures/owl.jpg".into()));
+    let gone = SavedFile::Unavailable(Diagnostic("404".into()));
+    nexus.translator.pictures.lock().unwrap().extend([
+        Ok(saved.clone()),
+        Ok(gone.clone()),
+        Err(Unobserved::Unanswered),
+    ]);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    let with = |saved_file: SavedFile| {
+        Some(Attachment {
+            saved_file,
+            ..owl.clone()
+        })
+    };
+    let told = [
+        (Text(String::new()), Some(voice)),
+        (Text("An owl.".into()), Some(owl.clone())),
+        (Text(String::new()), with(saved)),
+        (Text(String::new()), with(gone)),
+        (
+            Text(String::new()),
+            with(SavedFile::Unavailable(Diagnostic("Unanswered".into()))),
+        ),
+    ];
+    assert_eq!(
+        nexus
+            .translator
+            .delivered()
+            .into_iter()
+            .map(|delivery| (delivery.text, delivery.attachment_option))
+            .collect::<Vec<_>>(),
+        told
+    );
+    let mut kept: Vec<_> = inbox(&nexus)
+        .into_iter()
+        .map(|message| (message.text, message.attachment_option))
+        .collect();
+    kept.reverse();
+    assert_eq!(kept, told);
+}
+
+#[test]
+fn a_reply_to_the_words_before_his_edit_does_not_answer_the_words_after_it() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    nexus.translator.listens.lock().unwrap().extend([
+        heard(
+            vec![words(
+                "$said",
+                LIVING,
+                Place::ThreadRoot(ThreadRoot("$post0".into())),
+                "Do it.",
+            )],
+            "b1",
+        ),
+        heard(vec![edited("$said", "Do not do it.")], "b2"),
+    ]);
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    let answer = |text: &str| {
+        nexus
+            .reply_to_inbox(&ReferencedReply {
+                message_reference: inbox(&nexus)[0].message_reference.clone(),
+                communication: Communication {
+                    faculty: faculty("Communication"),
+                    subject: Subject("The reset rule".into()),
+                    text: Text(text.into()),
+                },
+            })
+            .expect("posted")
+    };
+    let done = answer("Done.");
+    assert_eq!(
+        inbox(&nexus)[0].answer_status,
+        AnswerStatus::ReplyPosted(done)
+    );
+    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    let edited = inbox(&nexus);
+    assert_eq!(edited.len(), 1);
+    assert_eq!(edited[0].text, Text("Do not do it.".into()));
+    assert_eq!(edited[0].answer_status, AnswerStatus::Unanswered);
+    let undone = answer("Undone.");
+    assert_eq!(
+        inbox(&nexus)[0].answer_status,
+        AnswerStatus::ReplyPosted(undone)
+    );
+}
+
+#[test]
+fn the_inbox_is_read_while_a_post_is_under_way() {
+    let scratch = Scratch::new();
+    let nexus = communicated(&scratch);
+    let _posting = nexus.serial.lock().unwrap();
+    assert!(inbox(&nexus).is_empty());
 }

@@ -17,13 +17,13 @@ use meta_signal_communication_nexus as meta;
 use nexus_exchange::{MemoryPlacing as _, Named as _, ValidAdmission};
 use nexus_serving::{
     ConnectionServing, EmissionLane, Listeners, Listening, MetaAnswering, MetaConnection,
-    MetaServing, PeerAdmitting, PublicConnection, PublicServing, Rejection, Reply,
-    SubscriptionClosing, TransportBounded, Unobserved,
+    MetaServing, PeerAdmitting, PublicConnection, PublicServing, Reply, SubscriptionClosing,
+    TransportBounded,
 };
 use shared_translator::placement::Place;
 use shared_translator::{Caller, PeerIdentity};
 use signal::{Frame, FrameCapacity};
-use signal_communication_nexus::{Answerable as _, Diagnostic, Input, Output};
+use signal_communication_nexus::{Answerable as _, Diagnostic, Input, Output, Refusal};
 
 use crate::emitting::PairedTranslator;
 
@@ -247,9 +247,7 @@ impl PublicServing for Daemon {
             None
         } else {
             let Some(running) = self.serving.nexus.intake.enter() else {
-                return Reply::Once(Output::Unobserved(Unobserved::Rejection(
-                    Rejection::Unadmitted,
-                )));
+                return Reply::Once(Output::CommunicateRefused(Refusal::Held));
             };
             Some(running)
         };

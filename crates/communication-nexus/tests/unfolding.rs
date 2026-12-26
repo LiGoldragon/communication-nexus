@@ -4,17 +4,16 @@
 
 mod fake;
 
+use communication_nexus::Remembering as _;
 use communication_nexus::emission::{
-    Access, Audience, Caption, Emission, Extending_Data, Loading_Data, PostRelation,
-    Surveying_Data, Uploading_Data,
+    Content, Emission, Loading_Data, PostRelation, Posting_Data, Uploading_Data,
 };
-use communication_nexus::{Remembering as _, Root};
-use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private};
-use meta_signal_communication_nexus::Choosing;
+use fake::{Fake, LIVING, Scratch, configure, faculty, nexus};
+use meta_signal_communication_nexus::{Choosing, Living};
 use signal_communication_nexus::{
     Answering as _, Communication, Diagnostic, ErrorCode, EventId, Failure, FileCommunication,
-    FilePath, HttpStatus, MatrixThread, Output, Refusal, Refused_Data, ReplyTo, Subject, Text,
-    ThreadRoom, ThreadRoot, Unloaded_Data, UserId,
+    FilePath, HttpStatus, MessageReference, Output, PostFailure, Refusal, Refused_Data, Subject,
+    Text, Unfinished_Data, Unloaded_Data,
 };
 
 const FILE: &str = "/home/li/notes/fit.md";
@@ -32,60 +31,43 @@ fn file() -> FileCommunication {
     }
 }
 
-fn written() -> Text {
-    Text(format!(
+/// A ready Nexus whose translator reads the file.
+fn reading(scratch: &Scratch) -> communication_nexus::Nexus<Fake> {
+    let nexus = nexus(scratch);
+    configure(&nexus, Choosing::Everyone);
+    nexus.translator.loads.lock().unwrap().push_back(Loading_Data::Text(Text(format!(
         "The first part.\n\n```mermaid\n{CHART}```\n\nThe second part, ![an owl](owl.png) in it.\n\nThe last part.\n"
-    ))
+    ))));
+    nexus
 }
 
-fn kinds(emissions: &[Emission]) -> Vec<&'static str> {
-    emissions
-        .iter()
-        .map(|emission| match emission {
-            Emission::SignIn(_) => "SignIn",
-            Emission::OpenRoom(_) => "OpenRoom",
-            Emission::Survey(_) => "Survey",
-            Emission::Draw(_) => "Draw",
-            Emission::Post(_) => "Post",
-            Emission::Show(_) => "Show",
-            Emission::Listen(_) => "Listen",
-            Emission::Deliver(_) => "Deliver",
-            Emission::Load(_) => "Load",
-            Emission::Upload(_) => "Upload",
-            Emission::Extend(_) => "Extend",
-            Emission::ReadPost(_) => "ReadPost",
-            Emission::FetchPicture(_) => "FetchPicture",
-        })
-        .collect()
-}
-
-fn after(event: &str) -> MatrixThread {
-    MatrixThread {
-        thread_room: ThreadRoom(ROOM.into()),
-        thread_root: ThreadRoot("$post0".into()),
-        reply_to: ReplyTo(event.into()),
-    }
-}
-
-fn unreached() -> Failure {
+fn refused(status: i64) -> Failure {
     Failure::Refused(Refused_Data {
-        http_status: HttpStatus(500),
+        http_status: HttpStatus(status),
         error_code: ErrorCode("M_UNKNOWN".into()),
     })
 }
 
-/// What was posted after the root, each as its text or its caption, and
-/// the message it follows.
-fn posted_after_root(emissions: &[Emission]) -> Vec<(String, MatrixThread)> {
-    emissions
-        .iter()
-        .filter_map(|emission| match emission {
-            Emission::Extend(part) => Some((part.text.0.clone(), part.matrix_thread.clone())),
-            Emission::Show(show) => Some((
-                show.caption.0.clone(),
-                show.matrix_thread_option.clone().expect("in the thread"),
-            )),
-            _ => None,
+/// What was posted, each as its text or its caption, and the message in the
+/// root's thread that it follows.
+fn posted(nexus: &communication_nexus::Nexus<Fake>) -> Vec<(String, Option<String>)> {
+    nexus
+        .translator
+        .posts()
+        .into_iter()
+        .map(|post| {
+            let said = match post.content {
+                Content::Written(written) => written.text.0,
+                Content::Shown(shown) => shown.caption.0,
+            };
+            let after = match post.post_relation {
+                PostRelation::Standalone => None,
+                PostRelation::Thread(thread) => {
+                    assert_eq!(thread.thread_root.0, "$post0");
+                    Some(thread.reply_to.0)
+                }
+            };
+            (said, after)
         })
         .collect()
 }
@@ -93,230 +75,120 @@ fn posted_after_root(emissions: &[Emission]) -> Vec<(String, MatrixThread)> {
 #[test]
 fn a_file_is_its_root_then_its_parts_in_order_each_after_the_one_before() {
     let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
-    nexus
-        .translator
-        .loads
-        .lock()
-        .unwrap()
-        .push_back(Loading_Data::Text(written()));
+    let nexus = reading(&scratch);
     assert_eq!(
-        nexus.communicate_file(&file()),
-        Ok(EventId("$post0".into()))
+        nexus.communicate_file_referenced(&file()),
+        Ok(MessageReference("post".into()))
+    );
+    assert_eq!(
+        nexus.translator.kinds(),
+        [
+            "SignIn", "OpenRoom", "Load", "Draw", "Upload", "Survey", "Written", "Written",
+            "Shown", "Written", "Shown", "Written"
+        ]
     );
     let sent = nexus.translator.sent();
-    assert_eq!(
-        kinds(&sent),
-        [
-            "SignIn", "OpenRoom", "Load", "Draw", "Upload", "Survey", "Post", "Survey", "Extend",
-            "Survey", "Show", "Survey", "Extend", "Survey", "Show", "Survey", "Extend"
-        ]
-    );
-    let Emission::Load(load) = &sent[2] else {
-        panic!("a load");
+    let (Emission::Load(load), Emission::Draw(draw), Emission::Upload(upload)) =
+        (&sent[2], &sent[3], &sent[4])
+    else {
+        panic!("the file read, its chart drawn, its picture put up");
     };
     assert_eq!(load.file_path, FilePath(FILE.into()));
-    let Emission::Draw(draw) = &sent[3] else {
-        panic!("a draw");
-    };
     assert_eq!(draw.chart.0, CHART);
-    let Emission::Upload(upload) = &sent[4] else {
-        panic!("an upload");
-    };
     assert_eq!(upload.file_path, FilePath(PICTURE.into()));
-    let Emission::Post(root) = &sent[6] else {
-        panic!("the root");
-    };
-    assert_eq!(root.post_relation, PostRelation::Standalone);
-    assert_eq!(root.subject, Subject("The mautrix fit".into()));
+    let after = |said: &str, event: &str| (said.to_owned(), Some(event.to_owned()));
     assert_eq!(
-        root.text,
-        Text("What Hermes uses, and how mautrix-go would fit.".into())
-    );
-    assert_eq!(
-        posted_after_root(&sent),
+        posted(&nexus),
         [
-            ("The first part.".to_owned(), after("$post0")),
-            ("The mautrix fit".to_owned(), after("$part0")),
-            ("The second part,".to_owned(), after("$shown0")),
-            ("an owl".to_owned(), after("$part1")),
-            (" in it.\n\nThe last part.".to_owned(), after("$shown1")),
+            (
+                "What Hermes uses, and how mautrix-go would fit.".to_owned(),
+                None
+            ),
+            after("The first part.", "$post0"),
+            after("The mautrix fit", "$post1"),
+            after("The second part,", "$post2"),
+            after("an owl", "$post3"),
+            after(" in it.\n\nThe last part.", "$post4"),
         ]
     );
-    let Emission::Show(owl) = &sent[14] else {
-        panic!("the owl");
-    };
-    assert_eq!(owl.caption, Caption("an owl".into()));
-    assert_eq!(owl.picture.content_uri.0, "mxc://example.org/upload0");
-    assert_eq!(
-        nexus
-            .store
-            .root(&EventId("$post0".into()))
-            .expect("readable"),
-        Some(Root {
-            event_id: EventId("$post0".into()),
-            faculty: faculty("Communication"),
-            subject: Subject("The mautrix fit".into()),
-        })
-    );
-}
-
-#[test]
-fn a_file_that_cannot_be_read_is_refused_before_anything_is_posted() {
-    let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
-    let diagnostic = Diagnostic("no such file".into());
-    nexus
+    let called: Vec<_> = nexus
         .translator
-        .loads
-        .lock()
-        .unwrap()
-        .push_back(Loading_Data::Unloaded(diagnostic.clone()));
-    assert_eq!(
-        nexus.communicate_file(&file()),
-        Err(Output::CommunicateRefused(Refusal::Unloaded(
-            Unloaded_Data {
-                file_path: FilePath(FILE.into()),
-                diagnostic,
-            }
-        )))
-    );
-    assert_eq!(
-        kinds(&nexus.translator.sent()),
-        ["SignIn", "OpenRoom", "Load"]
-    );
-}
-
-#[test]
-fn a_picture_that_is_no_png_is_refused_before_anything_is_posted() {
-    let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
-    nexus
-        .translator
-        .loads
-        .lock()
-        .unwrap()
-        .push_back(Loading_Data::Text(written()));
-    let diagnostic = Diagnostic("it does not begin with the PNG signature".into());
-    nexus
-        .translator
-        .uploads
-        .lock()
-        .unwrap()
-        .push_back(Uploading_Data::Unloaded(diagnostic.clone()));
-    assert_eq!(
-        nexus.communicate_file(&file()),
-        Err(Output::CommunicateRefused(Refusal::Unloaded(
-            Unloaded_Data {
-                file_path: FilePath(PICTURE.into()),
-                diagnostic,
-            }
-        )))
-    );
-    assert_eq!(
-        kinds(&nexus.translator.sent()),
-        ["SignIn", "OpenRoom", "Load", "Draw", "Upload"]
-    );
-}
-
-#[test]
-fn a_picture_the_homeserver_does_not_take_is_refused_undrawn_before_anything_is_posted() {
-    let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
-    nexus
-        .translator
-        .loads
-        .lock()
-        .unwrap()
-        .push_back(Loading_Data::Text(written()));
-    nexus
-        .translator
-        .uploads
-        .lock()
-        .unwrap()
-        .push_back(Uploading_Data::Failure(unreached()));
-    assert_eq!(
-        nexus.communicate_file(&file()),
-        Err(Output::CommunicateRefused(Refusal::Undrawn(unreached())))
-    );
-    assert!(
-        !kinds(&nexus.translator.sent())
-            .iter()
-            .any(|kind| matches!(*kind, "Post" | "Extend" | "Show"))
-    );
-}
-
-#[test]
-fn a_part_that_fails_is_reported_and_the_rest_follow_the_last_one_posted() {
-    let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
-    nexus
-        .translator
-        .loads
-        .lock()
-        .unwrap()
-        .push_back(Loading_Data::Text(written()));
-    nexus
-        .translator
-        .extends
-        .lock()
-        .unwrap()
-        .push_back(Extending_Data::Failure(unreached()));
-    assert_eq!(
-        nexus.communicate_file(&file()),
-        Ok(EventId("$post0".into()))
-    );
-    let followed: Vec<ReplyTo> = posted_after_root(&nexus.translator.sent())
+        .posts()
         .into_iter()
-        .map(|(_, thread)| thread.reply_to)
+        .filter_map(|post| post.living_option)
         .collect();
-    assert_eq!(
-        followed,
-        [
-            ReplyTo("$post0".into()),
-            ReplyTo("$post0".into()),
-            ReplyTo("$shown0".into()),
-            ReplyTo("$part0".into()),
-            ReplyTo("$shown1".into()),
-        ]
-    );
+    assert_eq!(called, [Living(LIVING.into())]);
+    // A plain reply of his to any part goes where the root goes.
+    for event in 0..6 {
+        let root = nexus
+            .store
+            .root(&EventId(format!("$post{event}")))
+            .expect("readable")
+            .expect("kept");
+        assert_eq!(root.faculty, faculty("Communication"));
+        assert_eq!(root.subject, Subject("The mautrix fit".into()));
+    }
 }
 
 #[test]
-fn a_room_overheard_after_the_root_takes_none_of_the_rest() {
+fn what_cannot_be_read_or_put_up_refuses_the_whole_before_anything_is_posted() {
+    let diagnostic = Diagnostic("no such file".into());
+    let unloaded = |path: &str| {
+        Refusal::Unloaded(Unloaded_Data {
+            file_path: FilePath(path.into()),
+            diagnostic: diagnostic.clone(),
+        })
+    };
     let scratch = Scratch::new();
-    let nexus = nexus(&scratch);
-    configure(&nexus, Choosing::Everyone);
+    let nexus = reading(&scratch);
     nexus
         .translator
         .loads
         .lock()
         .unwrap()
-        .push_back(Loading_Data::Text(written()));
-    nexus.translator.surveys.lock().unwrap().extend([
-        Surveying_Data::Audience(private()),
-        Surveying_Data::Audience(Audience {
-            user_id_vector: vec![
-                UserId(MACHINE.into()),
-                UserId(LIVING.into()),
-                UserId("@outsider:example.org".into()),
-            ],
-            access: Access::Closed,
-        }),
+        .push_front(Loading_Data::Unloaded(diagnostic.clone()));
+    nexus.translator.uploads.lock().unwrap().extend([
+        Uploading_Data::Unloaded(diagnostic.clone()),
+        Uploading_Data::Failure(refused(413)),
     ]);
     assert_eq!(
-        nexus.communicate_file(&file()),
-        Ok(EventId("$post0".into()))
+        nexus.communicate_file_referenced(&file()),
+        Err(Output::CommunicateRefused(unloaded(FILE)))
     );
     assert_eq!(
-        kinds(&nexus.translator.sent()),
-        [
-            "SignIn", "OpenRoom", "Load", "Draw", "Upload", "Survey", "Post", "Survey"
-        ]
+        nexus.communicate_file_referenced(&file()),
+        Err(Output::CommunicateRefused(unloaded(PICTURE)))
     );
+    nexus
+        .translator
+        .loads
+        .lock()
+        .unwrap()
+        .push_back(Loading_Data::Text(Text("![an owl](owl.png)".into())));
+    assert_eq!(
+        nexus.communicate_file_referenced(&file()),
+        Err(Output::CommunicateRefused(Refusal::Undrawn(refused(413))))
+    );
+    assert!(nexus.translator.posts().is_empty());
+}
+
+#[test]
+fn the_first_part_that_does_not_go_up_ends_it_and_the_answer_names_the_root() {
+    let scratch = Scratch::new();
+    let nexus = reading(&scratch);
+    nexus.translator.postings.lock().unwrap().extend([
+        Ok(Posting_Data::EventId(EventId("$post0".into()))),
+        Ok(Posting_Data::EventId(EventId("$post1".into()))),
+        Ok(Posting_Data::Failure(refused(413))),
+    ]);
+    assert_eq!(
+        nexus.communicate_file_referenced(&file()),
+        Err(Output::CommunicateRefused(Refusal::Unfinished(
+            Unfinished_Data {
+                message_reference_option: Some(MessageReference("post".into())),
+                post_failure: PostFailure::Unposted(refused(413)),
+            }
+        )))
+    );
+    assert_eq!(nexus.translator.posts().len(), 3);
 }

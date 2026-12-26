@@ -6,13 +6,16 @@
 
 use meta_signal_communication_nexus::MatrixClient;
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, ReplyTo, Text, ThreadRoot, UserId};
+use signal_communication_nexus::{
+    Attachment, AttachmentKind, Diagnostic, EventId, Failure, FileName, ReplyTo, SavedFile, Text,
+    ThreadRoot, UserId,
+};
 use translator_contract::Timeout;
 
 use crate::calling::{MatrixCalling as _, Request, Verb};
 use crate::{
-    Access, Audience, Batch, IncomingPicture, PictureName, Place, PostRelation, ReadPost_Data,
-    RoomId, Session, ThreadPurpose, Timeline, Words, Writing,
+    Access, Audience, Batch, Hearing_Data_Heard_Data, Place, PostRelation, ReadPost_Data, RoomId,
+    Session, ThreadPurpose, Timeline, Words, Writing,
 };
 
 /// The session as the Matrix client reads it: the homeserver, the access
@@ -89,11 +92,7 @@ impl PostEventReading for Value {
                 .get("room_id")
                 .is_none_or(|room| room.as_str() == Some(post.room_id.0.as_str()))
             && match &post.post_relation {
-                PostRelation::Standalone => {
-                    field("/content/msgtype") == Some("m.text")
-                        && field("/content/body").is_some()
-                        && self.pointer("/content/m.relates_to").is_none()
-                }
+                PostRelation::Standalone => self.pointer("/content/m.relates_to").is_none(),
                 PostRelation::Thread(target) => {
                     field("/content/m.relates_to/rel_type") == Some("m.thread")
                         && field("/content/m.relates_to/event_id")
@@ -250,220 +249,114 @@ impl Surveyable for Value {
     }
 }
 
-/// One message a sync shows, in the room's order: words as written, or an
-/// edit, whose place is the place of the message it edits.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Message {
-    Written(Words),
-    Edit(Edit),
-}
-
-/// An edit as the sync shows it: the message it replaces, who edited, and
-/// the new text whole. Matrix does not carry the thread in an edit, so
-/// where the message was is read from the message itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Edit {
-    pub original: EventId,
-    pub user_id: UserId,
-    pub text: Text,
-    pub picture: Option<IncomingPicture>,
-}
-
-/// What a sync answered for one room: its messages, whether they are all
-/// that was said since the last, and how far the room is heard after it.
+/// What a sync answered for one room: the words said in it, whether they are
+/// all that was said since the last, and how far the room is heard after it.
 pub trait Syncing {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Timeline, Batch), Failure>;
+    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, Failure>;
 }
 
 impl Syncing for Value {
-    fn heard(&self, room: &RoomId) -> Result<(Vec<Message>, Timeline, Batch), Failure> {
+    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, Failure> {
         let batch = Batch(self.field("next_batch")?);
         let timeline = self
             .pointer("/rooms/join")
             .and_then(|joined| joined.get(&room.0))
             .and_then(|joined| joined.get("timeline"));
-        let messages = timeline
+        let words_vector = timeline
             .and_then(|timeline| timeline.get("events"))
             .and_then(Value::as_array)
-            .map(|events| events.iter().filter_map(Value::message).collect())
+            .map(|events| events.iter().filter_map(Value::words).collect())
             .unwrap_or_default();
         let limited = timeline.and_then(|timeline| timeline.get("limited"));
-        let timeline = if limited == Some(&Value::Bool(true)) {
-            Timeline::OlderLeftOut
-        } else {
-            Timeline::Whole
-        };
-        Ok((messages, timeline, batch))
-    }
-}
-
-/// One timeline event as a message: words, or an edit of words.
-pub trait Listenable {
-    fn message(&self) -> Option<Message>;
-}
-
-impl Listenable for Value {
-    fn message(&self) -> Option<Message> {
-        self.words()
-            .map(Message::Written)
-            .or_else(|| self.edit().map(Message::Edit))
-    }
-}
-
-/// One timeline event as an edit: an `m.replace` of a message, its new
-/// content's body the new text whole.
-pub trait Editing {
-    fn edit(&self) -> Option<Edit>;
-}
-
-impl Editing for Value {
-    fn edit(&self) -> Option<Edit> {
-        if self.get("type")?.as_str()? != "m.room.message" {
-            return None;
-        }
-        let content = self.get("content")?;
-        let relation = content.get("m.relates_to")?;
-        if relation.get("rel_type")?.as_str()? != "m.replace" {
-            return None;
-        }
-        let replacement = content.get("m.new_content")?;
-        let body = replacement.get("body")?.as_str()?;
-        Some(Edit {
-            original: EventId(relation.get("event_id")?.as_str()?.to_owned()),
-            user_id: UserId(self.get("sender")?.as_str()?.to_owned()),
-            text: Text(body.to_owned()),
-            picture: incoming_picture(self, replacement, body),
-        })
-    }
-}
-
-/// An edit placed where the message it edits was: the message is read from
-/// the homeserver, and an edit of a message someone else wrote is no edit.
-/// What cannot be read is reported, and the edit is not heard.
-pub trait Resolving {
-    fn resolved(&self, matrix: &InSession, room: &RoomId) -> Option<Words>;
-}
-
-impl Resolving for Edit {
-    fn resolved(&self, matrix: &InSession, room: &RoomId) -> Option<Words> {
-        let original = match matrix.call(
-            Verb::Event,
-            json!({ "room_id": room.0, "event_id": self.original.0 }),
-        ) {
-            Ok(original) => original,
-            Err(failure) => {
-                eprintln!(
-                    "Communication Nexus could not read {}, which {} edited: {failure:?}",
-                    self.original.0, self.user_id.0
-                );
-                return None;
-            }
-        };
-        let Some(written) = original.words().filter(|written| {
-            written.event_id == self.original
-                && original
-                    .get("room_id")
-                    .is_none_or(|id| id.as_str() == Some(room.0.as_str()))
-        }) else {
-            eprintln!(
-                "Communication Nexus heard an edit by {} of {}, which is not a message",
-                self.user_id.0, self.original.0
-            );
-            return None;
-        };
-        if written.user_id != self.user_id {
-            eprintln!(
-                "Communication Nexus heard an edit by {} of {}, which {} wrote: it is no edit",
-                self.user_id.0, self.original.0, written.user_id.0
-            );
-            return None;
-        }
-        Some(Words {
-            text: self.text.clone(),
-            writing: Writing::Edited,
-            incoming_picture_option: self.picture.clone(),
-            ..written
+        Ok(Hearing_Data_Heard_Data {
+            words_vector,
+            timeline: if limited == Some(&Value::Bool(true)) {
+                Timeline::OlderLeftOut
+            } else {
+                Timeline::Whole
+            },
+            batch,
         })
     }
 }
 
 /// One timeline event as words, when it is a message in a thread, a reply,
-/// or in neither; an edit, a reaction or any other relation is no words.
+/// or in neither, or an edit of one; a reaction or any other relation is no
+/// words. Matrix does not carry the thread in an edit, only the message it
+/// replaces.
 pub trait Hearable {
     fn words(&self) -> Option<Words>;
 }
 
 impl Hearable for Value {
     fn words(&self) -> Option<Words> {
-        if self.get("type")?.as_str()? != "m.room.message" {
+        if self.get("type")?.as_str()? != RoomMessage::TYPE {
             return None;
         }
         let content = self.get("content")?;
-        let body = content.get("body")?.as_str()?;
-        let (place, text) = match content.get("m.relates_to") {
-            None => (Place::Unthreaded, body.to_owned()),
-            Some(relation) => match relation.get("rel_type").map(Value::as_str) {
-                Some(Some("m.thread")) => (
-                    Place::ThreadRoot(ThreadRoot(relation.get("event_id")?.as_str()?.to_owned())),
-                    body.to_owned(),
-                ),
-                Some(_) => return None,
-                None => match relation.pointer("/m.in_reply_to/event_id") {
-                    Some(replied) => (
-                        Place::ReplyTo(ReplyTo(replied.as_str()?.to_owned())),
-                        body.without_fallback(),
-                    ),
-                    None => (Place::Unthreaded, body.to_owned()),
-                },
-            },
+        let related = |path: &str| {
+            content
+                .pointer(&format!("/m.relates_to/{path}"))
+                .and_then(Value::as_str)
         };
+        let (writing, content) = match related("rel_type") {
+            Some("m.replace") => (
+                Writing::Edited(EventId(related("event_id")?.to_owned())),
+                content.get("m.new_content")?,
+            ),
+            Some("m.thread") => (
+                Writing::Written(Place::ThreadRoot(ThreadRoot(
+                    related("event_id")?.to_owned(),
+                ))),
+                content,
+            ),
+            Some(_) => return None,
+            None => (
+                Writing::Written(match related("m.in_reply_to/event_id") {
+                    Some(replied) => Place::ReplyTo(ReplyTo(replied.to_owned())),
+                    None => Place::Unthreaded,
+                }),
+                content,
+            ),
+        };
+        let (text, attachment_option) = content.said()?;
         Some(Words {
             event_id: EventId(self.get("event_id")?.as_str()?.to_owned()),
             user_id: UserId(self.get("sender")?.as_str()?.to_owned()),
-            place,
-            text: Text(text),
-            writing: Writing::Written,
-            incoming_picture_option: incoming_picture(self, content, body),
+            writing,
+            text,
+            attachment_option,
         })
     }
 }
 
-/// Keep only the image's name and event, not its descriptor or keys.
-fn incoming_picture(event: &Value, content: &Value, body: &str) -> Option<IncomingPicture> {
-    if content.get("msgtype")?.as_str()? != "m.image" {
-        return None;
-    }
-    let filename = content
-        .get("filename")
-        .and_then(Value::as_str)
-        .unwrap_or(body);
-    Some(IncomingPicture {
-        event_id: EventId(event.get("event_id")?.as_str()?.to_owned()),
-        picture_name: PictureName(filename.to_owned()),
-    })
+/// A message's content as his own words, and what he sent beside them. The
+/// body of a picture, a voice message, a video or a file is his caption only
+/// where the file has a name of its own that differs from it; else it is
+/// that name.
+trait Said {
+    fn said(&self) -> Option<(Text, Option<Attachment>)>;
 }
 
-/// A reply's body without the fallback quoting what it replies to: the
-/// leading lines that begin `> `, and the blank line after them.
-pub trait Unquoting {
-    fn without_fallback(&self) -> String;
-}
-
-impl Unquoting for str {
-    fn without_fallback(&self) -> String {
-        let mut lines = self.split('\n').peekable();
-        let mut quoted = false;
-        while let Some(line) = lines.peek() {
-            if line.starts_with("> ") || *line == ">" {
-                quoted = true;
-                lines.next();
-            } else {
-                break;
-            }
-        }
-        if quoted && lines.peek() == Some(&"") {
-            lines.next();
-        }
-        lines.collect::<Vec<_>>().join("\n")
+impl Said for Value {
+    fn said(&self) -> Option<(Text, Option<Attachment>)> {
+        let body = self.get("body")?.as_str()?;
+        let attachment_kind = match self.get("msgtype")?.as_str()? {
+            "m.image" => AttachmentKind::Picture,
+            "m.audio" => AttachmentKind::Audio,
+            "m.video" => AttachmentKind::Video,
+            "m.file" => AttachmentKind::File,
+            _ => return Some((Text(body.to_owned()), None)),
+        };
+        let name = self.get("filename").and_then(Value::as_str).unwrap_or(body);
+        let caption = if name == body { "" } else { body };
+        Some((
+            Text(caption.to_owned()),
+            Some(Attachment {
+                attachment_kind,
+                file_name: FileName(name.to_owned()),
+                saved_file: SavedFile::Unsaved,
+            }),
+        ))
     }
 }

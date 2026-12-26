@@ -4,16 +4,16 @@
 
 use crate::Markdown;
 use crate::{
-    Deliver_Data, DeliveryContext, Extend_Data, Post_Data, PostRelation, Show_Data, Thread_Data,
-    ThreadPurpose,
+    Content, Deliver_Data, DeliveryContext, Post_Data, PostRelation, Shown_Data, Thread_Data,
+    ThreadPurpose, Written_Data,
 };
-use datom_codec::{Datomizable, Variantizing as _};
-use protos::{Compactable as _, Protosizable as _};
+use datom_codec::{Actualizing as _, Budget, Datomizable, Potential, Variantizing as _};
+use protos::{Compactable as _, Protosizable as _, ReaderBudget};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
-use signal_communication_nexus::MatrixThread as SignalMatrixThread;
+use signal_communication_nexus::Text;
 
-use crate::generated::flow::{Context, FlowLiving, MatrixReply};
+use crate::generated::flow::{Context, FlowLiving, FlowTaking, MatrixReply};
 use crate::picturing::Png;
 
 /// A value as Datom text on one line, quoted as the codec quotes it.
@@ -27,58 +27,50 @@ impl<Value: Datomizable> Compacting for Value {
     }
 }
 
-/// A thing communicated as the living reads it. The root of a thread is
-/// headed by its subject; a post inside a thread is its text alone. No post
-/// names the faculty: his reply goes back to the faculty the Nexus records.
+/// What is written as the living reads it: under its subject where it has
+/// one, or alone. No post names the faculty: his reply goes back to the
+/// faculty the Nexus records.
 pub trait PostBody {
-    /// The plain body: for a root its subject, then the text as it was
-    /// written, Markdown and all.
+    /// The plain body: the subject, then the text as it was written,
+    /// Markdown and all.
     fn body(&self) -> String;
 
-    /// The body his client shows: for a root its subject in bold, then the
-    /// text's Markdown as HTML. The subject is written as Markdown's own
-    /// events, so it is escaped as any text is.
+    /// The body his client shows: the subject in bold, then the text's
+    /// Markdown as HTML. The subject is written as Markdown's own events, so
+    /// it is escaped as any text is.
     fn formatted_body(&self) -> String;
 }
 
-impl PostBody for Post_Data {
+impl PostBody for Written_Data {
     fn body(&self) -> String {
-        match heading(self) {
-            Some(subject) if self.text.0.is_empty() => subject.to_owned(),
-            Some(subject) => format!("{subject}\n\n{}", self.text.0),
+        match &self.subject_option {
+            Some(subject) if self.text.0.is_empty() => subject.0.clone(),
+            Some(subject) => format!("{}\n\n{}", subject.0, self.text.0),
             None => self.text.0.clone(),
         }
     }
 
     fn formatted_body(&self) -> String {
-        let heading = match heading(self) {
-            Some(subject) => vec![
+        let heading = self.subject_option.iter().flat_map(|subject| {
+            [
                 Event::Start(Tag::Paragraph),
                 Event::Start(Tag::Strong),
-                Event::Text(subject.into()),
+                Event::Text(subject.0.as_str().into()),
                 Event::End(TagEnd::Strong),
                 Event::End(TagEnd::Paragraph),
-            ],
-            None => Vec::new(),
-        };
+            ]
+        });
         html(heading, &self.text.0)
     }
 }
 
-fn heading(post: &Post_Data) -> Option<&str> {
-    (matches!(post.post_relation, PostRelation::Standalone) && !post.subject.0.trim().is_empty())
-        .then_some(post.subject.0.as_str())
-}
-
 /// The HTML his client shows: the events written before the text, then the
 /// text's Markdown.
-fn html<'text>(before: Vec<Event<'text>>, text: &'text str) -> String {
+fn html<'text>(before: impl Iterator<Item = Event<'text>>, text: &'text str) -> String {
     let mut html = String::new();
     pulldown_cmark::html::push_html(
         &mut html,
-        before
-            .into_iter()
-            .chain(Parser::new_ext(text, Markdown::options())),
+        before.chain(Parser::new_ext(text, Markdown::options())),
     );
     html
 }
@@ -88,12 +80,6 @@ fn html<'text>(before: Vec<Event<'text>>, text: &'text str) -> String {
 /// reply names an event the client should render as the message answered.
 pub trait ThreadRelation {
     fn relation(&self) -> Value;
-}
-
-impl ThreadRelation for SignalMatrixThread {
-    fn relation(&self) -> Value {
-        Thread_Data::targeted(self, ThreadPurpose::Continuation).relation()
-    }
 }
 
 impl ThreadRelation for Thread_Data {
@@ -113,27 +99,13 @@ pub trait MessageContent {
     fn content(&self) -> Value;
 }
 
-fn relate(content: &mut Value, matrix_thread: Option<&SignalMatrixThread>) {
-    if let (Some(content), Some(matrix_thread)) = (content.as_object_mut(), matrix_thread) {
-        content.insert("m.relates_to".into(), matrix_thread.relation());
-    }
-}
-
 impl MessageContent for Post_Data {
     fn content(&self) -> Value {
-        let mentions = match &self.post_relation {
-            PostRelation::Thread(thread) if thread.thread_purpose == ThreadPurpose::DirectReply => {
-                json!({})
-            }
-            _ => json!({ "user_ids": [self.living.0] }),
+        let mut content = self.content.content();
+        content["m.mentions"] = match &self.living_option {
+            Some(living) => json!({ "user_ids": [living.0] }),
+            None => json!({}),
         };
-        let mut content = json!({
-            "msgtype": "m.text",
-            "body": self.body(),
-            "format": "org.matrix.custom.html",
-            "formatted_body": self.formatted_body(),
-            "m.mentions": mentions,
-        });
         if let PostRelation::Thread(thread) = &self.post_relation {
             content["m.relates_to"] = thread.relation();
         }
@@ -141,44 +113,37 @@ impl MessageContent for Post_Data {
     }
 }
 
-/// A part of a file inside its thread: its text alone, mentioning no one,
-/// since only the thread's root pings him.
-impl MessageContent for Extend_Data {
+/// Matrix reads a picture's body as its caption when the file name differs
+/// from it.
+impl MessageContent for Content {
     fn content(&self) -> Value {
-        let mut content = json!({
-            "msgtype": "m.text",
-            "body": self.text.0,
-            "format": "org.matrix.custom.html",
-            "formatted_body": html(Vec::new(), &self.text.0),
-            "m.mentions": {},
-        });
-        relate(&mut content, Some(&self.matrix_thread));
-        content
-    }
-}
-
-impl MessageContent for Show_Data {
-    fn content(&self) -> Value {
-        let mut content = json!({
-            "msgtype": "m.image",
-            "body": self.caption.0,
-            "filename": format!("{}.{}", self.caption.0, Png::EXTENSION),
-            "url": self.picture.content_uri.0,
-            "info": {
-                "mimetype": Png::MIME_TYPE,
-                "w": self.picture.width.0,
-                "h": self.picture.height.0,
-                "size": self.picture.size.0,
-            },
-            "m.mentions": {},
-        });
-        relate(&mut content, self.matrix_thread_option.as_ref());
-        content
+        match self {
+            Content::Written(written) => json!({
+                "msgtype": "m.text",
+                "body": written.body(),
+                "format": "org.matrix.custom.html",
+                "formatted_body": written.formatted_body(),
+            }),
+            Content::Shown(Shown_Data { picture, caption }) => json!({
+                "msgtype": "m.image",
+                "body": caption.0,
+                "filename": format!("{}.{}", caption.0, Png::EXTENSION),
+                "url": picture.content_uri.0,
+                "info": {
+                    "mimetype": Png::MIME_TYPE,
+                    "w": picture.width.0,
+                    "h": picture.height.0,
+                    "size": picture.size.0,
+                },
+            }),
+        }
     }
 }
 
 /// The one argument the Flow program is run with:
 /// A Living request whose context is the exact form of its selected route.
+/// Flow's Living has no place for what he sent beside his words: it follows
+/// them as a datom of its own, on a line of its own.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
 }
@@ -196,14 +161,47 @@ impl FlowRequest for Deliver_Data {
             .protosize()
             .compact(),
         };
+        let attachment = self.attachment_option.iter().map(|attachment| {
+            attachment
+                .datomize(vec![1])
+                .named_variant(Vec::new(), stringify!(Attachment))
+                .protosize()
+                .compact()
+        });
+        let words = (!self.text.0.is_empty()).then(|| self.text.0.clone());
         let living = FlowLiving {
             context: Context(context),
-            text: self.text.clone(),
+            text: Text(
+                words
+                    .into_iter()
+                    .chain(attachment)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
         };
         format!(
             "Send.{{ {} Living.{} }}",
             self.faculty.compact_text(),
             living.compact_text()
         )
+    }
+}
+
+/// Whether an answer of the Flow program's is Flow's taking of the request.
+pub trait FlowAnswer {
+    fn is_taking(&self) -> bool;
+}
+
+impl FlowAnswer for str {
+    fn is_taking(&self) -> bool {
+        let mut unbounded = Budget {
+            remaining: i64::MAX,
+            reader: ReaderBudget::try_from(i64::MAX as usize).expect("Protos takes i64::MAX"),
+            depth: 0,
+            maximum_depth: i64::MAX,
+        };
+        Potential::<FlowTaking>::from(self)
+            .actualize(&mut unbounded)
+            .is_ok()
     }
 }

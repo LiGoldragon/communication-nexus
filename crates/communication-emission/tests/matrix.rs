@@ -1,6 +1,6 @@
-//! A recorded sync read into words and edits, an edit placed where the
-//! message it edits was, a reply's fallback taken off, and the Matrix
-//! client's answer read as the wire writes it.
+//! A recorded sync read into his words as he wrote them, his edits and what
+//! he sent beside them, and the Matrix client's answer read as the wire
+//! writes it.
 
 #![cfg(feature = "emitting")]
 
@@ -9,20 +9,22 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use communication_emission::{
-    AccessToken, Batch, Edit, Hearable as _, Homeserver, InSession, MatrixCalling as _, Message,
-    Place, Request, Resolving as _, RoomId, Session, Syncing as _, Timeline, Unquoting as _, Verb,
-    Words, Writing,
+    AccessToken, Batch, Hearable as _, Hearing_Data_Heard_Data, Homeserver, MatrixCalling as _,
+    Place, Request, RoomId, Session, Syncing as _, Timeline, Verb, Words, Writing,
 };
 use meta_signal_communication_nexus::{Device, MatrixClient, Program};
 use serde_json::{Value, json};
-use signal_communication_nexus::UserId;
-use signal_communication_nexus::{EventId, Failure, ReplyTo, Text, ThreadRoot};
+use signal_communication_nexus::{
+    Attachment, AttachmentKind, EventId, Failure, FileName, ReplyTo, SavedFile, Text, ThreadRoot,
+    UserId,
+};
 use translator_contract::{Milliseconds, Timeout};
 
 const ROOM: &str = "!chat:example.org";
 
 /// A sync as a homeserver answers it: the room's timeline holds a thread
-/// reply, a rich reply with its fallback, a message in no thread, an edit,
+/// reply, a reply that begins with a line he quotes, a message in no thread,
+/// an edit,
 /// and a message of the Nexus's own; another room's timeline is not read.
 const SYNC: &str = r##"{
   "next_batch": "s72595_4483_1934",
@@ -56,7 +58,7 @@ const SYNC: &str = r##"{
               "origin_server_ts": 1765380001000,
               "content": {
                 "msgtype": "m.text",
-                "body": "> <@machine:example.org> The reset rule\n> { Code Communication }\n\nNot yet.\nAsk me tomorrow.",
+                "body": "> The reset rule\n\nNot yet.\nAsk me tomorrow.",
                 "m.relates_to": { "m.in_reply_to": { "event_id": "$root" } }
               }
             },
@@ -110,85 +112,120 @@ const SYNC: &str = r##"{
   }
 }"##;
 
-fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
+fn words(event: &str, sender: &str, writing: Writing, text: &str) -> Words {
     Words {
         event_id: EventId(event.into()),
         user_id: UserId(sender.into()),
-        place,
+        writing,
         text: Text(text.into()),
-        writing: Writing::Written,
-        incoming_picture_option: None,
+        attachment_option: None,
     }
 }
 
-fn written(event: &str, sender: &str, place: Place, text: &str) -> Message {
-    Message::Written(words(event, sender, place, text))
-}
-
 #[test]
-fn a_sync_is_read_into_words_by_their_place() {
-    let sync: serde_json::Value = serde_json::from_str(SYNC).expect("the recorded sync");
-    let (heard, timeline, batch) = sync
-        .heard(&RoomId(ROOM.into()))
-        .expect("an intelligible sync");
-    assert_eq!(timeline, Timeline::OlderLeftOut);
-    assert_eq!(batch, Batch("s72595_4483_1934".into()));
+fn a_sync_is_read_into_words_as_he_wrote_them() {
+    let sync: Value = serde_json::from_str(SYNC).expect("the recorded sync");
+    let li = "@li:example.org";
     assert_eq!(
-        heard,
-        vec![
-            written(
-                "$thread-reply",
-                "@li:example.org",
-                Place::ThreadRoot(ThreadRoot("$root".into())),
-                "Yes, publish it.",
-            ),
-            written(
-                "$rich-reply",
-                "@li:example.org",
-                Place::ReplyTo(ReplyTo("$root".into())),
-                "Not yet.\nAsk me tomorrow.",
-            ),
-            written(
-                "$plain",
-                "@li:example.org",
-                Place::Unthreaded,
-                "Good morning."
-            ),
-            Message::Edit(Edit {
-                original: EventId("$plain".into()),
-                user_id: UserId("@li:example.org".into()),
-                text: Text("Good morning!".into()),
-                picture: None,
-            }),
-            written(
-                "$own",
-                "@machine:example.org",
-                Place::Unthreaded,
-                "The reset rule",
-            ),
-        ]
+        sync.heard(&RoomId(ROOM.into())),
+        Ok(Hearing_Data_Heard_Data {
+            words_vector: vec![
+                words(
+                    "$thread-reply",
+                    li,
+                    Writing::Written(Place::ThreadRoot(ThreadRoot("$root".into()))),
+                    "Yes, publish it.",
+                ),
+                words(
+                    "$rich-reply",
+                    li,
+                    Writing::Written(Place::ReplyTo(ReplyTo("$root".into()))),
+                    "> The reset rule\n\nNot yet.\nAsk me tomorrow.",
+                ),
+                words(
+                    "$plain",
+                    li,
+                    Writing::Written(Place::Unthreaded),
+                    "Good morning."
+                ),
+                words(
+                    "$edit",
+                    li,
+                    Writing::Edited(EventId("$plain".into())),
+                    "Good morning!"
+                ),
+                words(
+                    "$own",
+                    "@machine:example.org",
+                    Writing::Written(Place::Unthreaded),
+                    "The reset rule",
+                ),
+            ],
+            timeline: Timeline::OlderLeftOut,
+            batch: Batch("s72595_4483_1934".into()),
+        })
     );
 }
 
 #[test]
 fn a_sync_without_the_room_is_heard_empty() {
-    let sync: serde_json::Value =
-        serde_json::from_str(r#"{ "next_batch": "s1" }"#).expect("a sync");
-    let (heard, timeline, batch) = sync
-        .heard(&RoomId(ROOM.into()))
-        .expect("an intelligible sync");
-    assert!(heard.is_empty());
-    assert_eq!(timeline, Timeline::Whole);
-    assert_eq!(batch, Batch("s1".into()));
+    assert_eq!(
+        json!({ "next_batch": "s1" }).heard(&RoomId(ROOM.into())),
+        Ok(Hearing_Data_Heard_Data {
+            words_vector: vec![],
+            timeline: Timeline::Whole,
+            batch: Batch("s1".into()),
+        })
+    );
 }
 
 #[test]
 fn a_sync_without_its_batch_is_unintelligible() {
-    let sync: serde_json::Value = serde_json::from_str(r#"{ "rooms": {} }"#).expect("a sync");
     assert!(matches!(
-        sync.heard(&RoomId(ROOM.into())),
-        Err(signal_communication_nexus::Failure::Unintelligible(_))
+        json!({ "rooms": {} }).heard(&RoomId(ROOM.into())),
+        Err(Failure::Unintelligible(_))
     ));
+}
+
+#[test]
+fn what_he_sends_beside_his_words_is_named_by_its_kind_and_never_as_his_words() {
+    for (msgtype, attachment_kind) in [
+        ("m.image", AttachmentKind::Picture),
+        ("m.audio", AttachmentKind::Audio),
+        ("m.video", AttachmentKind::Video),
+        ("m.file", AttachmentKind::File),
+    ] {
+        let read = |content: Value| {
+            let words = json!({
+                "type": "m.room.message", "event_id": "$sent", "sender": "@li:example.org",
+                "content": content
+            })
+            .words()
+            .expect("a message");
+            let attachment = words.attachment_option.expect("an attachment");
+            assert_eq!(
+                attachment,
+                Attachment {
+                    attachment_kind: attachment_kind.clone(),
+                    file_name: FileName("owl.bin".into()),
+                    saved_file: SavedFile::Unsaved,
+                }
+            );
+            words.text
+        };
+        assert_eq!(
+            read(json!({ "msgtype": msgtype, "body": "owl.bin" })),
+            Text(String::new())
+        );
+        assert_eq!(
+            read(json!({ "msgtype": msgtype, "body": "owl.bin", "filename": "owl.bin" })),
+            Text(String::new())
+        );
+        assert_eq!(
+            read(json!({ "msgtype": msgtype, "body": "At dusk.", "filename": "owl.bin" })),
+            Text("At dusk.".into())
+        );
+    }
 }
 
 #[test]
@@ -199,16 +236,6 @@ fn a_reaction_is_no_words() {
     )
     .expect("an event");
     assert_eq!(reaction.words(), None);
-}
-
-#[test]
-fn a_reply_loses_its_fallback_and_nothing_else() {
-    assert_eq!("> <@a:b> quoted\n\nreply".without_fallback(), "reply");
-    assert_eq!("> one\n> two\nreply".without_fallback(), "reply");
-    assert_eq!(
-        "no fallback\n\n> later quote".without_fallback(),
-        "no fallback\n\n> later quote"
-    );
 }
 
 /// Taken by every client before its program is written, and held until it
@@ -258,80 +285,6 @@ impl Drop for Client {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
     }
-}
-
-fn session() -> Session {
-    Session {
-        homeserver: Homeserver("https://matrix.example.org".into()),
-        user_id: UserId("@machine:example.org".into()),
-        access_token: AccessToken("unused".into()),
-        device: Device("CommunicationNexus".into()),
-    }
-}
-
-/// The edit resolved through a client that answers with `answer`.
-fn resolved(name: &str, answer: Value) -> Option<Words> {
-    let client = Client::answering(name, &answer);
-    let matrix_client = client.matrix_client();
-    let session = session();
-    let matrix = InSession {
-        client: &matrix_client,
-        session: &session,
-        timeout: Timeout(Milliseconds(30_000)),
-    };
-    his_edit().resolved(&matrix, &RoomId(ROOM.into()))
-}
-
-fn his_edit() -> Edit {
-    Edit {
-        original: EventId("$said".into()),
-        user_id: UserId("@li:example.org".into()),
-        text: Text("It's in a thread apparently".into()),
-        picture: None,
-    }
-}
-
-#[test]
-fn an_edit_is_placed_where_the_message_it_edits_was() {
-    let original = json!({ "answered": {
-        "type": "m.room.message",
-        "event_id": "$said",
-        "sender": "@li:example.org",
-        "content": {
-            "msgtype": "m.text",
-            "body": "It's in a thread appaj",
-            "m.relates_to": { "rel_type": "m.thread", "event_id": "$root",
-                              "m.in_reply_to": { "event_id": "$check" }, "is_falling_back": true }
-        }
-    } });
-    assert_eq!(
-        resolved("placed", original),
-        Some(Words {
-            event_id: EventId("$said".into()),
-            user_id: UserId("@li:example.org".into()),
-            place: Place::ThreadRoot(ThreadRoot("$root".into())),
-            text: Text("It's in a thread apparently".into()),
-            writing: Writing::Edited,
-            incoming_picture_option: None,
-        })
-    );
-}
-
-#[test]
-fn an_edit_of_what_another_account_wrote_is_no_edit() {
-    let original = json!({ "answered": {
-        "type": "m.room.message",
-        "event_id": "$said",
-        "sender": "@machine:example.org",
-        "content": { "msgtype": "m.text", "body": "The reset rule" }
-    } });
-    assert_eq!(resolved("another", original), None);
-}
-
-#[test]
-fn an_edit_whose_message_cannot_be_read_is_not_heard() {
-    let failed = json!({ "failed": { "refused": { "status": 404, "errcode": "M_NOT_FOUND" } } });
-    assert_eq!(resolved("unread", failed), None);
 }
 
 /// The Matrix client's answer to one whoami, through a client that answers

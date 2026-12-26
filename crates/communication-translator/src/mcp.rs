@@ -13,8 +13,8 @@ use communication_nexus::CommunicationNexus;
 use datom_codec::{Actualizing, Budget, Composing, Potential};
 use serde_json::{Map, Value, json};
 use signal_communication_nexus::{
-    Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, Output, ReferencedReply,
-    Refusal, SendReceipt, Subject, ThreadPost, ThreadStart,
+    Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, ReferencedReply, SendReceipt,
+    Subject, ThreadPost, ThreadStart,
 };
 use translator_client::{
     ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
@@ -111,8 +111,7 @@ fn read_datom<Value: Composing>(text: &str) -> Result<Value, String> {
         .map_err(|error| format!("{error:?}"))
 }
 
-/// The ordinary CLI and MCP expose the same reference-only grammar. The
-/// machine Signal lane still admits its own exact-ID operations.
+/// The command and the tool take the same requests.
 pub fn run_reference_command(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let (Some(text), None) = (arguments.next(), arguments.next()) else {
         let refusal = InvocationRefusal::Usage;
@@ -207,10 +206,8 @@ impl RequestSending for FileSending {
     }
 }
 
-/// A shell-free tool scoped to the configured faculty's address. Its
-/// request grammar has no exact-ID operations, no room, and no faculty
-/// supplied by the caller. Do not forward lower-layer diagnostics: a Matrix
-/// failure can include an internal address.
+/// A shell-free tool scoped to the configured faculty's address: its request
+/// names no room, and no faculty. The answer is the Nexus's own, as it came.
 pub struct ReferenceSending<Sending> {
     pub faculty: Faculty,
     pub sending: Sending,
@@ -218,132 +215,51 @@ pub struct ReferenceSending<Sending> {
 
 impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
     fn send(&self, request: &str) -> Result<String, String> {
-        let request = read_datom::<ReferenceRequest>(request)?;
-        let (input, response) = match request {
-            ReferenceRequest::Inbox(message_limit) => (
-                Input::Inbox(InboxRequest {
-                    faculty: self.faculty.clone(),
-                    message_limit,
-                }),
-                ReferenceResponse::Inbox,
-            ),
-            ReferenceRequest::Reply(reply) => (
-                Input::ReplyToInbox(ReferencedReply {
-                    message_reference: reply.message_reference,
-                    communication: Communication {
-                        faculty: self.faculty.clone(),
-                        subject: reply.subject,
-                        text: reply.text,
-                    },
-                }),
-                ReferenceResponse::Reply,
-            ),
-            ReferenceRequest::VerifyReply(receipt) => (
+        let faculty = self.faculty.clone();
+        let receipt = |message_reference| SendReceipt {
+            faculty: self.faculty.clone(),
+            message_reference,
+        };
+        let input = match read_datom::<ReferenceRequest>(request)? {
+            ReferenceRequest::Inbox(message_limit) => Input::Inbox(InboxRequest {
+                faculty,
+                message_limit,
+            }),
+            ReferenceRequest::Reply(reply) => Input::ReplyToInbox(ReferencedReply {
+                message_reference: reply.message_reference,
+                communication: Communication {
+                    faculty,
+                    subject: reply.subject,
+                    text: reply.text,
+                },
+            }),
+            ReferenceRequest::VerifyReply(message_reference) => {
                 Input::VerifyInboxReply(InboxReplyReceipt {
-                    faculty: self.faculty.clone(),
-                    message_reference: receipt,
-                }),
-                ReferenceResponse::VerifyReply,
-            ),
-            ReferenceRequest::Send(NewMessage::Room(text)) => (
+                    faculty,
+                    message_reference,
+                })
+            }
+            ReferenceRequest::Send(NewMessage::Room(text)) => {
                 Input::CommunicateReferenced(Communication {
-                    faculty: self.faculty.clone(),
+                    faculty,
                     subject: Subject(String::new()),
                     text,
-                }),
-                ReferenceResponse::Send,
-            ),
-            ReferenceRequest::Send(NewMessage::Thread(subject)) => (
-                Input::StartThread(ThreadStart {
-                    faculty: self.faculty.clone(),
-                    subject,
-                }),
-                ReferenceResponse::StartThread,
-            ),
-            ReferenceRequest::Send(NewMessage::InThread(post)) => (
-                Input::PostInThread(ThreadPost {
-                    faculty: self.faculty.clone(),
-                    message_reference: post.message_reference,
-                    text: post.text,
-                }),
-                ReferenceResponse::PostInThread,
-            ),
-            ReferenceRequest::VerifySend(receipt) => (
-                Input::VerifySend(SendReceipt {
-                    faculty: self.faculty.clone(),
-                    message_reference: receipt,
-                }),
-                ReferenceResponse::VerifySend,
-            ),
-            ReferenceRequest::VerifyThreadPost(receipt) => (
-                Input::VerifyThreadPost(SendReceipt {
-                    faculty: self.faculty.clone(),
-                    message_reference: receipt,
-                }),
-                ReferenceResponse::VerifyThreadPost,
-            ),
+                })
+            }
+            ReferenceRequest::Send(NewMessage::Thread(subject)) => {
+                Input::StartThread(ThreadStart { faculty, subject })
+            }
+            ReferenceRequest::Send(NewMessage::InThread(post)) => Input::PostInThread(ThreadPost {
+                faculty,
+                message_reference: post.message_reference,
+                text: post.text,
+            }),
+            ReferenceRequest::VerifySend(reference) => Input::VerifySend(receipt(reference)),
+            ReferenceRequest::VerifyThreadPost(reference) => {
+                Input::VerifyThreadPost(receipt(reference))
+            }
         };
-        let answer = self
-            .sending
-            .send(&input.compact_text())
-            .and_then(|text| read_datom::<Output>(&text))
-            .map_err(|_| RESPONSE_UNCONFIRMED.to_owned())?;
-        response.present(answer)
-    }
-}
-
-/// Answers from the exact-ID lane cannot pass through even if the server
-/// answers an operation it was not asked to carry.
-enum ReferenceResponse {
-    Inbox,
-    Reply,
-    VerifyReply,
-    Send,
-    VerifySend,
-    StartThread,
-    PostInThread,
-    VerifyThreadPost,
-}
-
-const RESPONSE_UNCONFIRMED: &str =
-    "No confirmed Communication response. Do not assume the message was not posted.";
-
-impl ReferenceResponse {
-    fn present(self, answer: Output) -> Result<String, String> {
-        match (&self, &answer) {
-            (Self::Reply, Output::InboxReplyPosted(receipt)) => {
-                Ok(Output::Replied(receipt.clone()).compact_text())
-            }
-            (Self::VerifyReply, Output::InboxReplyVerified(proof)) => {
-                Ok(Output::ReplyVerified(proof.clone()).compact_text())
-            }
-            (Self::Inbox, Output::InboxListed(_))
-            | (Self::Send, Output::CommunicatedReferenced(_))
-            | (Self::VerifySend, Output::SendVerified(_))
-            | (Self::StartThread, Output::ThreadStarted(_))
-            | (Self::PostInThread, Output::ThreadPosted(_))
-            | (Self::VerifyThreadPost, Output::ThreadPostVerified(_))
-            | (
-                _,
-                Output::CommunicateRefused(
-                    Refusal::InvalidMessageLimit
-                    | Refusal::UnknownReplyReceipt
-                    | Refusal::ReplyNotRead
-                    | Refusal::ReplyMismatch
-                    | Refusal::UnknownSendReceipt
-                    | Refusal::SendNotRead
-                    | Refusal::SendMismatch
-                    | Refusal::EmptyThreadDescription
-                    | Refusal::UnknownThread
-                    | Refusal::ThreadRoomChanged
-                    | Refusal::Unconfigured,
-                ),
-            ) => Ok(answer.compact_text()),
-            (_, Output::CommunicateRefused(Refusal::UnknownMessageReference(_))) => {
-                Err("Unknown message reference.".into())
-            }
-            _ => Err(RESPONSE_UNCONFIRMED.into()),
-        }
+        self.sending.send(&input.compact_text())
     }
 }
 

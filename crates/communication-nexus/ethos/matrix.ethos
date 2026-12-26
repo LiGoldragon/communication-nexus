@@ -1,10 +1,12 @@
 Matrix
-[ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference ]
+[ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference
+                               Attachment ]
   :meta_signal_communication_nexus:[ Configuration MediaStorage ]
   :communication_emission:[ RoomId Batch ThreadPurpose ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
   InboxSequence.Integer
   InboxRecord.{ MessageReference Faculty Subject Text InboxSequence }
+  AttachmentRecord.{ MessageReference Attachment } ; what he sent beside the words of this message
   ReplyReadback.[ AwaitingReadback ReadBack ]
   RecordedReply.{ MessageReference InReplyToReference InboxSequence ReplyReadback ThreadPurpose }
   ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued event-id prefix

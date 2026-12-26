@@ -159,7 +159,7 @@ fn a_call_to_a_nexus_that_is_not_there_is_an_error_result_and_the_loop_goes_on()
         "tools/call",
         json!({
             "name": "communicate",
-            "arguments": { "request": "Communicate.{ { Code Communication } «The reset rule» «Is it ready to ship?» }" }
+            "arguments": { "request": "CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }" }
         }),
     );
     let answers = exchange(&server(&scratch), &[call, request(7, "ping", json!({}))]);
@@ -239,7 +239,7 @@ fn the_binary_serves_a_call_against_a_place_with_no_socket() {
         "tools/call",
         json!({
             "name": "communicate",
-            "arguments": { "request": "Communicate.{ { Code Communication } «The reset rule» «Is it ready to ship?» }" }
+            "arguments": { "request": "CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }" }
         }),
     );
     child
@@ -274,7 +274,7 @@ fn the_binary_without_its_argument_exits_with_a_failure() {
 }
 
 #[test]
-fn the_reference_tool_uses_only_faculty_scoped_requests() {
+fn the_reference_tool_asks_for_its_faculty_and_hands_the_answer_on_as_it_came() {
     use communication_translator::{ReferenceSending, RequestSending};
     use signal_communication_nexus::{Domain, Faculty, Role};
 
@@ -300,7 +300,9 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
                     Ok("ThreadPostVerified.{ AB-z Ab-_7 }".into())
                 }
                 "VerifySend.{ { Direction System } Ab-_7 }" => Ok("SendVerified.Ab-_7".into()),
-                "VerifySend.{ { Direction System } f }" => Ok("Communicated.$raw-event".into()),
+                "VerifySend.{ { Direction System } f }" => {
+                    Ok("CommunicateRefused.UnknownSendReceipt".into())
+                }
                 _ => panic!("unexpected request: {request}"),
             }
         }
@@ -316,11 +318,11 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
     assert_eq!(tool.send("Inbox.1").unwrap(), "InboxListed.[]");
     assert_eq!(
         tool.send("Reply.{ 0001 topic words }").unwrap(),
-        "Replied.Ab-_"
+        "InboxReplyPosted.Ab-_"
     );
     assert_eq!(
         tool.send("VerifyReply.Ab-_").unwrap(),
-        "ReplyVerified.{ Ab-_ 0001 }"
+        "InboxReplyVerified.{ Ab-_ 0001 }"
     );
     assert!(tool.send("Communicate.root").is_err());
     assert_eq!(
@@ -341,10 +343,8 @@ fn the_reference_tool_uses_only_faculty_scoped_requests() {
         "ThreadPostVerified.{ AB-z Ab-_7 }"
     );
     assert_eq!(tool.send("VerifySend.Ab-_7").unwrap(), "SendVerified.Ab-_7");
-    assert!(
-        !tool
-            .send("VerifySend.f")
-            .unwrap_err()
-            .contains("$raw-event")
+    assert_eq!(
+        tool.send("VerifySend.f").unwrap(),
+        "CommunicateRefused.UnknownSendReceipt"
     );
 }

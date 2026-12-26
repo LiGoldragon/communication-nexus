@@ -1,5 +1,6 @@
 Emission
-[ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MatrixThread MessageReference FilePath ThreadRoot ReplyTo ]
+[ :signal_communication_nexus:[ Faculty Subject Text EventId Failure Diagnostic UserId MessageReference FilePath ThreadRoot ReplyTo
+                               Attachment SavedFile ]
   :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram Listening
                                      Renderer MatrixClient Program MediaStorage ]
   :translator_contract:[ Timeout ] ]
@@ -7,15 +8,13 @@ Emission
   OpenRoom.{ MatrixClient Session Living Timeout }
   Survey.{ MatrixClient Session RoomId Timeout }
   Draw.{ MatrixClient Session Renderer Chart Timeout }
-  Post.{ MatrixClient Session RoomId Living Subject Text PostRelation Timeout }
-  Show.{ MatrixClient Session RoomId Picture Caption Option<MatrixThread> Timeout }
+  Post.{ MatrixClient Session RoomId Content PostRelation Option<Living> Timeout } ; one message, and whom it calls
   Listen.{ MatrixClient Session RoomId Option<Batch> Listening Timeout }  ; the timeout of the call beyond its listening
-  Deliver.{ LocatedFlow Faculty Subject Text MessageReference DeliveryContext Timeout }
+  Deliver.{ LocatedFlow Faculty Subject Text Option<Attachment> MessageReference DeliveryContext Timeout }
   Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
   Upload.{ MatrixClient Session FilePath Timeout }          ; a picture a file names, read and put on the homeserver
-  Extend.{ MatrixClient Session RoomId Text MatrixThread Timeout }
   ReadPost.{ MatrixClient Session RoomId EventId PostRelation Timeout }
-  FetchPicture.{ MatrixClient Session RoomId Living EventId IncomingPicture Writing MediaStorage Timeout } ]
+  FetchPicture.{ MatrixClient Session RoomId Living EventId Writing MediaStorage Timeout } ]
 [ Signing.[ Session
             Failure ]
   Opening.[ RoomId
@@ -26,8 +25,6 @@ Emission
             Failure ]
   Posting.[ EventId
             Failure ]
-  Showing.[ EventId
-            Failure ]
   Hearing.[ Heard.{ ⟦ Words ⟧ Timeline Batch }
             Failure ]
   Delivering.[ Delivered
@@ -37,13 +34,10 @@ Emission
   Uploading.[ Picture
               Unloaded.Diagnostic            ; the picture could not be read, or is not a PNG
               Failure ]
-  Extending.[ EventId
-              Failure ]
   PostReading.[ ReadBack
                  Different
                  Failure ]
-  PictureFetching.[ FilePath
-                    Unavailable.Diagnostic ] ]
+  PictureFetching.SavedFile ]
 [ FlowSocketVariable.String
   FlowSocket.String
   IngressRouting.{ Program FlowSocketVariable FlowSocket DeliveryContext } ; env launcher, socket variable, main receiver, presentation
@@ -56,6 +50,8 @@ Emission
                   DirectReply ]             ; reply to a particular event within the thread
   PostRelation.[ Standalone                  ; a room message or a new thread's first message
                  Thread.{ ThreadRoot ReplyTo ThreadPurpose } ]
+  Content.[ Written.{ Option<Subject> Text }  ; headed by its subject, or by nothing
+            Shown.{ Picture Caption } ]
   Batch.String                               ; how far the room is heard
   Timeline.[ Whole                           ; all that was said since the last listen
              OlderLeftOut ]                  ; more was said than one listen holds: the newest alone
@@ -73,8 +69,6 @@ Emission
   Place.[ ThreadRoot                   ; in the thread whose root this is
           ReplyTo                   ; a reply to this post, in no thread
           Unthreaded ]
-  Writing.[ Written                          ; the message as he first wrote it
-            Edited ]                         ; his edit of it, its new text whole
-  PictureName.String
-  IncomingPicture.{ EventId PictureName }     ; the exact event carrying the attachment, including for an edit
-  Words.{ EventId UserId Place Text Writing Option<IncomingPicture> } ]  ; one message heard in the room: an edit carries the message it edits, and that message's place
+  Writing.[ Written.Place                    ; the message as he first wrote it
+            Edited.EventId ]                 ; his edit of this message, its new text whole
+  Words.{ EventId UserId Writing Text Option<Attachment> } ]  ; one message heard in the room: the text is his own words alone

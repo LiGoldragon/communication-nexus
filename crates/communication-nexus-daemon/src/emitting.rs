@@ -6,14 +6,14 @@
 
 use communication_nexus::Carried;
 use communication_nexus::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data,
-    FetchPicture_Data, Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data,
-    Opening_Data, Outcome, PictureFetching_Data, Post_Data, PostReading_Data, Posting_Data,
-    ReadPost_Data, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Survey_Data, Surveying_Data,
-    Upload_Data, Uploading_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission, FetchPicture_Data,
+    Hearing_Data, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome,
+    Post_Data, PostReading_Data, Posting_Data, ReadPost_Data, SignIn_Data, Signing_Data,
+    Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
 };
 use nexus_exchange::ValidAdmission;
 use nexus_serving::{EmissionLane, Emitting as _, Unobserved};
+use signal_communication_nexus::SavedFile;
 
 /// The translator process the Nexus is paired with, as the Nexus reaches
 /// it: the emission lane to its public socket, and the admission every
@@ -65,15 +65,6 @@ impl Answered for Drawing_Data {
     }
 }
 
-impl Answered for Showing_Data {
-    fn answered(outcome: Outcome) -> Option<Self> {
-        match outcome {
-            Outcome::Showing(showing) => Some(showing),
-            _ => None,
-        }
-    }
-}
-
 impl Answered for Posting_Data {
     fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
@@ -114,15 +105,6 @@ impl Answered for Uploading_Data {
     fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
             Outcome::Uploading(uploading) => Some(uploading),
-            _ => None,
-        }
-    }
-}
-
-impl Answered for Extending_Data {
-    fn answered(outcome: Outcome) -> Option<Self> {
-        match outcome {
-            Outcome::Extending(extending) => Some(extending),
             _ => None,
         }
     }
@@ -176,12 +158,6 @@ impl Carried<PairedTranslator> for Draw_Data {
     }
 }
 
-impl Carried<PairedTranslator> for Show_Data {
-    fn carried(&self, translator: &PairedTranslator) -> Result<Showing_Data, Unobserved> {
-        translator.carry(Emission::Show(self.clone()))
-    }
-}
-
 impl Carried<PairedTranslator> for Post_Data {
     fn carried(&self, translator: &PairedTranslator) -> Result<Posting_Data, Unobserved> {
         translator.carry(Emission::Post(self.clone()))
@@ -212,12 +188,6 @@ impl Carried<PairedTranslator> for Upload_Data {
     }
 }
 
-impl Carried<PairedTranslator> for Extend_Data {
-    fn carried(&self, translator: &PairedTranslator) -> Result<Extending_Data, Unobserved> {
-        translator.carry(Emission::Extend(self.clone()))
-    }
-}
-
 impl Answered for PostReading_Data {
     fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
@@ -233,7 +203,7 @@ impl Carried<PairedTranslator> for ReadPost_Data {
     }
 }
 
-impl Answered for PictureFetching_Data {
+impl Answered for SavedFile {
     fn answered(outcome: Outcome) -> Option<Self> {
         match outcome {
             Outcome::PictureFetching(fetching) => Some(fetching),
@@ -243,7 +213,7 @@ impl Answered for PictureFetching_Data {
 }
 
 impl Carried<PairedTranslator> for FetchPicture_Data {
-    fn carried(&self, translator: &PairedTranslator) -> Result<PictureFetching_Data, Unobserved> {
+    fn carried(&self, translator: &PairedTranslator) -> Result<SavedFile, Unobserved> {
         translator.carry(Emission::FetchPicture(self.clone()))
     }
 }

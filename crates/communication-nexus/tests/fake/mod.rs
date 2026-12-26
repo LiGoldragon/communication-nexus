@@ -11,13 +11,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
-    Access, AccessToken, Audience, ContentUri, Deliver_Data, Delivering_Data, DeliveryContext,
-    Draw_Data, Drawing_Data, Emission, Extend_Data, Extending_Data, FetchPicture_Data, FlowSocket,
+    Access, AccessToken, Audience, Content, ContentUri, Deliver_Data, Delivering_Data,
+    DeliveryContext, Draw_Data, Drawing_Data, Emission, FetchPicture_Data, FlowSocket,
     FlowSocketVariable, Hearing_Data, Height, Homeserver, IngressRouting, Listen_Data, Load_Data,
-    Loading_Data, OpenRoom_Data, Opening_Data, Picture, PictureFetching_Data, Post_Data,
-    PostReading_Data, Posting_Data, ReadPost_Data, RoomId, Session, Show_Data, Showing_Data,
-    SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data,
-    Width,
+    Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data, PostReading_Data, Posting_Data,
+    ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data,
+    Upload_Data, Uploading_Data, Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -26,7 +25,7 @@ use meta_signal_communication_nexus::{
 };
 use nexus::Unobserved;
 use signal_communication_nexus::UserId;
-use signal_communication_nexus::{Domain, EventId, Faculty, Role, Text};
+use signal_communication_nexus::{Domain, EventId, Faculty, Role, SavedFile, Text};
 
 pub const LIVING: &str = "@li:example.org";
 pub const MACHINE: &str = "@machine:example.org";
@@ -37,22 +36,18 @@ pub struct Fake {
     pub signings: Mutex<VecDeque<Signing_Data>>,
     pub surveys: Mutex<VecDeque<Surveying_Data>>,
     pub draws: Mutex<VecDeque<Drawing_Data>>,
-    pub posts: Mutex<VecDeque<Result<Posting_Data, Unobserved>>>,
-    pub shows: Mutex<VecDeque<Showing_Data>>,
+    pub postings: Mutex<VecDeque<Result<Posting_Data, Unobserved>>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
     pub readbacks: Mutex<VecDeque<PostReading_Data>>,
-    pub pictures: Mutex<VecDeque<PictureFetching_Data>>,
+    pub pictures: Mutex<VecDeque<Result<SavedFile, Unobserved>>>,
     pub deliveries: Mutex<VecDeque<Result<Delivering_Data, Unobserved>>>,
     pub loads: Mutex<VecDeque<Loading_Data>>,
     pub uploads: Mutex<VecDeque<Uploading_Data>>,
-    pub extends: Mutex<VecDeque<Extending_Data>>,
     pub emitted: Mutex<Vec<Emission>>,
     pub posted: AtomicU64,
     pub drawn: AtomicU64,
-    pub shown: AtomicU64,
     pub uploaded: AtomicU64,
-    pub extended: AtomicU64,
 }
 
 pub fn session() -> Session {
@@ -71,6 +66,39 @@ impl Fake {
 
     pub fn sent(&self) -> Vec<Emission> {
         self.emitted.lock().unwrap().clone()
+    }
+
+    /// The name of every emission, in order; of a post, what it holds.
+    pub fn kinds(&self) -> Vec<&'static str> {
+        self.sent()
+            .iter()
+            .map(|emission| match emission {
+                Emission::SignIn(_) => "SignIn",
+                Emission::OpenRoom(_) => "OpenRoom",
+                Emission::Survey(_) => "Survey",
+                Emission::Draw(_) => "Draw",
+                Emission::Post(post) => match post.content {
+                    Content::Written(_) => "Written",
+                    Content::Shown(_) => "Shown",
+                },
+                Emission::Listen(_) => "Listen",
+                Emission::Deliver(_) => "Deliver",
+                Emission::Load(_) => "Load",
+                Emission::Upload(_) => "Upload",
+                Emission::ReadPost(_) => "ReadPost",
+                Emission::FetchPicture(_) => "FetchPicture",
+            })
+            .collect()
+    }
+
+    pub fn posts(&self) -> Vec<Post_Data> {
+        self.sent()
+            .into_iter()
+            .filter_map(|emission| match emission {
+                Emission::Post(post) => Some(post),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn delivered(&self) -> Vec<Deliver_Data> {
@@ -171,39 +199,19 @@ impl Carried<Fake> for Upload_Data {
     }
 }
 
-impl Carried<Fake> for Extend_Data {
-    fn carried(&self, fake: &Fake) -> Result<Extending_Data, Unobserved> {
-        fake.emitted(Emission::Extend(self.clone()));
-        Ok(fake.extends.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Extending_Data::EventId(EventId(format!(
-                "$part{}",
-                fake.extended.fetch_add(1, Ordering::Relaxed)
-            )))
-        }))
-    }
-}
-
-impl Carried<Fake> for Show_Data {
-    fn carried(&self, fake: &Fake) -> Result<Showing_Data, Unobserved> {
-        fake.emitted(Emission::Show(self.clone()));
-        Ok(fake.shows.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Showing_Data::EventId(EventId(format!(
-                "$shown{}",
-                fake.shown.fetch_add(1, Ordering::Relaxed)
-            )))
-        }))
-    }
-}
-
 impl Carried<Fake> for Post_Data {
     fn carried(&self, fake: &Fake) -> Result<Posting_Data, Unobserved> {
         fake.emitted(Emission::Post(self.clone()));
-        fake.posts.lock().unwrap().pop_front().unwrap_or_else(|| {
-            Ok(Posting_Data::EventId(EventId(format!(
-                "$post{}",
-                fake.posted.fetch_add(1, Ordering::Relaxed)
-            ))))
-        })
+        fake.postings
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| {
+                Ok(Posting_Data::EventId(EventId(format!(
+                    "$post{}",
+                    fake.posted.fetch_add(1, Ordering::Relaxed)
+                ))))
+            })
     }
 }
 
@@ -342,13 +350,12 @@ impl Carried<Fake> for ReadPost_Data {
 }
 
 impl Carried<Fake> for FetchPicture_Data {
-    fn carried(&self, fake: &Fake) -> Result<PictureFetching_Data, Unobserved> {
+    fn carried(&self, fake: &Fake) -> Result<SavedFile, Unobserved> {
         fake.emitted(Emission::FetchPicture(self.clone()));
-        Ok(fake
-            .pictures
+        fake.pictures
             .lock()
             .unwrap()
             .pop_front()
-            .expect("unexpected picture fetch"))
+            .expect("unexpected picture fetch")
     }
 }

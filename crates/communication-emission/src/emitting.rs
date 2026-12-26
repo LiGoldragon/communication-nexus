@@ -1,11 +1,9 @@
 //! Each emission of the Communication Nexus, carried into the world by its
 //! translator: the account read with the secret reader and signed in, with
 //! its password or with an access token of it, the private chat opened, a
-//! chart drawn by the renderer and put on the homeserver, a thing
-//! communicated posted as a thread root, a picture posted, a file read, a
-//! picture it names put on the homeserver and its parts posted in its
-//! thread, the room listened to, and his words delivered through the Flow
-//! program. Each program is one `ProcessCall` within the emission's timeout;
+//! chart drawn by the renderer and put on the homeserver, a message posted,
+//! a file read, a picture it names put on the homeserver, the room listened
+//! to, and his words delivered through the Flow program. Each program is one `ProcessCall` within the emission's timeout;
 //! each Matrix call is one run of the Matrix client. The password and the
 //! access token are never written: not in an argument, not in a failure,
 //! not in a log.
@@ -15,7 +13,7 @@ use base64::engine::general_purpose::STANDARD;
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use nexus::Unobserved;
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, FilePath, Text, UserId};
+use signal_communication_nexus::{Diagnostic, EventId, Failure, FilePath, SavedFile, Text, UserId};
 use std::io::Read;
 use std::path::PathBuf;
 use translator_contract::{Emittable, StandardInput, Timeout};
@@ -25,18 +23,17 @@ use crate::calling::{
     Verb, Waiting as _,
 };
 use crate::matrix::{
-    Fielded as _, Filtering as _, InSession, Message, PostEventReading as _, Resolving as _,
-    RoomMessage, Surveyable as _, Syncing as _,
+    Fielded as _, Filtering as _, InSession, PostEventReading as _, RoomMessage, Surveyable as _,
+    Syncing as _,
 };
 use crate::picturing::Png;
-use crate::texting::{FlowRequest as _, MessageContent as _};
+use crate::texting::{FlowAnswer as _, FlowRequest as _, MessageContent as _};
 use crate::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
-    Extend_Data, Extending_Data, FetchPicture_Data, Hearing_Data, Hearing_Data_Heard_Data, Height,
-    Homeserver, Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Outcome,
-    Picture, PictureFetching_Data, Post_Data, PostReading_Data, Posting_Data, ReadPost_Data,
-    RoomId, Session, Show_Data, Showing_Data, SignIn_Data, Signing_Data, Size, Survey_Data,
-    Surveying_Data, Upload_Data, Uploading_Data, Width, Writing,
+    FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data, Load_Data, Loading_Data,
+    OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data, PostReading_Data, Posting_Data,
+    ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data,
+    Upload_Data, Uploading_Data, Width, Writing,
 };
 
 /// One field of the credential entry: the password or the access token on
@@ -159,12 +156,9 @@ impl SigningIn for SignIn_Data {
         let answer = answer?;
         Ok(Session {
             homeserver: Homeserver(homeserver),
-            user_id: UserId(answer.field("user_id").unwrap_or(login)),
+            user_id: UserId(answer.field("user_id")?),
             access_token: AccessToken(answer.field("access_token")?),
-            device: answer
-                .field("device_id")
-                .map(Device)
-                .unwrap_or_else(|_| self.device.clone()),
+            device: Device(answer.field("device_id")?),
         })
     }
 
@@ -182,12 +176,7 @@ impl SigningIn for SignIn_Data {
         Ok(Session {
             homeserver: Homeserver(homeserver),
             user_id: UserId(answer.field("user_id")?),
-            // The token's own device; a token the homeserver names no
-            // device for keeps the configured name.
-            device: answer
-                .field("device_id")
-                .map(Device)
-                .unwrap_or_else(|_| self.device.clone()),
+            device: Device(answer.field("device_id")?),
             access_token: AccessToken(token),
         })
     }
@@ -232,10 +221,8 @@ sessioned!(
     Survey_Data,
     Draw_Data,
     Post_Data,
-    Show_Data,
     Listen_Data,
     Upload_Data,
-    Extend_Data,
     ReadPost_Data,
     FetchPicture_Data
 );
@@ -331,20 +318,6 @@ impl Emittable for Post_Data {
             match self.in_session().sent(&self.room_id, self.content()) {
                 Ok(event_id) => Posting_Data::EventId(event_id),
                 Err(failure) => Posting_Data::Failure(failure),
-            },
-        )
-    }
-}
-
-/// A part of a file posted inside its thread, after the one before it.
-impl Emittable for Extend_Data {
-    type Outcome = Extending_Data;
-
-    fn emit(&self) -> Result<Extending_Data, Unobserved> {
-        Ok(
-            match self.in_session().sent(&self.room_id, self.content()) {
-                Ok(event_id) => Extending_Data::EventId(event_id),
-                Err(failure) => Extending_Data::Failure(failure),
             },
         )
     }
@@ -457,24 +430,8 @@ impl Emittable for Draw_Data {
     }
 }
 
-/// A picture posted as an image with its caption: Matrix reads the body as
-/// a caption when the file name differs from it.
-impl Emittable for Show_Data {
-    type Outcome = Showing_Data;
-
-    fn emit(&self) -> Result<Showing_Data, Unobserved> {
-        Ok(
-            match self.in_session().sent(&self.room_id, self.content()) {
-                Ok(event_id) => Showing_Data::EventId(event_id),
-                Err(failure) => Showing_Data::Failure(failure),
-            },
-        )
-    }
-}
-
 /// A listen waits on the homeserver for `Listening` seconds, and the call
-/// may run past them. Each edit it hears is resolved by a
-/// call of its own, within its own timeout.
+/// may run past them.
 impl Emittable for Listen_Data {
     type Outcome = Hearing_Data;
 
@@ -490,29 +447,19 @@ impl Emittable for Listen_Data {
         if let Some(batch) = &self.batch_option {
             request["since"] = Value::String(batch.0.clone());
         }
-        let matrix = self.in_session();
         let listened = InSession {
             timeout: self.timeout.beyond(listening),
             ..self.in_session()
         };
-        let heard = match listened.call(Verb::Sync, request) {
-            Ok(answer) => answer.heard(&self.room_id),
-            Err(failure) => Err(failure),
-        };
-        Ok(match heard {
-            Ok((messages, timeline, batch)) => Hearing_Data::Heard(Hearing_Data_Heard_Data {
-                words_vector: messages
-                    .into_iter()
-                    .filter_map(|message| match message {
-                        Message::Written(words) => Some(words),
-                        Message::Edit(edit) => edit.resolved(&matrix, &self.room_id),
-                    })
-                    .collect(),
-                timeline,
-                batch,
-            }),
-            Err(failure) => Hearing_Data::Failure(failure),
-        })
+        Ok(
+            match listened
+                .call(Verb::Sync, request)
+                .and_then(|answer| answer.heard(&self.room_id))
+            {
+                Ok(heard) => Hearing_Data::Heard(heard),
+                Err(failure) => Hearing_Data::Failure(failure),
+            },
+        )
     }
 }
 
@@ -522,7 +469,7 @@ impl Listen_Data {
 }
 
 /// His words reach the thread through the Flow program, run with the one
-/// request; Flow's admission, `SendAccepted` or `Sent`, is the delivery.
+/// request; Flow's taking of it, read as its type, is the delivery.
 impl Emittable for Deliver_Data {
     type Outcome = Delivering_Data;
 
@@ -551,9 +498,7 @@ impl Emittable for Deliver_Data {
             }
         };
         let answer = returned.standard_output.0.trim().to_owned();
-        if returned.ending.succeeded()
-            && (answer.starts_with("SendAccepted") || answer.starts_with("Sent"))
-        {
+        if returned.ending.succeeded() && answer.is_taking() {
             return Ok(Delivering_Data::Delivered);
         }
         let complaint = returned.standard_error.0.trim().to_owned();
@@ -599,34 +544,33 @@ impl Emittable for ReadPost_Data {
 /// Ask the Matrix client to save the picture, with bytes and any
 /// attachment keys confined to that process. Only a path or a plain reason returns.
 impl Emittable for FetchPicture_Data {
-    type Outcome = PictureFetching_Data;
+    type Outcome = SavedFile;
 
-    fn emit(&self) -> Result<PictureFetching_Data, Unobserved> {
+    fn emit(&self) -> Result<SavedFile, Unobserved> {
+        let original = match &self.writing {
+            Writing::Written(_) => &self.event_id,
+            Writing::Edited(original) => original,
+        };
         let answer = self.in_session().call(
             Verb::FetchPicture,
             json!({
                 "room_id": self.room_id.0,
-                "source_event_id": self.incoming_picture.event_id.0,
-                "original_event_id": self.event_id.0,
+                "source_event_id": self.event_id.0,
+                "original_event_id": original.0,
                 "sender": self.living.0,
-                "edited": self.writing == Writing::Edited,
+                "edited": original != &self.event_id,
                 "directory": self.media_storage.media_directory.0,
                 "max_bytes": self.media_storage.media_limit.0,
             }),
         );
-        if let Ok(answer) = answer {
-            if let Some(path) = answer.get("path").and_then(Value::as_str) {
-                return Ok(PictureFetching_Data::FilePath(FilePath(path.to_owned())));
-            }
-            if let Some(reason) = answer.get("reason").and_then(Value::as_str) {
-                return Ok(PictureFetching_Data::Unavailable(Diagnostic(
-                    reason.to_owned(),
-                )));
-            }
-        }
-        Ok(PictureFetching_Data::Unavailable(Diagnostic(
-            "the attachment could not be read".into(),
-        )))
+        let saved = answer.and_then(|answer| match answer.field("reason") {
+            Ok(reason) => Ok(SavedFile::Unavailable(Diagnostic(reason))),
+            Err(_) => answer
+                .field("path")
+                .map(|path| SavedFile::FilePath(FilePath(path))),
+        });
+        Ok(saved
+            .unwrap_or_else(|failure| SavedFile::Unavailable(Diagnostic(format!("{failure:?}")))))
     }
 }
 
@@ -642,12 +586,10 @@ impl Emittable for Emission {
             Emission::Survey(surveying) => surveying.emit().map(Outcome::Surveying),
             Emission::Draw(drawing) => drawing.emit().map(Outcome::Drawing),
             Emission::Post(posting) => posting.emit().map(Outcome::Posting),
-            Emission::Show(showing) => showing.emit().map(Outcome::Showing),
             Emission::Listen(listening) => listening.emit().map(Outcome::Hearing),
             Emission::Deliver(delivering) => delivering.emit().map(Outcome::Delivering),
             Emission::Load(loading) => loading.emit().map(Outcome::Loading),
             Emission::Upload(uploading) => uploading.emit().map(Outcome::Uploading),
-            Emission::Extend(extending) => extending.emit().map(Outcome::Extending),
             Emission::ReadPost(reading) => reading.emit().map(Outcome::PostReading),
             Emission::FetchPicture(fetching) => fetching.emit().map(Outcome::PictureFetching),
         }

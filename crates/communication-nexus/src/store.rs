@@ -21,7 +21,8 @@ use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageRefer
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
 use crate::generated::matrix::{
-    Chat, InboxRecord, RecordedReply, ReferencedMessage, Root, StoredConfiguration, StoredMedia,
+    AttachmentRecord, Chat, InboxRecord, RecordedReply, ReferencedMessage, Root,
+    StoredConfiguration, StoredMedia,
 };
 use crate::nexus::Locking as _;
 use crate::referencing::shortest_reference;
@@ -126,6 +127,7 @@ impl Familial for ReferencedMessage {
 pub struct Store {
     pub(crate) engine: Mutex<Engine>,
     pub(crate) inbox: TableReference<InboxRecord>,
+    pub(crate) attachments: TableReference<AttachmentRecord>,
     pub(crate) replies: TableReference<RecordedReply>,
     roots: TableReference<Root>,
     pub(crate) references: TableReference<ReferencedMessage>,
@@ -155,6 +157,7 @@ impl Store {
             EngineOpen::new(path, SCHEMA_VERSION)
                 .with_family(&Root::descriptor())
                 .with_family(&InboxRecord::descriptor())
+                .with_family(&AttachmentRecord::descriptor())
                 .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
                 .with_family(&Chat::descriptor())
@@ -163,6 +166,7 @@ impl Store {
         )?;
         Ok(Self {
             inbox: engine.register_table(InboxRecord::descriptor())?,
+            attachments: engine.register_table(AttachmentRecord::descriptor())?,
             replies: engine.register_table(RecordedReply::descriptor())?,
             roots: engine.register_table(Root::descriptor())?,
             references: engine.register_table(ReferencedMessage::descriptor())?,
@@ -398,6 +402,22 @@ impl Remembering for Store {
 }
 
 impl Store {
+    /// The reference issued for this event.
+    pub(crate) fn reference_of(
+        &self,
+        event: &EventId,
+    ) -> Result<Option<MessageReference>, Diagnostic> {
+        let engine = self.engine.locked();
+        let snapshot = engine
+            .match_records(QueryPlan::all(self.references))
+            .map_err(|error| error.diagnostic())?;
+        Ok(snapshot
+            .records()
+            .iter()
+            .find(|record| record.matrix_thread.reply_to.0 == event.0)
+            .map(|record| record.message_reference.clone()))
+    }
+
     pub(crate) fn find_reference(
         &self,
         engine: &Engine,

@@ -2,6 +2,13 @@ Library
 [ :signal_communication_nexus:[ Text MessageReference Subject ] ]
 [ FlowLiving.{ Context Text }                  ; his words as Flow's Living takes them: their string context, and them whole
   Context.String
-  MatrixReply.{ MessageReference Option<Subject> } ]
+  MatrixReply.{ MessageReference Option<Subject> }
+  ; What Flow answers a Send that it took: any other answer, a delivery that has failed, was withdrawn, archived or given up among them, is none.
+  RequestId.String
+  DeliveryCursor.Integer
+  RetryCause.[ HistoryAbsent HandOverRefused OwnerResolvedAbsent ]
+  TakenDelivery.[ Queued Attempting Retryable.RetryCause Uncertain Delivered Read ]
+  FlowTaking.[ SendAccepted.{ RequestId DeliveryCursor TakenDelivery }
+               Sent.RequestId ] ]
 []
 []
