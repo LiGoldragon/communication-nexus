@@ -48,41 +48,46 @@ type imageEvent struct {
 
 // This lookup is scoped to the configured room. A sync's image marker is not
 // authority to download a URI: obtain it from the exact authenticated event.
-func (r fetchPicture) image(ctx context.Context, c *mautrix.Client) *imageContent {
-	if r.RoomID == "" || r.SourceEvent == "" || r.OriginalEvent == "" || r.Sender == "" {
-		return nil
-	}
+func (r fetchPicture) image(ctx context.Context, c *mautrix.Client) (*imageContent, error) {
+	const other = badAnswer("the event is not a picture of that message")
 	heard, err := c.GetEvent(ctx, r.RoomID, r.SourceEvent)
-	if err != nil || heard == nil || heard.Type != event.EventMessage ||
+	if err != nil {
+		return nil, err
+	}
+	if heard == nil || heard.Type != event.EventMessage ||
 		heard.ID != r.SourceEvent || heard.Sender != r.Sender ||
 		(heard.RoomID != "" && heard.RoomID != r.RoomID) {
-		return nil
+		return nil, other
 	}
 	var content imageEvent
-	if json.Unmarshal(heard.Content.VeryRaw, &content) != nil {
-		return nil
+	if err := json.Unmarshal(heard.Content.VeryRaw, &content); err != nil {
+		return nil, err
 	}
 	image := &content.imageContent
 	if r.Edited {
 		if content.Relation == nil || content.Relation.Type != event.RelReplace ||
 			content.Relation.EventID != r.OriginalEvent || r.SourceEvent == r.OriginalEvent {
-			return nil
+			return nil, other
 		}
 		image = content.NewContent
 	} else if r.SourceEvent != r.OriginalEvent ||
 		(content.Relation != nil && content.Relation.Type == event.RelReplace) {
-		return nil
+		return nil, other
 	}
 	if image == nil || image.Type != event.MsgImage {
-		return nil
+		return nil, other
 	}
-	return image
+	return image, nil
 }
 
-var (
-	errPictureLimit   = errors.New("the attachment exceeds the configured size limit")
-	errPictureRead    = errors.New("the attachment could not be downloaded")
-	errPictureDecrypt = errors.New("the attachment could not be decrypted or verified")
+// What came, and is not saved.
+type unsavable string
+
+func (e unsavable) Error() string { return string(e) }
+
+const (
+	errPictureLimit   = unsavable("the attachment exceeds the configured size limit")
+	errPictureDecrypt = unsavable("the attachment could not be decrypted or verified")
 )
 
 // Use the SDK to address the authenticated media endpoint on our homeserver.
@@ -97,28 +102,28 @@ func (image imageContent) download(ctx context.Context, c *mautrix.Client, maxBy
 	}
 	mxc, err := url.Parse()
 	if err != nil || !mxc.IsValid() {
-		return nil, errors.New("the attachment has no valid Matrix media URI")
+		return nil, badAnswer("the attachment has no valid Matrix media URI")
 	}
 	address := c.BuildClientURL("v1", "media", "download", mxc.Homeserver, mxc.FileID)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, errPictureRead
+		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+c.AccessToken)
 	response, err := c.Client.Do(request)
 	if err != nil {
-		return nil, errPictureRead
+		return nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, errPictureRead
+		return nil, mautrix.HTTPError{Response: response}
 	}
 	if response.ContentLength > maxBytes {
 		return nil, errPictureLimit
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxBytes))
 	if err != nil {
-		return nil, errPictureRead
+		return nil, err
 	}
 	if int64(len(data)) == maxBytes {
 		switch _, err := io.CopyN(io.Discard, response.Body, 1); err {
@@ -126,33 +131,34 @@ func (image imageContent) download(ctx context.Context, c *mautrix.Client, maxBy
 			return nil, errPictureLimit
 		case io.EOF:
 		default:
-			return nil, errPictureRead
+			return nil, err
 		}
 	}
 	if image.File != nil && image.File.DecryptInPlace(data) != nil {
 		return nil, errPictureDecrypt
 	}
 	if len(data) == 0 {
-		return nil, errPictureRead
+		return nil, unsavable("the attachment is empty")
 	}
 	return data, nil
 }
 
 func (r fetchPicture) perform(ctx context.Context, c *mautrix.Client) (any, error) {
-	image := r.image(ctx, c)
-	if image == nil {
-		return pictureAnswer{Reason: "the exact Matrix image event could not be read"}, nil
-	}
-	if !filepath.IsAbs(r.Directory) || filepath.Clean(r.Directory) != r.Directory || r.MaxBytes <= 0 {
-		return pictureAnswer{Reason: "picture storage is not configured"}, nil
+	image, err := r.image(ctx, c)
+	if err != nil {
+		return nil, err
 	}
 	data, err := image.download(ctx, c, r.MaxBytes)
-	if err != nil {
+	var kept unsavable
+	switch {
+	case errors.As(err, &kept):
 		return pictureAnswer{Reason: err.Error()}, nil
+	case err != nil:
+		return nil, err
 	}
 	path, err := r.save(data)
 	if err != nil {
-		return pictureAnswer{Reason: "the attachment could not be saved in the private media directory"}, nil
+		return pictureAnswer{Reason: err.Error()}, nil
 	}
 	return pictureAnswer{Path: path}, nil
 }

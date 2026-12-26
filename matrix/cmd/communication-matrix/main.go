@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 
 	"maunium.net/go/mautrix"
@@ -83,6 +84,7 @@ func failed(err error) *failure {
 	var syntax *json.SyntaxError
 	var wrongType *json.UnmarshalTypeError
 	var httpErr mautrix.HTTPError
+	var transport *url.Error
 	switch {
 	case errors.As(err, &malformed):
 		return &failure{Unintelligible: malformed.Error()}
@@ -95,9 +97,11 @@ func failed(err error) *failure {
 	case errors.As(err, &syntax), errors.As(err, &wrongType),
 		errors.Is(err, id.ErrInvalidContentURI), errors.Is(err, id.ErrInputNotJSONString):
 		return &failure{Unintelligible: "invalid homeserver response"}
+	case errors.As(err, &transport):
+		return &failure{Unreached: transport.Err.Error()}
 	default:
 		// SDK errors can include the full request URL or response body.
-		return &failure{Unreached: "could not reach the homeserver or read its response"}
+		return &failure{Unreached: "could not read the homeserver's response"}
 	}
 }
 

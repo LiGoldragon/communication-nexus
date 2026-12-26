@@ -1,5 +1,11 @@
 # Upgrades
 
+## 0.18.1 — what the Matrix client saw of a picture is told
+
+Nothing is to be done. A picture of his that the homeserver does not give is
+`Unfetched` with the refusal, one that cannot be saved is `Unsavable` with the
+error itself, and an `Unreached` says why.
+
 ## 0.18.0 — on the chosen translator alone
 
 Signal is 0.10.1 and Meta 0.11.1. Every socket is the chosen translator's, and
