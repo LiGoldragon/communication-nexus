@@ -8,8 +8,9 @@
 use meta_signal_communication_nexus::{Choosing, Living};
 use nexus::Unobserved;
 use signal_communication_nexus::{
-    Communication, Diagnostic, EventId, Faculty, Failure, MatrixThread, MessageReference,
-    PostFailure, Refusal, Subject, Text, Unfinished_Data, Unkept_Data,
+    CallFailure, Communication, Diagnostic, DrawingFailure, EventId, Faculty, MatrixFailure,
+    MatrixThread, MessageReference, PostFailure, Refusal, Subject, Text, Unfinished_Data,
+    Unkept_Data,
 };
 
 use crate::carried::Carried;
@@ -69,20 +70,19 @@ pub trait TokenRefusing {
     fn refuses_token(&self) -> bool;
 }
 
-impl TokenRefusing for Failure {
+impl TokenRefusing for MatrixFailure {
     fn refuses_token(&self) -> bool {
         match self {
-            Failure::Refused(refused) => {
+            MatrixFailure::Refused(refused) => {
                 refused.http_status.0 == 401
                     || matches!(
                         refused.error_code.0.as_str(),
                         "M_UNKNOWN_TOKEN" | "M_MISSING_TOKEN"
                     )
             }
-            Failure::Unread(_)
-            | Failure::Unreached(_)
-            | Failure::Unintelligible(_)
-            | Failure::Unrendered(_) => false,
+            MatrixFailure::CallFailure(_)
+            | MatrixFailure::Unreached(_)
+            | MatrixFailure::Unintelligible(_) => false,
         }
     }
 }
@@ -95,7 +95,7 @@ pub trait Signing {
 
     /// Forgets `session` when `failure` refused its token and it is still
     /// the one held.
-    fn forget_refused(&self, session: &Session, failure: &Failure);
+    fn forget_refused(&self, session: &Session, failure: &MatrixFailure);
 }
 
 impl<Translator> Signing for Nexus<Translator>
@@ -108,10 +108,8 @@ where
             return Ok(Signing_Data::Session(session.clone()));
         }
         let signing = SignIn_Data {
-            secret_reader: ready.secret_reader.clone(),
             credential: ready.credential.clone(),
             device: ready.device.clone(),
-            matrix_client: ready.matrix_client.clone(),
             timeout: ready.timeout(),
         }
         .carried(&self.translator)?;
@@ -121,7 +119,7 @@ where
         Ok(signing)
     }
 
-    fn forget_refused(&self, session: &Session, failure: &Failure) {
+    fn forget_refused(&self, session: &Session, failure: &MatrixFailure) {
         if !failure.refuses_token() {
             return;
         }
@@ -182,16 +180,22 @@ impl Heading for Text {
     }
 }
 
-/// What the homeserver's end of a post says of it: only its own refusal
-/// says that the message is not up. A gateway before it answers from 500 on.
+/// What the end of a post says of it: a client that never ran and the
+/// homeserver's own refusal say that the message is not up. A gateway before
+/// it answers from 500 on.
 trait Posted {
     fn of_post(self) -> PostFailure;
 }
 
-impl Posted for Failure {
+impl Posted for MatrixFailure {
     fn of_post(self) -> PostFailure {
         match &self {
-            Failure::Refused(refused) if refused.http_status.0 < 500 => PostFailure::Unposted(self),
+            MatrixFailure::CallFailure(CallFailure::Untuned | CallFailure::Unstarted(_)) => {
+                PostFailure::Unposted(self)
+            }
+            MatrixFailure::Refused(refused) if refused.http_status.0 < 500 => {
+                PostFailure::Unposted(self)
+            }
             _ => PostFailure::PerhapsPosted(self),
         }
     }
@@ -229,7 +233,7 @@ where
         ready: &ReadyConfiguration,
         session: &Session,
         thread: Option<&MatrixThread>,
-    ) -> Result<Result<RoomId, Failure>, Uncarried> {
+    ) -> Result<Result<RoomId, MatrixFailure>, Uncarried> {
         if let Some(chat) = self.store.chat().map_err(Refusal::Unrecorded)? {
             if thread.is_some_and(|thread| thread.thread_room.0 != chat.room_id.0) {
                 return Err(Refusal::ThreadRoomChanged.into());
@@ -242,7 +246,6 @@ where
         match (OpenRoom_Data {
             session: session.clone(),
             living: ready.living.clone(),
-            matrix_client: ready.matrix_client.clone(),
             timeout: ready.timeout(),
         })
         .carried(&self.translator)?
@@ -307,16 +310,16 @@ where
     pub fn drawn(&self, begun: &Begun, chart: Chart) -> Result<Picture, Uncarried> {
         match (Draw_Data {
             session: begun.session.clone(),
-            renderer: begun.ready.renderer.clone(),
             chart,
-            matrix_client: begun.ready.matrix_client.clone(),
             timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
         {
             Drawing_Data::Picture(picture) => Ok(picture),
             Drawing_Data::Failure(failure) => {
-                self.forget_refused(&begun.session, &failure);
+                if let DrawingFailure::MatrixFailure(failure) = &failure {
+                    self.forget_refused(&begun.session, failure);
+                }
                 Err(Refusal::Undrawn(failure).into())
             }
         }
@@ -359,7 +362,6 @@ where
                 content: content.clone(),
                 post_relation: post_relation.clone(),
                 living_option: living_option.take(),
-                matrix_client: begun.ready.matrix_client.clone(),
                 timeout: begun.ready.timeout(),
             }
             .carried(&self.translator);

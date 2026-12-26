@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use communication_nexus::{
-    CommunicationNexus, Hearing as _, IngressRouting, Locking as _, Nexus, Opening as _, Store,
+    CommunicationNexus, Hearing as _, Locking as _, Nexus, Opening as _, Store,
 };
 use meta_signal_communication_nexus as meta;
 use nexus_exchange::{MemoryPlacing as _, Named as _, ValidAdmission};
@@ -70,7 +70,6 @@ pub trait DaemonStarting: Sized {
         place: &Place,
         admission: ValidAdmission,
         translator: PeerIdentity,
-        ingress_routing: IngressRouting,
     ) -> Result<Self, Box<dyn std::error::Error>>;
 
     /// Opens the public socket at once, so a Communicate before the
@@ -87,7 +86,6 @@ impl DaemonStarting for Daemon {
         place: &Place,
         admission: ValidAdmission,
         translator: PeerIdentity,
-        ingress_routing: IngressRouting,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let listeners = Listeners::<CommunicationNexus>::bind(place, admission, translator)?;
         let lane = EmissionLane::from(listeners.paths().translator.clone());
@@ -103,7 +101,7 @@ impl DaemonStarting for Daemon {
         .map_err(|diagnostic| diagnostic.0)?;
         Ok(Self {
             serving: Arc::new(Serving {
-                nexus: Nexus::new(store, PairedTranslator { lane, admission }, ingress_routing),
+                nexus: Nexus::new(store, PairedTranslator { lane, admission }),
                 listeners,
                 bounds: Arc::new(Bounds { admission }),
                 end,

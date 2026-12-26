@@ -15,20 +15,16 @@ extern crate alloc;
 )]
 pub struct ReadyConfiguration {
     pub credential: meta_signal_communication_nexus::Credential,
-    pub secret_reader: meta_signal_communication_nexus::SecretReader,
     pub living: meta_signal_communication_nexus::Living,
     pub device: meta_signal_communication_nexus::Device,
-    pub flow_program: meta_signal_communication_nexus::FlowProgram,
     pub listening: meta_signal_communication_nexus::Listening,
     pub call_timeout: meta_signal_communication_nexus::CallTimeout,
     pub pause: meta_signal_communication_nexus::Pause,
     pub choosing: meta_signal_communication_nexus::Choosing,
     pub unthreaded: meta_signal_communication_nexus::Unthreaded,
-    pub renderer: meta_signal_communication_nexus::Renderer,
-    pub matrix_client: meta_signal_communication_nexus::MatrixClient,
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-524519282542683390i64),
+    ::signal::ContractDigest(-8811862414844673644i64),
     &[::meta_signal_communication_nexus::DIGEST],
 );

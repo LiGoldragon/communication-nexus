@@ -15,7 +15,7 @@
 
 use std::time::Duration;
 
-use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untold_Data};
+use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untaken, Untold_Data};
 use signal_communication_nexus::{
     Attachment, AttachmentKind, Diagnostic, EventId, Faculty, SavedFile, Subject, ThreadRoot,
 };
@@ -25,8 +25,8 @@ use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
 use crate::configuring::Timing as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, LocatingFlow as _,
-    Place, RoomId, Session, SignIn_Data, Signing_Data, Timeline, Words, Writing,
+    Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, Place, RoomId,
+    Session, SignIn_Data, Signing_Data, Timeline, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
 use crate::generated::matrix::{Chat, Root};
@@ -136,7 +136,6 @@ where
                 .unwrap_or(chat.clone())
                 .batch_option,
             listening: ready.listening,
-            matrix_client: ready.matrix_client.clone(),
             timeout: ready.timeout(),
         })
         .carried(&self.translator)
@@ -204,8 +203,6 @@ where
                 attachment_option.clone(),
             )?;
             deliveries.push(Deliver_Data {
-                located_flow: self.ingress_routing.locate_flow(&ready.flow_program),
-                delivery_context: self.ingress_routing.delivery_context.clone(),
                 faculty,
                 subject,
                 text: words.text.clone(),
@@ -223,14 +220,14 @@ where
         }
         *self.reached.locked() = Some(reached);
         for delivery in deliveries {
-            let diagnostic = match delivery.carried(&self.translator) {
+            let untaken = match delivery.carried(&self.translator) {
                 Ok(Delivering_Data::Delivered) => continue,
-                Ok(Delivering_Data::Undelivered(diagnostic)) => diagnostic,
-                Err(unobserved) => Diagnostic(format!("{unobserved:?}")),
+                Ok(Delivering_Data::Undelivered(untaken)) => untaken,
+                Err(unobserved) => Untaken::Unobserved(unobserved),
             };
             self.intake.missed(Missed::Untold(Untold_Data {
                 message_reference: delivery.message_reference,
-                diagnostic,
+                untaken,
             }));
         }
         Ok(Heard::Kept)
@@ -278,7 +275,6 @@ where
             && let Some(media_storage) = self.store.media()?
         {
             attachment.saved_file = FetchPicture_Data {
-                matrix_client: ready.matrix_client.clone(),
                 session: session.clone(),
                 room_id: room.clone(),
                 living: ready.living.clone(),
@@ -288,9 +284,7 @@ where
                 timeout: ready.timeout(),
             }
             .carried(&self.translator)
-            .unwrap_or_else(|unobserved| {
-                SavedFile::Unavailable(Diagnostic(format!("{unobserved:?}")))
-            });
+            .unwrap_or_else(SavedFile::Unobserved);
         }
         Ok(Some(attachment))
     }

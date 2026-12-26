@@ -4,15 +4,14 @@
 //! client program makes every call; the access token goes to it on its
 //! standard input alone and is never written into a failure.
 
-use meta_signal_communication_nexus::MatrixClient;
+use calls::{ProcessCallable as _, Timeout};
 use serde_json::{Value, json};
 use signal_communication_nexus::{
-    Attachment, AttachmentKind, Diagnostic, EventId, Failure, FileName, ReplyTo, SavedFile, Text,
-    ThreadRoot, UserId,
+    Attachment, AttachmentKind, Diagnostic, EventId, FileName, MatrixFailure, ReplyTo, SavedFile,
+    Text, ThreadRoot, UserId,
 };
-use translator_contract::Timeout;
 
-use crate::calling::{MatrixCalling as _, Request, Verb};
+use crate::generated::programs::{MatrixCall, Request, Verb};
 use crate::{
     Access, Audience, Batch, Hearing_Data_Heard_Data, Place, PostRelation, ReadPost_Data, RoomId,
     Session, ThreadPurpose, Timeline, Words, Writing,
@@ -35,10 +34,8 @@ impl SessionWriting for Session {
     }
 }
 
-/// One emission's calls in its session: the client each is made through,
-/// the session it acts in, and the bounds of each.
+/// One emission's calls in its session, each within its timeout.
 pub struct InSession<'emission> {
-    pub client: &'emission MatrixClient,
     pub session: &'emission Session,
     pub timeout: Timeout,
 }
@@ -46,24 +43,29 @@ pub struct InSession<'emission> {
 impl InSession<'_> {
     /// The homeserver's answer to `verb`, the session written into
     /// `request`.
-    pub fn call(&self, verb: Verb, mut request: Value) -> Result<Value, Failure> {
+    pub fn call(&self, verb: Verb, mut request: Value) -> Result<Value, MatrixFailure> {
         request["session"] = self.session.json();
-        self.client.matrix(verb, Request(request), &self.timeout)
+        MatrixCall {
+            verb,
+            request: Request(request.to_string()),
+            timeout: self.timeout,
+        }
+        .run()
     }
 }
 /// One string field of the homeserver's answer, or the answer is
 /// unintelligible.
 pub trait Fielded {
-    fn field(&self, name: &str) -> Result<String, Failure>;
+    fn field(&self, name: &str) -> Result<String, MatrixFailure>;
 }
 
 impl Fielded for Value {
-    fn field(&self, name: &str) -> Result<String, Failure> {
+    fn field(&self, name: &str) -> Result<String, MatrixFailure> {
         self.get(name)
             .and_then(Value::as_str)
             .map(str::to_owned)
             .ok_or_else(|| {
-                Failure::Unintelligible(Diagnostic(format!("the answer holds no {name}")))
+                MatrixFailure::Unintelligible(Diagnostic(format!("the answer holds no {name}")))
             })
     }
 }
@@ -170,13 +172,14 @@ impl RoomState {
 /// under one key, is not read as an audience; nothing in it depends on the
 /// order of its events.
 pub trait Surveyable {
-    fn audience(&self, machine: &UserId) -> Result<Audience, Failure>;
+    fn audience(&self, machine: &UserId) -> Result<Audience, MatrixFailure>;
 }
 
 impl Surveyable for Value {
-    fn audience(&self, machine: &UserId) -> Result<Audience, Failure> {
-        let unintelligible =
-            |what: &str| Failure::Unintelligible(Diagnostic(format!("the room's state {what}")));
+    fn audience(&self, machine: &UserId) -> Result<Audience, MatrixFailure> {
+        let unintelligible = |what: &str| {
+            MatrixFailure::Unintelligible(Diagnostic(format!("the room's state {what}")))
+        };
         let events = self
             .as_array()
             .ok_or_else(|| unintelligible("is not a list of events"))?;
@@ -252,11 +255,11 @@ impl Surveyable for Value {
 /// What a sync answered for one room: the words said in it, whether they are
 /// all that was said since the last, and how far the room is heard after it.
 pub trait Syncing {
-    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, Failure>;
+    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, MatrixFailure>;
 }
 
 impl Syncing for Value {
-    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, Failure> {
+    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, MatrixFailure> {
         let batch = Batch(self.field("next_batch")?);
         let timeline = self
             .pointer("/rooms/join")

@@ -30,7 +30,7 @@ use crate::referencing::shortest_reference;
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(1);
 const ROOTS: TableName = TableName::new("communication_roots_v1");
 const CHAT: TableName = TableName::new("communication_chat_v1");
-const CONFIGURATION: TableName = TableName::new("communication_configuration_v1");
+const CONFIGURATION: TableName = TableName::new("communication_configuration_v2");
 const CHAT_KEY: &str = "chat";
 const CONFIGURATION_KEY: &str = "configuration";
 
@@ -106,7 +106,7 @@ impl Familial for StoredConfiguration {
         TableDescriptor::new(
             CONFIGURATION,
             FamilyName::new("communication-configuration"),
-            SchemaHash::for_label("communication-configuration-v4"),
+            SchemaHash::for_label("communication-configuration-v5"),
         )
     }
 }
@@ -262,17 +262,13 @@ impl Remembering for Store {
             [] => Ok(Configuration {
                 text_budget_option: None,
                 credential_option: None,
-                secret_reader_option: None,
                 living_option: None,
                 device_option: None,
-                flow_program_option: None,
                 listening_option: None,
                 call_timeout_option: None,
                 pause_option: None,
                 choosing_option: None,
                 unthreaded_option: None,
-                renderer_option: None,
-                matrix_client_option: None,
             }),
             [stored] => Ok(stored.configuration.clone()),
             records => Err(Diagnostic(format!(

@@ -3,13 +3,17 @@
 
 #![cfg(feature = "emitting")]
 
+mod place;
+
+use calls::{ExitCode, Program, Stopped, Timeout, Unstarted};
 use communication_emission::{
-    AccessToken, Chart, Draw_Data, Drawing_Data, Homeserver, Png, PngRefusal, Session,
+    AccessToken, Chart, Draw_Data, Drawing_Data, Homeserver, Png, PngRefusal, Programs, Renderer,
+    Session,
 };
-use meta_signal_communication_nexus::{Argument, Device, MatrixClient, Program, Renderer};
-use signal_communication_nexus::UserId;
-use signal_communication_nexus::{Diagnostic, Failure};
-use translator_contract::{Emittable as _, Milliseconds, Timeout};
+use meta_signal_communication_nexus::Device;
+use place::{Place, none, shell};
+use signal_communication_nexus::{CallFailure, DrawingFailure, UserId};
+use translator_contract::Emittable as _;
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 
@@ -50,112 +54,86 @@ fn a_signature_without_its_header_is_no_png() {
     assert_eq!(Png::try_from(SIGNATURE.to_vec()), Err(PngRefusal::Headless));
 }
 
-/// A Draw whose renderer is the shell running `script`, the chart on its
-/// standard input.
-fn draw(script: &str, chart: &str, seconds: i64) -> Draw_Data {
-    Draw_Data {
-        matrix_client: MatrixClient(Program(
-            "/run/current-system/sw/bin/communication-matrix".into(),
-        )),
+/// How the drawing of `chart` failed with `renderer` as the renderer, and
+/// that nothing of it is left in the place.
+fn failed(renderer: Option<Program>, chart: &str, seconds: i64) -> DrawingFailure {
+    let _place = Place::tuned(&Programs {
+        renderer: Renderer(renderer),
+        ..none()
+    });
+    let draw = Draw_Data {
         session: Session {
             homeserver: Homeserver("https://matrix.invalid".into()),
             user_id: UserId("@machine:example.org".into()),
             access_token: AccessToken("unused".into()),
             device: Device("CommunicationNexus".into()),
         },
-        renderer: Renderer {
-            program: Program("/bin/sh".into()),
-            argument_vector: vec![Argument("-c".into()), Argument(script.into())],
-        },
         chart: Chart(chart.into()),
-        timeout: Timeout(Milliseconds(seconds * 1000)),
-    }
-}
-
-fn unrendered(drawing: Drawing_Data) -> String {
+        timeout: Timeout(seconds * 1000),
+    };
+    let drawing = draw.emit().expect("the emission is observed");
+    let left = std::fs::read_dir(".").unwrap().count();
+    assert_eq!(left, 1, "the programs alone");
     match drawing {
-        Drawing_Data::Failure(Failure::Unrendered(Diagnostic(diagnostic))) => diagnostic,
-        other => panic!("not unrendered: {other:?}"),
+        Drawing_Data::Failure(failure) => failure,
+        Drawing_Data::Picture(picture) => panic!("drawn: {picture:?}"),
     }
 }
 
-fn the_chart_is_the_renderers_standard_input() {
-    let diagnostic = unrendered(
-        draw("cat >&2; exit 1", "flowchart TB\n  a --> b\n", 30)
-            .emit()
-            .expect("the emission is observed"),
-    );
-    assert!(diagnostic.ends_with(": a --> b"), "{diagnostic}");
-}
-
-fn a_chart_the_renderer_refuses_is_undrawn_with_its_last_word() {
-    let diagnostic = unrendered(
-        draw(
-            "cat >/dev/null; echo 'Parse error on line 2' >&2; exit 1",
-            "flowchart TB\n  a -->\n",
-            30,
-        )
-        .emit()
-        .expect("the emission is observed"),
-    );
-    assert!(
-        diagnostic.ends_with(": Parse error on line 2"),
-        "{diagnostic}"
-    );
-}
-
-fn a_renderer_that_answers_no_png_leaves_the_chart_undrawn() {
-    let diagnostic = unrendered(
-        draw(
-            "cat >/dev/null; echo not a picture > \"$0\"",
-            "flowchart TB\n",
-            30,
-        )
-        .emit()
-        .expect("the emission is observed"),
-    );
-    assert!(diagnostic.contains("not a PNG"), "{diagnostic}");
-}
-
-fn a_renderer_past_the_call_timeout_is_killed_and_the_chart_undrawn() {
-    let diagnostic = unrendered(
-        draw("cat > \"$0\"; exec sleep 30", "flowchart TB\n", 1)
-            .emit()
-            .expect("the emission is observed"),
-    );
-    assert!(
-        diagnostic.contains("the renderer did not finish within 1000 milliseconds"),
-        "{diagnostic}"
+#[test]
+fn a_renderer_nothing_was_tuned_to_draws_nothing() {
+    assert_eq!(
+        failed(None, "flowchart TB\n", 30),
+        DrawingFailure::CallFailure(CallFailure::Untuned)
     );
 }
 
 #[test]
-fn renderer_calls_release_their_private_workspace() {
-    let runtime = tempfile::tempdir().expect("private test runtime");
-    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .args(["--exact", "render_in_private_runtime", "--ignored"])
-        .env("XDG_RUNTIME_DIR", runtime.path())
-        .output()
-        .expect("launch the drawing scenarios with their own runtime directory");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stdout)
+fn a_renderer_that_is_not_there_is_named_so() {
+    let missing = Program {
+        path: calls::Path("/nowhere/renderer".into()),
+        word_vector: vec![],
+    };
+    assert_eq!(
+        failed(Some(missing), "flowchart TB\n", 30),
+        DrawingFailure::CallFailure(CallFailure::Unstarted(Unstarted::NotFound))
     );
-    assert!(runtime.path().read_dir().unwrap().next().is_none());
 }
 
 #[test]
-#[ignore = "launched by renderer_calls_release_their_private_workspace"]
-fn render_in_private_runtime() {
-    let runtime = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
-    for exercise in [
-        the_chart_is_the_renderers_standard_input,
-        a_chart_the_renderer_refuses_is_undrawn_with_its_last_word,
-        a_renderer_that_answers_no_png_leaves_the_chart_undrawn,
-        a_renderer_past_the_call_timeout_is_killed_and_the_chart_undrawn,
+fn a_chart_is_the_renderers_input_and_its_refusal_is_told_whole() {
+    let failure = failed(
+        shell("cat >&2; echo 'Parse error on line 2' >&2; exit 3"),
+        "flowchart TB\n  a -->\n",
+        30,
+    );
+    let DrawingFailure::CallFailure(CallFailure::FailedTool(failed)) = failure else {
+        panic!("not the renderer's own: {failure:?}");
+    };
+    assert_eq!(failed.exit_code, ExitCode(3));
+    assert_eq!(
+        failed.standard_error.0,
+        "flowchart TB\n  a -->\nParse error on line 2\n"
+    );
+}
+
+#[test]
+fn a_renderer_that_writes_no_png_leaves_the_chart_undrawn() {
+    for script in [
+        "cat >/dev/null",
+        "cat >/dev/null; echo not a picture > \"$0\"",
     ] {
-        exercise();
-        assert!(runtime.read_dir().unwrap().next().is_none());
+        assert!(matches!(
+            failed(shell(script), "flowchart TB\n", 30),
+            DrawingFailure::Pictureless(_)
+        ));
     }
+}
+
+#[test]
+fn a_renderer_past_the_call_timeout_is_killed() {
+    assert_eq!(
+        failed(shell("cat > \"$0\"; exec sleep 30"), "flowchart TB\n", 1),
+        DrawingFailure::CallFailure(CallFailure::Stopped(Stopped::TimedOut))
+    );
 }

@@ -54,7 +54,6 @@ where
         match (Survey_Data {
             session: begun.session.clone(),
             room_id: begun.room_id.clone(),
-            matrix_client: begun.ready.matrix_client.clone(),
             timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?

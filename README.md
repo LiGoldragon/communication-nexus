@@ -22,7 +22,7 @@ The text is Markdown. His client shows it formatted, under the subject in
 bold; its plain body is the subject, then the text as written. No post names
 the faculty: his reply goes back to the faculty the Nexus records. Each
 fenced block whose language is `mermaid` is a chart: it is taken out of the
-text, drawn as a picture by the configured renderer, and posted after the
+text, drawn as a picture by the renderer, and posted after the
 text as an image whose caption is the subject.
 
 The faculty is the thread his words go back to, as Flow names it: a
@@ -41,14 +41,6 @@ no place for it.
 ```datom
 Living.{ Unbound abcd ReplyHandle.CAp- «Is this ready?» }
 ```
-
-`COMMUNICATION_INGRESS_ROUTES_FILE` names the declaration
-`{ <absolute env executable> FLOW_SOCKET <main ordinary socket> ShortReference }`.
-`Configure.FlowProgram` names the matched client. The receiver must already
-understand the `MatrixReply` context before this intake is opened.
-`SubjectOnly` restores the pre-reference wire form: original subject and
-words, no handle or Matrix identifiers. The same declaration applies to
-every faculty.
 
 To answer there, copy the whole reference:
 
@@ -198,26 +190,31 @@ allows it.
 
 | crate | what it holds |
 |---|---|
-| `communication-emission` | the Emission in Ethos, and under the feature `emitting` each emission's `Emittable` (translator-contract): the call it makes and how its answer is read |
+| `communication-emission` | the Emission in Ethos, and under the feature `emitting` the programs the translator is tuned to, the call of each, its `ProcessCallable`, and each emission's `Emittable`: the calls it makes and how their answers are read |
 | `communication-nexus` | the Nexus: its Matrix and its Library in Ethos, the store, the carrying and the hearing |
 | `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
-| `communication-translator` | the translator `communication-translator`, served on the shared translator, the CLIs `communication`, `communication-mcp` and `communication-meta`, the pair launcher, and the chart renderer `communication-render` |
+| `communication-translator` | the translator `communication-translator`, served on the shared translator, the CLIs `communication`, `communication-mcp` and `communication-meta`, `say`, which says one datom to a socket, the pair launcher, and the chart renderer `communication-render` |
 | `matrix/` | the Matrix client `communication-matrix`, in Go on mautrix-go |
 
-The Nexus holds no word of Matrix's or Flow's. Each emission is one call the
-translator makes, and everything the call needs is in it, including the
-call timeout. Output is limited by Signal. Every Matrix call is one run of
-the configured Matrix client: its verb the one argument, a JSON request on
-its standard input, the session's token with it, and a JSON answer on its
-standard output, the homeserver's own or the failure it was (`refused` with
-the status and errcode, `unreached`, `unintelligible`). A run that does not
-start, does not end in time, writes more than Signal allows, or ends
-non-zero is `Unreached`, saying which; an answer that is not one answer
-object is `Unintelligible`.
+The Nexus holds no word of Matrix's or Flow's, and names no program. Each
+emission is one thing the translator does, and what it takes is in it, the
+call timeout too; the program is the one the translator is tuned to at that
+moment. Every Matrix call is one run of the Matrix client: its verb the one
+argument, a JSON request on its standard input, the session's token with it,
+and a JSON answer on its standard output, the homeserver's own or the failure
+it was (`refused` with the status and errcode, `unreached`, `unintelligible`);
+an answer that is not one answer object is `Unintelligible`.
+
+A call that did not come to an answer is a `CallFailure`, by what happened:
+`Untuned`, no program was set; `Unstarted`, none ran, and why; `Stopped`, it
+was killed past its timeout or its output's limit; `ProcessSignal`, a signal
+ended it; `FailedTool`, it ended with another code than 0, with that code and
+all it wrote on its standard error. Of the secret reader the code alone is
+told, never what it wrote.
 
 | emission | the call | outcome |
 |---|---|---|
-| `SignIn` | reads the account from where it is kept, with the configured reader, and signs in as the configured device | `Session` |
+| `SignIn` | reads the account with the secret reader, and signs in as the configured device | `Session` |
 | `OpenRoom` | makes a private chat with him, the living invited | `RoomId` |
 | `Survey` | reads the room's whole state: every account joined or invited, by its member event's state key, and whether the room lets anyone join it or read its history; an answer without the machine's own join, a join rule or a history visibility is unintelligible | `Audience` |
 | `Draw` | runs the renderer with the chart on its standard input, reads the PNG from the file named by its last argument, and puts it on the homeserver | `Picture` |
@@ -225,7 +222,7 @@ object is `Unintelligible`.
 | `ReadPost` | reads a posted message back, and compares it | `ReadBack` or `Different` |
 | `Listen` | waits on the homeserver for what was said in the room since the last listen | `Heard.{ ⟦ Words ⟧ Timeline Batch }` |
 | `FetchPicture` | saves a picture of his in the configured directory | `SavedFile` |
-| `Deliver` | sends his words to the thread through the Flow program: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
+| `Deliver` | sends his words to the thread through Flow: `Send.{ { <Role> <Domain> } Living.{ <thread context string> <words> } }` | `Delivered` |
 | `Load` | reads a file's text, as the translator's own user | `Text` |
 | `Upload` | reads a picture a file names, a PNG, and puts it on the homeserver | `Picture` |
 
@@ -301,7 +298,8 @@ His words are kept and told as he wrote them, a line he quotes with them. What
 he sent beside them is an `Attachment.{ <kind> <file name> <saved file> }`: a
 `Picture`, `Audio`, `Video` or `File`. A picture is saved once `ConfigureMedia` has
 set a place and a limit for it, and then its path is told, or why it is
-`Unavailable`; anything else is `Unsaved`.
+not: `Unsavable`, the place did not take it; `Unfetched`, the homeserver did
+not give it; or `Unobserved`. Anything else is `Unsaved`.
 
 A message of his once delivered is kept as a root of the faculty and subject
 it reached, unless a root of that event is kept already, so that his edit of
@@ -311,7 +309,8 @@ How far the room is heard is kept with each listen that brought something,
 before Flow is told of it. Flow is told of each message once: a notice that
 it does not take (any answer but `Sent`, or a `SendAccepted` whose delivery goes
 on), or whose end is not seen, is not sent again. The message stands
-in `Inbox`, and `ReadIntake` names it, `Untold`, with what was answered.
+in `Inbox`, and `ReadIntake` names it, `Untold`, with what Flow answered or
+how its call ended.
 
 ## Configuration
 
@@ -320,10 +319,8 @@ Set one value at a time on the meta socket, kept in the Matrix:
 ```sh
 communication-meta 'Configure.Credential.Password.matrix.org/machine'
 communication-meta 'Configure.Credential.AccessToken.matrix.org/machine'
-communication-meta 'Configure.SecretReader./run/current-system/sw/bin/gopass'
 communication-meta 'Configure.Living.@li:matrix.org'
 communication-meta 'Configure.Device.CommunicationNexus'
-communication-meta 'Configure.FlowProgram./home/li/.local/bin/flow'
 communication-meta 'Configure.Listening.30'
 communication-meta 'Configure.CallTimeout.30'
 communication-meta 'Configure.Pause.10'
@@ -331,21 +328,39 @@ communication-meta 'Configure.Choosing.Everyone'
 communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
 communication-meta 'Configure.Unthreaded.None'
 communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
-communication-meta 'Configure.Renderer.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }'
-communication-meta 'Configure.MatrixClient./nix/store/…-communication-nexus/bin/communication-matrix'
 communication-meta 'ConfigureMedia.{ /home/li/pictures/matrix 20000000 }'
 communication-meta 'Show'
 ```
 
+## The programs
+
+The translator runs in one place, the directory it is started in: the unit
+gives it the Nexus's state directory as its `WorkingDirectory`. It serves the
+socket `tuning` there, and keeps what it is tuned to in `programs.signal`; a
+start does not take the place of a socket that is still there, so the unit
+removes `tuning` before it. The four programs are tuned together, each a name
+or a path and the words it always takes, or `None`:
+
+```sh
+say tuning '{
+  Some.{ /nix/store/…-communication-nexus/bin/communication-matrix [] }
+  Some.{ gopass [] }
+  Some.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }
+  Some.{ env [ FLOW_SOCKET=/run/user/1001/nexus/flow-nexus-main/flow-translator.sock flow ] } }'
+```
+
+They are, in this order, the Matrix client, the secret reader, the renderer
+and Flow. What is tuned is the program of the next call, and the answer is
+what is now kept. A program that needs a variable is `env` with it.
+
 The Matrix client is any program that takes the wire `communication-matrix`
-speaks; the package includes one. Signal caps each program call's output.
+speaks; the package includes one.
 
 The renderer is any program that reads a Mermaid chart on its standard input
-and writes a PNG into the private file named by its last argument. It runs
-with its configured arguments within the call timeout; a failure is its exit status and its last line on
-standard error. The package's `communication-render` draws with the Mermaid
+and writes a PNG into the file named by its last argument, in a directory of
+that call's own. The package's `communication-render` draws with the Mermaid
 bundle the book tools use (11.16.1) in headless Chromium: the package gives
-it its Engine, `{ browser [ flag … ] bundle window-floor }`, and the configured argument before the output path
+it its Engine, `{ browser [ flag … ] bundle window-floor }`, and the word it is tuned with before the output path
 is the Look, `{ theme background scale margin }`: the Mermaid theme,
 the CSS colour under the chart, the device pixels per CSS pixel, and the
 margin in CSS pixels.
@@ -355,14 +370,13 @@ entry holds the password on its first line, the Matrix user id in its field
 `login` and the homeserver's URL in its field `homeserver`. An `AccessToken`
 entry holds the token on its first line and the homeserver's URL in its field
 `homeserver`; the homeserver's `whoami` names the account and the device. The
-translator reads the entry with `<reader> show -o <entry>` and `<reader> show
-<entry> <field>`, holds the password only for the sign-in and the token only
+translator reads the entry with `show -o <entry>` and `show <entry> <field>`, holds the password only for the sign-in and the token only
 in memory, and never writes either anywhere.
 
 ## Departure from the vision
 
 Between two Nexuses there is Signal (vision:nexus:1). His words reach Flow as
-the text of the Flow program, through the translator: the shared serving
+the text of Flow's own client, through the translator: the shared serving
 layer this Nexus stands on and Flow's contract are built on two different
 revisions of Signal, and one daemon cannot speak both as one contract. The
 edge becomes Signal when they share one.

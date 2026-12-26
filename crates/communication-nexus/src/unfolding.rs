@@ -7,7 +7,8 @@
 //! it. The first that does not go up ends it.
 
 use signal_communication_nexus::{
-    Communication, FileCommunication, FilePath, MessageReference, Refusal, Text, Unloaded_Data,
+    Communication, DrawingFailure, FileCommunication, FilePath, MessageReference, Refusal, Text,
+    Unloaded_Data,
 };
 
 use crate::carried::Carried;
@@ -57,7 +58,6 @@ where
         match (Upload_Data {
             session: begun.session.clone(),
             file_path: file_path.clone(),
-            matrix_client: begun.ready.matrix_client.clone(),
             timeout: begun.ready.timeout(),
         })
         .carried(&self.translator)?
@@ -70,7 +70,7 @@ where
             .into()),
             Uploading_Data::Failure(failure) => {
                 self.forget_refused(&begun.session, &failure);
-                Err(Refusal::Undrawn(failure).into())
+                Err(Refusal::Undrawn(DrawingFailure::MatrixFailure(failure)).into())
             }
         }
     }

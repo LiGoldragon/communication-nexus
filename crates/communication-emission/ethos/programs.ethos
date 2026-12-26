@@ -1,0 +1,20 @@
+; The translator's own: the programs its tuning socket sets, and its call of each.
+Library
+[ :signal_communication_nexus:[ SecretField ]
+  :meta_signal_communication_nexus:[ Entry ]
+  :calls:[ Program Timeout ProcessCallable ] ]
+[ Programs.{ MatrixClient.Option<Program>      ; takes the verb and reads a JSON request; its answer is JSON
+             SecretReader.Option<Program>      ; takes show and an entry, as gopass does
+             Renderer.Option<Program>          ; takes the file its PNG goes in, and reads a Mermaid chart
+             Flow.Option<Program> }            ; takes one request, a datom; its answer is one
+  Verb.[ Login Whoami CreateRoom State Send Upload Sync Event FetchPicture ]
+  Request.String
+  MatrixCall.{ Verb Request Timeout }
+  SecretCall.{ Entry SecretField Timeout }
+  RenderCall.{ Mermaid.String Timeout }
+  FlowCall.{ Request Timeout } ]
+[]
+[ MatrixCall.[ ProcessCallable ]
+  SecretCall.[ ProcessCallable ]
+  RenderCall.[ ProcessCallable ]
+  FlowCall.[ ProcessCallable ] ]

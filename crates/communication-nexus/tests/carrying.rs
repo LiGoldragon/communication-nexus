@@ -2,6 +2,7 @@
 
 mod fake;
 
+use calls::Stopped;
 use communication_nexus::emission::{
     Access, Audience, Batch, Caption, Content, ContentUri, Drawing_Data, Emission, Hearing_Data,
     Hearing_Data_Heard_Data, Height, Picture, Place, PostRelation, Posting_Data, RoomId,
@@ -13,10 +14,10 @@ use fake::{LIVING, MACHINE, ROOM, Scratch, configure, faculty, nexus, private, s
 use meta_signal_communication_nexus::{Answering as _, Choosing, Device, Living, Set};
 use nexus::Unobserved;
 use signal_communication_nexus::{
-    Answering as _, Communication, ErrorCode, EventId, Failure, HttpStatus, MatrixThread,
-    MessageReference, Output, Overhearer, PostFailure, ReferencedReply, Refusal, Refused_Data,
-    ReplyTo, Subject, Text, ThreadPost, ThreadRoom, ThreadRoot, ThreadStart, Unfinished_Data,
-    UserId,
+    Answering as _, CallFailure, Communication, DrawingFailure, ErrorCode, EventId, HttpStatus,
+    MatrixFailure, MatrixThread, MessageReference, Output, Overhearer, PostFailure,
+    ReferencedReply, Refusal, Refused_Data, ReplyTo, Subject, Text, ThreadPost, ThreadRoom,
+    ThreadRoot, ThreadStart, Unfinished_Data, UserId,
 };
 
 const CHART: &str = "graph TD\n  A[Question] --> B[Answer]\n";
@@ -47,8 +48,8 @@ fn charted(subject: &str) -> Communication {
     )
 }
 
-fn answered(status: i64) -> Failure {
-    Failure::Refused(Refused_Data {
+fn answered(status: i64) -> MatrixFailure {
+    MatrixFailure::Refused(Refused_Data {
         http_status: HttpStatus(status),
         error_code: ErrorCode("M_UNKNOWN".into()),
     })
@@ -205,15 +206,30 @@ fn a_value_set_drops_the_session_and_the_next_signs_in_with_it() {
 }
 
 #[test]
-fn only_the_homeservers_own_refusal_says_that_a_post_is_not_up() {
+fn only_a_client_that_never_ran_and_the_homeservers_own_refusal_say_that_a_post_is_not_up() {
     let scratch = Scratch::new();
     let nexus = nexus(&scratch);
     configure(&nexus, Choosing::Everyone);
-    let unread = Failure::Unintelligible(signal_communication_nexus::Diagnostic("<html>".into()));
+    let unread =
+        MatrixFailure::Unintelligible(signal_communication_nexus::Diagnostic("<html>".into()));
     for (posting, post_failure) in [
         (
             Ok(Posting_Data::Failure(answered(429))),
             PostFailure::Unposted(answered(429)),
+        ),
+        (
+            Ok(Posting_Data::Failure(MatrixFailure::CallFailure(
+                CallFailure::Untuned,
+            ))),
+            PostFailure::Unposted(MatrixFailure::CallFailure(CallFailure::Untuned)),
+        ),
+        (
+            Ok(Posting_Data::Failure(MatrixFailure::CallFailure(
+                CallFailure::Stopped(Stopped::TimedOut),
+            ))),
+            PostFailure::PerhapsPosted(MatrixFailure::CallFailure(CallFailure::Stopped(
+                Stopped::TimedOut,
+            ))),
         ),
         (
             Ok(Posting_Data::Failure(answered(502))),
@@ -255,7 +271,6 @@ fn a_chart_is_drawn_before_the_text_without_it_goes_up_and_the_picture_after() {
     };
     assert_eq!(draw.chart.0, CHART);
     assert_eq!(draw.session, session());
-    assert_eq!(draw.renderer, fake::renderer());
     let posts = nexus.translator.posts();
     let Content::Written(written) = &posts[0].content else {
         panic!("the text");
@@ -369,11 +384,13 @@ fn an_undrawn_chart_refuses_the_whole_before_anything_is_posted() {
             height: Height(1),
             size: Size(1),
         }),
-        Drawing_Data::Failure(answered(500)),
+        Drawing_Data::Failure(DrawingFailure::MatrixFailure(answered(500))),
     ]);
     assert_eq!(
         nexus.communicate_referenced(&worded("Communication", "Two charts", TWO_CHARTS)),
-        refused(Refusal::Undrawn(answered(500)))
+        refused(Refusal::Undrawn(DrawingFailure::MatrixFailure(answered(
+            500
+        ))))
     );
     assert_eq!(
         nexus.translator.kinds(),

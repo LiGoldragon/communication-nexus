@@ -1,107 +1,60 @@
-//! A program called through the shared adapter: one `ProcessCall`, run as a
-//! process group of its own within its timeout, and what it answered. The
-//! Matrix client's answer is read here as the homeserver's JSON, or as the
-//! `Failure` it was; every other program's output is read by its emission.
+//! The call of each program the translator is tuned to, and every way it
+//! can end. The program is looked up at the call.
 
-use meta_signal_communication_nexus::MatrixClient;
+use std::io;
+
+use calling::Calling as _;
+use calls::{
+    Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Program, Resting as _,
+    StandardOutput,
+};
+use meta_signal_communication_nexus::Untaken;
 use serde_json::Value;
-use signal_communication_nexus::{Diagnostic, ErrorCode, Failure, HttpStatus, Refused_Data};
-use translator_contract::{
-    Argument, Arguments, Ending, ExitCode, Milliseconds, ProcessCall, ProcessCallEnd,
-    ProcessReturn, Program, StandardInput, Stopped, Timeout,
+use signal_communication_nexus::{
+    CallFailure, Diagnostic, DrawingFailure, ErrorCode, FailedTool_Data, HttpStatus, MatrixFailure,
+    Refused_Data, SecretFailure, SecretField,
 };
 
-/// A program's run, once it ended by itself: its status and both its
-/// outputs. A run that did not end by itself is said in words, which its
-/// caller puts after the program's name.
-pub trait Returning {
-    fn returned(&self) -> Result<ProcessReturn, Diagnostic>;
+use crate::generated::programs::{FlowCall, MatrixCall, Programs, RenderCall, SecretCall, Verb};
+use crate::picturing::Png;
+use crate::texting::FlowAnswer as _;
+
+/// One of the programs the translator is tuned to; none before it was ever
+/// tuned.
+fn tuned(one: impl FnOnce(Programs) -> Option<Program>) -> Result<Program, CallFailure> {
+    PROGRAMS
+        .read::<Programs>()
+        .ok()
+        .and_then(one)
+        .ok_or(CallFailure::Untuned)
 }
 
-impl Returning for ProcessCall {
-    fn returned(&self) -> Result<ProcessReturn, Diagnostic> {
-        match self.called() {
-            ProcessCallEnd::ProcessReturn(returned) => Ok(returned),
-            ProcessCallEnd::Unstarted(reason) => {
-                Err(Diagnostic(format!("could not be started: {reason:?}")))
-            }
-            ProcessCallEnd::Stopped(Stopped::TimedOut) => Err(Diagnostic(format!(
-                "did not finish within {} milliseconds",
-                (self.timeout.0).0
-            ))),
-            ProcessCallEnd::Stopped(Stopped::OutputTooLarge) => Err(Diagnostic(format!(
-                "wrote more than {} bytes",
-                signal::MAXIMUM_SIGNAL_BYTES
-            ))),
-            ProcessCallEnd::Stopped(Stopped::Lost) => {
-                Err(Diagnostic("could not be followed to its end".to_owned()))
-            }
+/// What a program wrote, where it ended with 0.
+trait Written {
+    fn written(self) -> Result<String, CallFailure>;
+}
+
+impl Written for ProcessCallEnd {
+    fn written(self) -> Result<String, CallFailure> {
+        let returned = match self {
+            Self::Unstarted(unstarted) => return Err(CallFailure::Unstarted(unstarted)),
+            Self::Stopped(stopped) => return Err(CallFailure::Stopped(stopped)),
+            Self::ProcessReturn(returned) => returned,
+        };
+        match returned.ending {
+            Ending::ExitCode(ExitCode(0)) => Ok(returned.standard_output.0),
+            Ending::ExitCode(exit_code) => Err(CallFailure::FailedTool(FailedTool_Data {
+                exit_code,
+                standard_error: returned.standard_error,
+            })),
+            Ending::ProcessSignal(signal) => Err(CallFailure::ProcessSignal(signal)),
         }
     }
-}
-
-pub trait EndingReading {
-    fn succeeded(&self) -> bool;
-    fn description(&self) -> String;
-}
-
-impl EndingReading for Ending {
-    fn succeeded(&self) -> bool {
-        matches!(self, Self::ExitCode(ExitCode(0)))
-    }
-
-    fn description(&self) -> String {
-        match self {
-            Self::ExitCode(code) => format!("exit status: {}", code.0),
-            Self::Signaled(number) => format!("signal: {}", number.0),
-        }
-    }
-}
-
-/// One call of a program the configuration names, given its arguments and
-/// what is on its standard input.
-pub trait Calling {
-    fn call(
-        &self,
-        arguments: Vec<String>,
-        standard_input: StandardInput,
-        timeout: &Timeout,
-    ) -> ProcessCall;
-}
-
-impl Calling for str {
-    fn call(
-        &self,
-        arguments: Vec<String>,
-        standard_input: StandardInput,
-        timeout: &Timeout,
-    ) -> ProcessCall {
-        ProcessCall {
-            program: Program(self.to_owned()),
-            arguments: Arguments(arguments.into_iter().map(Argument).collect()),
-            standard_input,
-            timeout: *timeout,
-        }
-    }
-}
-
-/// What the Matrix client is asked to do: its one argument.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verb {
-    Login,
-    Whoami,
-    CreateRoom,
-    State,
-    Send,
-    Upload,
-    Sync,
-    Event,
-    FetchPicture,
 }
 
 impl Verb {
-    /// The verb as the client reads it.
-    pub fn name(self) -> &'static str {
+    /// The verb as the Matrix client reads it.
+    fn word(&self) -> &'static str {
         match self {
             Verb::Login => "login",
             Verb::Whoami => "whoami",
@@ -116,40 +69,24 @@ impl Verb {
     }
 }
 
-/// A Matrix call's request: the JSON object the client reads on its
-/// standard input, the session among it.
-pub struct Request(pub Value);
+impl ProcessCallable for MatrixCall {
+    type End = Result<Value, MatrixFailure>;
 
-/// A Matrix call made through the client program.
-pub trait MatrixCalling {
-    /// The homeserver's answer to `verb`, or the failure it was.
-    fn matrix(&self, verb: Verb, request: Request, timeout: &Timeout) -> Result<Value, Failure>;
-}
-
-impl MatrixCalling for MatrixClient {
-    fn matrix(&self, verb: Verb, request: Request, timeout: &Timeout) -> Result<Value, Failure> {
-        let unreached =
-            |what: String| Failure::Unreached(Diagnostic(format!("the Matrix client {what}")));
-        let returned = self
-            .0
-            .0
-            .call(
-                vec![verb.name().to_owned()],
-                StandardInput::Text(request.0.to_string()),
-                timeout,
-            )
-            .returned()
-            .map_err(|diagnostic| unreached(diagnostic.0))?;
-        if !returned.ending.succeeded() {
-            return Err(unreached(format!(
-                "ended with {}: {}",
-                returned.ending.description(),
-                returned.standard_error.0.last_word()
-            )));
-        }
-        serde_json::from_str::<Answer>(&returned.standard_output.0)
+    fn run(&self) -> Self::End {
+        let answer = tuned(|programs| programs.matrix_client.0)
+            .and_then(|program| {
+                program
+                    .call(
+                        &[self.verb.word().to_owned()],
+                        &self.request.0,
+                        Some(self.timeout),
+                    )
+                    .written()
+            })
+            .map_err(MatrixFailure::CallFailure)?;
+        serde_json::from_str::<Answer>(&answer)
             .map_err(|error| {
-                Failure::Unintelligible(Diagnostic(format!(
+                MatrixFailure::Unintelligible(Diagnostic(format!(
                     "the Matrix client's answer is not one answer object: {error}"
                 )))
             })?
@@ -179,59 +116,129 @@ enum Failed {
 
 /// The client's answer read: what it answered, or the failure it was.
 trait Answering {
-    fn answer(self) -> Result<Value, Failure>;
+    fn answer(self) -> Result<Value, MatrixFailure>;
 }
 
 impl Answering for Answer {
-    fn answer(self) -> Result<Value, Failure> {
+    fn answer(self) -> Result<Value, MatrixFailure> {
         match self {
             Self::Answered(answered) => Ok(answered),
             Self::Failed(Failed::Refused { status, errcode }) => {
-                Err(Failure::Refused(Refused_Data {
+                Err(MatrixFailure::Refused(Refused_Data {
                     http_status: HttpStatus(status),
                     error_code: ErrorCode(errcode),
                 }))
             }
             Self::Failed(Failed::Unreached(diagnostic)) => {
-                Err(Failure::Unreached(Diagnostic(diagnostic)))
+                Err(MatrixFailure::Unreached(Diagnostic(diagnostic)))
             }
             Self::Failed(Failed::Unintelligible(diagnostic)) => {
-                Err(Failure::Unintelligible(Diagnostic(diagnostic)))
+                Err(MatrixFailure::Unintelligible(Diagnostic(diagnostic)))
             }
         }
     }
 }
 
-/// The timeout of a call that first waits on the homeserver for `waiting`
-/// milliseconds: the wait, and the call's own timeout beyond it.
-pub trait Waiting {
-    fn beyond(&self, waiting: i64) -> Timeout;
-}
+/// One field of the credential's entry: the secret is its first line, and
+/// the others are kept by their name.
+impl ProcessCallable for SecretCall {
+    type End = Result<String, SecretFailure>;
 
-impl Waiting for Timeout {
-    fn beyond(&self, waiting: i64) -> Timeout {
-        Timeout(Milliseconds((self.0).0.saturating_add(waiting)))
+    fn run(&self) -> Self::End {
+        let words = match self.secret_field {
+            SecretField::Secret => ["show", "-o", &self.entry.0],
+            SecretField::Login => ["show", &self.entry.0, "login"],
+            SecretField::Homeserver => ["show", &self.entry.0, "homeserver"],
+        };
+        let answer = tuned(|programs| programs.secret_reader.0)
+            .and_then(|program| {
+                program
+                    .call(&words.map(str::to_owned), "", Some(self.timeout))
+                    .written()
+            })
+            .map_err(CallFailure::secretly)?;
+        let value = match self.secret_field {
+            SecretField::Secret => answer.lines().next().unwrap_or_default(),
+            SecretField::Login | SecretField::Homeserver => answer.trim(),
+        };
+        match value {
+            "" => Err(SecretFailure::Empty),
+            value => Ok(value.to_owned()),
+        }
     }
 }
 
-/// The last thing a program said on its standard error, as one line.
-pub trait LastWord {
-    fn last_word(&self) -> String;
+/// How the secret reader failed, without what it said.
+trait Secretly {
+    fn secretly(self) -> SecretFailure;
 }
 
-impl LastWord for [u8] {
-    fn last_word(&self) -> String {
-        String::from_utf8_lossy(self).last_word()
+impl Secretly for CallFailure {
+    fn secretly(self) -> SecretFailure {
+        match self {
+            Self::Untuned => SecretFailure::Untuned,
+            Self::Unstarted(unstarted) => SecretFailure::Unstarted(unstarted),
+            Self::Stopped(stopped) => SecretFailure::Stopped(stopped),
+            Self::ProcessSignal(signal) => SecretFailure::ProcessSignal(signal),
+            Self::FailedTool(failed) => SecretFailure::ExitCode(failed.exit_code),
+        }
     }
 }
 
-impl LastWord for str {
-    fn last_word(&self) -> String {
-        self.lines()
-            .map(str::trim)
-            .rev()
-            .find(|line| !line.is_empty())
-            .unwrap_or("nothing on standard error")
-            .to_owned()
+/// The picture is a file of the call's own, in a directory of its own where
+/// the renderer may leave what it works with.
+impl ProcessCallable for RenderCall {
+    type End = Result<Png, DrawingFailure>;
+
+    fn run(&self) -> Self::End {
+        let pictureless =
+            |error: io::Error| DrawingFailure::Pictureless(Diagnostic(error.to_string()));
+        let directory = tempfile::tempdir_in(".").map_err(pictureless)?;
+        let picture = directory.path().join("chart.png");
+        tuned(|programs| programs.renderer.0)
+            .and_then(|program| {
+                program
+                    .call(
+                        &[picture.to_string_lossy().into_owned()],
+                        &self.mermaid.0,
+                        Some(self.timeout),
+                    )
+                    .written()
+            })
+            .map_err(DrawingFailure::CallFailure)?;
+        let bytes = std::fs::read(&picture).map_err(pictureless)?;
+        Png::try_from(bytes)
+            .map_err(|refusal| DrawingFailure::Pictureless(Diagnostic(refusal.to_string())))
+    }
+}
+
+/// Flow says on its standard output what it did with the request, whatever
+/// it then ends with; its taking of it, read as its type, is the delivery.
+impl ProcessCallable for FlowCall {
+    type End = Result<(), Untaken>;
+
+    fn run(&self) -> Self::End {
+        let end = tuned(|programs| programs.flow.0).map(|program| {
+            program.call(
+                std::slice::from_ref(&self.request.0),
+                "",
+                Some(self.timeout),
+            )
+        });
+        let answer = match end {
+            Ok(ProcessCallEnd::ProcessReturn(returned))
+                if !returned.standard_output.0.is_empty() =>
+            {
+                returned.standard_output.0
+            }
+            end => end
+                .and_then(ProcessCallEnd::written)
+                .map_err(Untaken::CallFailure)?,
+        };
+        if answer.trim().is_taking() {
+            Ok(())
+        } else {
+            Err(Untaken::Answered(StandardOutput(answer)))
+        }
     }
 }

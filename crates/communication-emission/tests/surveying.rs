@@ -4,7 +4,7 @@
 
 use communication_emission::{Access, Audience, Surveyable as _};
 use serde_json::{Value, json};
-use signal_communication_nexus::{Failure, UserId};
+use signal_communication_nexus::{MatrixFailure, UserId};
 
 const MACHINE: &str = "@machine:example.org";
 const LIVING: &str = "@li:example.org";
@@ -115,12 +115,12 @@ fn a_state_without_the_machine_joined_is_unintelligible() {
     );
     assert!(matches!(
         invited.audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
     let empty = state(rule("invite", "shared"), vec![]);
     assert!(matches!(
         empty.audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -135,7 +135,7 @@ fn a_member_without_a_state_key_or_a_membership_is_unintelligible() {
     );
     assert!(matches!(
         keyless.audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
     let unstated = state(
         rule("invite", "shared"),
@@ -146,7 +146,7 @@ fn a_member_without_a_state_key_or_a_membership_is_unintelligible() {
     );
     assert!(matches!(
         unstated.audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -157,13 +157,13 @@ fn a_state_without_a_join_rule_or_history_visibility_is_unintelligible() {
     ruleless.remove(1);
     assert!(matches!(
         state(ruleless, members.clone()).audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
     let mut unseen = rule("invite", "shared");
     unseen.remove(2);
     assert!(matches!(
         state(unseen, members).audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -171,7 +171,7 @@ fn a_state_without_a_join_rule_or_history_visibility_is_unintelligible() {
 fn an_answer_that_is_no_list_is_unintelligible() {
     assert!(matches!(
         json!({ "errcode": "M_FORBIDDEN" }).audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -211,7 +211,7 @@ fn a_rule_under_another_state_key_is_not_the_rooms() {
     keyless.push(json!({ "type": "m.room.join_rules", "sender": MACHINE, "content": { "join_rule": "invite" } }));
     assert!(matches!(
         state(keyless, vec![member(MACHINE, MACHINE, "join")]).audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -221,7 +221,7 @@ fn two_events_under_one_key_are_unintelligible() {
     twice.push(json!({ "type": "m.room.join_rules", "sender": MACHINE, "state_key": "", "content": { "join_rule": "public" } }));
     assert!(matches!(
         state(twice, vec![member(MACHINE, MACHINE, "join")]).audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
     let doubled = state(
         rule("invite", "shared"),
@@ -233,6 +233,6 @@ fn two_events_under_one_key_are_unintelligible() {
     );
     assert!(matches!(
         doubled.audience(&machine()),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }

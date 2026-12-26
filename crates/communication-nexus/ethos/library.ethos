@@ -1,18 +1,13 @@
 Library
-[ :meta_signal_communication_nexus:[ Credential SecretReader Living Device FlowProgram
-                                     Listening CallTimeout Pause Choosing Unthreaded Renderer
-                                     MatrixClient ] ]
+[ :meta_signal_communication_nexus:[ Credential Living Device Listening CallTimeout Pause Choosing
+                                     Unthreaded ] ]
 [ ReadyConfiguration.{ Credential
-                       SecretReader
                        Living
                        Device
-                       FlowProgram
                        Listening
                        CallTimeout
                        Pause
                        Choosing
-                       Unthreaded
-                       Renderer
-                       MatrixClient } ]
+                       Unthreaded } ]
 []
 []

@@ -3,31 +3,31 @@
 //! its password or with an access token of it, the private chat opened, a
 //! chart drawn by the renderer and put on the homeserver, a message posted,
 //! a file read, a picture it names put on the homeserver, the room listened
-//! to, and his words delivered through the Flow program. Each program is one `ProcessCall` within the emission's timeout;
-//! each Matrix call is one run of the Matrix client. The password and the
-//! access token are never written: not in an argument, not in a failure,
-//! not in a log.
+//! to, and his words delivered through Flow. The password and the access
+//! token are never written: not in an argument, not in a failure, not in a
+//! log.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use calls::{ProcessCallable as _, Timeout};
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use nexus::Unobserved;
 use serde_json::{Value, json};
-use signal_communication_nexus::{Diagnostic, EventId, Failure, FilePath, SavedFile, Text, UserId};
-use std::io::Read;
-use std::path::PathBuf;
-use translator_contract::{Emittable, StandardInput, Timeout};
+use signal_communication_nexus::{
+    Diagnostic, DrawingFailure, EventId, FilePath, MatrixFailure, SavedFile, SecretField,
+    SecretReading_Data, SigningFailure, Text, UserId,
+};
+use translator_contract::Emittable;
 
-use crate::calling::{
-    Calling as _, EndingReading as _, LastWord as _, MatrixCalling as _, Request, Returning as _,
-    Verb, Waiting as _,
+use crate::generated::programs::{
+    FlowCall, MatrixCall, Mermaid, RenderCall, Request, SecretCall, Verb,
 };
 use crate::matrix::{
     Fielded as _, Filtering as _, InSession, PostEventReading as _, RoomMessage, Surveyable as _,
     Syncing as _,
 };
 use crate::picturing::Png;
-use crate::texting::{FlowAnswer as _, FlowRequest as _, MessageContent as _};
+use crate::texting::{FlowRequest as _, MessageContent as _};
 use crate::{
     AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
     FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data, Load_Data, Loading_Data,
@@ -36,149 +36,93 @@ use crate::{
     Upload_Data, Uploading_Data, Width, Writing,
 };
 
-/// One field of the credential entry: the password or the access token on
-/// its first line, the Matrix user id in `login`, the homeserver's URL in
-/// `homeserver`.
-#[derive(Clone, Copy)]
-pub enum Field {
-    Password,
-    AccessToken,
-    Login,
-    Homeserver,
-}
-
-impl Field {
-    fn name(self) -> &'static str {
-        match self {
-            Field::Password => "password",
-            Field::AccessToken => "access token",
-            Field::Login => "login",
-            Field::Homeserver => "homeserver",
-        }
-    }
-}
-
-/// The secret reader run on the credential entry, within the call's timeout.
-pub struct SecretReading<'reading> {
-    pub reader: &'reading str,
-    pub entry: &'reading str,
-    pub timeout: &'reading Timeout,
-}
-
-pub trait Reading {
-    /// One field, read with `<reader> show -o <entry>` for the first line and
-    /// `<reader> show <entry> <field>` for the others. A failure names the
-    /// field and the reader's exit alone; nothing it printed is kept.
-    fn read(&self, field: Field) -> Result<String, Failure>;
-}
-
-impl Reading for SecretReading<'_> {
-    fn read(&self, field: Field) -> Result<String, Failure> {
-        let arguments = match field {
-            Field::Password | Field::AccessToken => {
-                vec!["show".into(), "-o".into(), self.entry.into()]
-            }
-            Field::Login | Field::Homeserver => {
-                vec!["show".into(), self.entry.into(), field.name().into()]
-            }
-        };
-        let unread = |what: String| {
-            Failure::Unread(Diagnostic(format!(
-                "the secret reader {what} reading the {}",
-                field.name()
-            )))
-        };
-        let returned = self
-            .reader
-            .call(arguments, StandardInput::Null, self.timeout)
-            .returned()
-            .map_err(|diagnostic| unread(diagnostic.0))?;
-        if !returned.ending.succeeded() {
-            return Err(unread(format!(
-                "ended with {}",
-                returned.ending.description()
-            )));
-        }
-        let text = returned.standard_output.0;
-        let value = match field {
-            Field::Password | Field::AccessToken => {
-                text.lines().next().unwrap_or_default().to_owned()
-            }
-            Field::Login | Field::Homeserver => text.trim().to_owned(),
-        };
-        if value.is_empty() {
-            return Err(unread("answered nothing".into()));
-        }
-        Ok(value)
-    }
-}
-
 /// The account signed in by the secret its entry keeps.
 trait SigningIn {
-    /// The entry read within the call's timeout.
-    fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading>;
+    /// One field of the entry, read within the call's timeout.
+    fn secret(&self, entry: &Entry, secret_field: SecretField) -> Result<String, SigningFailure>;
 
     /// The Matrix login with the password, which gives the Nexus's own
     /// device a token.
-    fn with_password(&self, reading: &SecretReading) -> Result<Session, Failure>;
+    fn with_password(&self, entry: &Entry) -> Result<Session, SigningFailure>;
 
     /// The access token as it is kept: the homeserver names the account
     /// and the device it belongs to.
-    fn with_access_token(&self, reading: &SecretReading) -> Result<Session, Failure>;
+    fn with_access_token(&self, entry: &Entry) -> Result<Session, SigningFailure>;
+
+    /// One Matrix call made in no session.
+    fn asked(&self, verb: Verb, request: Value) -> Result<Value, MatrixFailure>;
 }
 
 impl SigningIn for SignIn_Data {
-    fn reading<'reading>(&'reading self, entry: &'reading Entry) -> SecretReading<'reading> {
-        SecretReading {
-            reader: &self.secret_reader.0,
-            entry: &entry.0,
-            timeout: &self.timeout,
+    fn secret(&self, entry: &Entry, secret_field: SecretField) -> Result<String, SigningFailure> {
+        SecretCall {
+            entry: entry.clone(),
+            secret_field: secret_field.clone(),
+            timeout: self.timeout,
         }
+        .run()
+        .map_err(|secret_failure| {
+            SigningFailure::SecretReading(SecretReading_Data {
+                secret_field,
+                secret_failure,
+            })
+        })
     }
 
-    fn with_password(&self, reading: &SecretReading) -> Result<Session, Failure> {
-        let password = reading.read(Field::Password)?;
-        let login = reading.read(Field::Login)?;
-        let homeserver = reading.read(Field::Homeserver)?;
+    fn with_password(&self, entry: &Entry) -> Result<Session, SigningFailure> {
+        let password = self.secret(entry, SecretField::Secret)?;
+        let login = self.secret(entry, SecretField::Login)?;
+        let homeserver = self.secret(entry, SecretField::Homeserver)?;
         let homeserver = homeserver.trim_end_matches('/').to_owned();
-        let answer = self.matrix_client.matrix(
+        self.asked(
             Verb::Login,
-            Request(json!({
+            json!({
                 "homeserver": homeserver,
                 "user": login,
                 "password": password,
                 "device_id": self.device.0,
                 "initial_device_display_name": self.device.0,
-            })),
-            &self.timeout,
-        );
-        drop(password);
-        let answer = answer?;
-        Ok(Session {
-            homeserver: Homeserver(homeserver),
-            user_id: UserId(answer.field("user_id")?),
-            access_token: AccessToken(answer.field("access_token")?),
-            device: Device(answer.field("device_id")?),
+            }),
+        )
+        .and_then(|answer| {
+            Ok(Session {
+                homeserver: Homeserver(homeserver),
+                user_id: UserId(answer.field("user_id")?),
+                access_token: AccessToken(answer.field("access_token")?),
+                device: Device(answer.field("device_id")?),
+            })
         })
+        .map_err(SigningFailure::MatrixFailure)
     }
 
-    fn with_access_token(&self, reading: &SecretReading) -> Result<Session, Failure> {
-        let token = reading.read(Field::AccessToken)?;
-        let homeserver = reading.read(Field::Homeserver)?;
+    fn with_access_token(&self, entry: &Entry) -> Result<Session, SigningFailure> {
+        let token = self.secret(entry, SecretField::Secret)?;
+        let homeserver = self.secret(entry, SecretField::Homeserver)?;
         let homeserver = homeserver.trim_end_matches('/').to_owned();
-        let answer = self.matrix_client.matrix(
+        self.asked(
             Verb::Whoami,
-            Request(json!({
+            json!({
                 "session": { "homeserver": homeserver, "access_token": token },
-            })),
-            &self.timeout,
-        )?;
-        Ok(Session {
-            homeserver: Homeserver(homeserver),
-            user_id: UserId(answer.field("user_id")?),
-            device: Device(answer.field("device_id")?),
-            access_token: AccessToken(token),
+            }),
+        )
+        .and_then(|answer| {
+            Ok(Session {
+                homeserver: Homeserver(homeserver),
+                user_id: UserId(answer.field("user_id")?),
+                device: Device(answer.field("device_id")?),
+                access_token: AccessToken(token),
+            })
         })
+        .map_err(SigningFailure::MatrixFailure)
+    }
+
+    fn asked(&self, verb: Verb, request: Value) -> Result<Value, MatrixFailure> {
+        MatrixCall {
+            verb,
+            request: Request(request.to_string()),
+            timeout: self.timeout,
+        }
+        .run()
     }
 }
 
@@ -187,8 +131,8 @@ impl Emittable for SignIn_Data {
 
     fn emit(&self) -> Result<Signing_Data, Unobserved> {
         let signed_in = match &self.credential {
-            Credential::Password(entry) => self.with_password(&self.reading(entry)),
-            Credential::AccessToken(entry) => self.with_access_token(&self.reading(entry)),
+            Credential::Password(entry) => self.with_password(entry),
+            Credential::AccessToken(entry) => self.with_access_token(entry),
         };
         Ok(match signed_in {
             Ok(session) => Signing_Data::Session(session),
@@ -207,7 +151,6 @@ macro_rules! sessioned {
         impl Sessioned for $emission {
             fn in_session(&self) -> InSession<'_> {
                 InSession {
-                    client: &self.matrix_client,
                     session: &self.session,
                     timeout: self.timeout,
                 }
@@ -271,14 +214,14 @@ impl Emittable for Survey_Data {
 /// room message sent, and a PNG put on the homeserver.
 trait Sending {
     /// The event a room message was sent as.
-    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, Failure>;
+    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, MatrixFailure>;
 
     /// The picture a PNG is on the homeserver.
-    fn uploaded(&self, png: Png) -> Result<Picture, Failure>;
+    fn uploaded(&self, png: Png) -> Result<Picture, MatrixFailure>;
 }
 
 impl Sending for InSession<'_> {
-    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, Failure> {
+    fn sent(&self, room_id: &RoomId, content: Value) -> Result<EventId, MatrixFailure> {
         self.call(
             Verb::Send,
             json!({
@@ -291,7 +234,7 @@ impl Sending for InSession<'_> {
         .map(EventId)
     }
 
-    fn uploaded(&self, png: Png) -> Result<Picture, Failure> {
+    fn uploaded(&self, png: Png) -> Result<Picture, MatrixFailure> {
         let content_uri = self
             .call(
                 Verb::Upload,
@@ -361,72 +304,25 @@ impl Emittable for Upload_Data {
     }
 }
 
-/// A chart drawn by the renderer program, the chart on its standard input
-/// and the picture in a file made by the translator for this call.
-trait Rendering {
-    fn drawn(&self) -> Result<Png, Failure>;
-}
-
-impl Rendering for Draw_Data {
-    fn drawn(&self) -> Result<Png, Failure> {
-        let unrendered = |what: String| Failure::Unrendered(Diagnostic(what));
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .ok_or_else(|| unrendered("the user runtime directory is not set".into()))?;
-        let directory = tempfile::tempdir_in(runtime).map_err(|error| {
-            unrendered(format!("the picture directory could not be made: {error}"))
-        })?;
-        let mut picture = tempfile::NamedTempFile::new_in(directory.path())
-            .map_err(|error| unrendered(format!("the picture file could not be made: {error}")))?;
-        let output = picture
-            .path()
-            .to_str()
-            .ok_or_else(|| unrendered("the picture path is not text".into()))?;
-        let arguments = self
-            .renderer
-            .argument_vector
-            .iter()
-            .map(|argument| argument.0.clone())
-            .chain(std::iter::once(output.to_owned()))
-            .collect();
-        let returned = self
-            .renderer
-            .program
-            .0
-            .call(
-                arguments,
-                StandardInput::Text(self.chart.0.clone()),
-                &self.timeout,
-            )
-            .returned()
-            .map_err(|diagnostic| unrendered(format!("the renderer {}", diagnostic.0)))?;
-        if !returned.ending.succeeded() {
-            return Err(unrendered(format!(
-                "the renderer ended with {}: {}",
-                returned.ending.description(),
-                returned.standard_error.0.last_word()
-            )));
-        }
-        let mut bytes = Vec::new();
-        picture
-            .read_to_end(&mut bytes)
-            .map_err(|error| unrendered(format!("the picture file could not be read: {error}")))?;
-        Png::try_from(bytes)
-            .map_err(|refusal| unrendered(format!("the renderer's file is not a PNG: {refusal}")))
-    }
-}
-
+/// A chart drawn, then put on the homeserver.
 impl Emittable for Draw_Data {
     type Outcome = Drawing_Data;
 
     fn emit(&self) -> Result<Drawing_Data, Unobserved> {
-        Ok(
-            match self.drawn().and_then(|png| self.in_session().uploaded(png)) {
-                Ok(picture) => Drawing_Data::Picture(picture),
-                Err(failure) => Drawing_Data::Failure(failure),
-            },
-        )
+        let rendered = RenderCall {
+            mermaid: Mermaid(self.chart.0.clone()),
+            timeout: self.timeout,
+        }
+        .run();
+        let drawn = rendered.and_then(|png| {
+            self.in_session()
+                .uploaded(png)
+                .map_err(DrawingFailure::MatrixFailure)
+        });
+        Ok(match drawn {
+            Ok(picture) => Drawing_Data::Picture(picture),
+            Err(failure) => Drawing_Data::Failure(failure),
+        })
     }
 }
 
@@ -448,7 +344,7 @@ impl Emittable for Listen_Data {
             request["since"] = Value::String(batch.0.clone());
         }
         let listened = InSession {
-            timeout: self.timeout.beyond(listening),
+            timeout: Timeout(self.timeout.0.saturating_add(listening)),
             ..self.in_session()
         };
         Ok(
@@ -468,55 +364,20 @@ impl Listen_Data {
     const MILLISECONDS_IN_A_SECOND: i64 = 1000;
 }
 
-/// His words reach the thread through the Flow program, run with the one
-/// request; Flow's taking of it, read as its type, is the delivery.
+/// His words reach the thread through Flow, called with the one request.
 impl Emittable for Deliver_Data {
     type Outcome = Delivering_Data;
 
     fn emit(&self) -> Result<Delivering_Data, Unobserved> {
-        let flow = &self.located_flow;
-        let returned = match flow
-            .program
-            .0
-            .call(
-                vec![
-                    format!("{}={}", flow.flow_socket_variable.0, flow.flow_socket.0),
-                    flow.flow_program.0.clone(),
-                    self.flow_request(),
-                ],
-                StandardInput::Null,
-                &self.timeout,
-            )
-            .returned()
-        {
-            Ok(returned) => returned,
-            Err(diagnostic) => {
-                return Ok(Delivering_Data::Undelivered(Diagnostic(format!(
-                    "the Flow program {}",
-                    diagnostic.0
-                ))));
-            }
-        };
-        let answer = returned.standard_output.0.trim().to_owned();
-        if returned.ending.succeeded() && answer.is_taking() {
-            return Ok(Delivering_Data::Delivered);
+        let taken = FlowCall {
+            request: Request(self.flow_request()),
+            timeout: self.timeout,
         }
-        let complaint = returned.standard_error.0.trim().to_owned();
-        let told = [answer, complaint]
-            .into_iter()
-            .filter(|text| !text.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n");
-        Ok(Delivering_Data::Undelivered(Diagnostic(
-            if told.is_empty() {
-                format!(
-                    "the Flow program ended with {}",
-                    returned.ending.description()
-                )
-            } else {
-                told
-            },
-        )))
+        .run();
+        Ok(match taken {
+            Ok(()) => Delivering_Data::Delivered,
+            Err(untaken) => Delivering_Data::Undelivered(untaken),
+        })
     }
 }
 
@@ -564,13 +425,12 @@ impl Emittable for FetchPicture_Data {
             }),
         );
         let saved = answer.and_then(|answer| match answer.field("reason") {
-            Ok(reason) => Ok(SavedFile::Unavailable(Diagnostic(reason))),
+            Ok(reason) => Ok(SavedFile::Unsavable(Diagnostic(reason))),
             Err(_) => answer
                 .field("path")
                 .map(|path| SavedFile::FilePath(FilePath(path))),
         });
-        Ok(saved
-            .unwrap_or_else(|failure| SavedFile::Unavailable(Diagnostic(format!("{failure:?}")))))
+        Ok(saved.unwrap_or_else(SavedFile::Unfetched))
     }
 }
 

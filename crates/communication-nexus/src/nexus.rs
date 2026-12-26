@@ -21,10 +21,10 @@ use crate::carried::Carried;
 use crate::carrying::{Carrying, Destination, Signing, Uncarried};
 use crate::configuring::{Readying as _, Timing as _};
 use crate::emission::{
-    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, IngressRouting,
-    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Post_Data, PostReading_Data,
-    PostRelation, Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data,
-    Survey_Data, Surveying_Data, Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
+    Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data, Load_Data,
+    Loading_Data, OpenRoom_Data, Opening_Data, Post_Data, PostReading_Data, PostRelation,
+    Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Survey_Data,
+    Surveying_Data, Thread_Data, ThreadPurpose, Upload_Data, Uploading_Data,
 };
 use crate::generated::matrix::{Chat, RecordedReply};
 use crate::intake::Intake;
@@ -36,7 +36,6 @@ use crate::unfolding::Unfolding as _;
 pub struct Nexus<Translator> {
     pub store: Store,
     pub translator: Translator,
-    pub(crate) ingress_routing: IngressRouting,
     pub serial: Mutex<()>,
     pub session: Mutex<Option<Session>>,
     pub changes: Changes,
@@ -57,11 +56,10 @@ pub struct Changes {
 impl<Translator> Nexus<Translator> {
     /// The Nexus over its opened Matrix and its translator, holding no
     /// session yet.
-    pub fn new(store: Store, translator: Translator, ingress_routing: IngressRouting) -> Self {
+    pub fn new(store: Store, translator: Translator) -> Self {
         Self {
             store,
             translator,
-            ingress_routing,
             serial: Mutex::new(()),
             session: Mutex::new(None),
             changes: Changes::default(),
@@ -402,7 +400,6 @@ impl<Translator> Nexus<Translator> {
             Signing_Data::Failure(failure) => return Err(refused(Refusal::Unsigned(failure))),
         };
         let reading = ReadPost_Data {
-            matrix_client: ready.matrix_client.clone(),
             session: session.clone(),
             room_id,
             event_id,

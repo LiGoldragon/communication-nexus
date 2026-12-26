@@ -3,20 +3,19 @@
 //! They are the contract between the Nexus, which decides when each is
 //! made, and its translator, which makes it.
 //!
-//! With `emitting`, the translator's end: each emission is `Emittable`, the
-//! shared adapter's trait, and is carried out as calls of programs, each one
-//! a `ProcessCall` within its `Timeout`. Every Matrix call is one run of the
-//! Matrix client program (communication-matrix, on mautrix-go): its verb the
-//! one argument, its request a JSON object on its standard input, its answer
-//! a JSON object on its standard output. The secret reader, the renderer and
-//! the Flow program are each one run as well. The password and the access
-//! token are never written: not in an argument, not in a failure, not in a
-//! log.
+//! With `emitting`, the translator's end: each emission is `Emittable`, and
+//! is carried out as calls of programs, each call a type of its own that is
+//! `ProcessCallable`. The programs are the ones the translator is tuned to,
+//! `Programs`, looked up at each call: none of them is in an emission. The
+//! password and the access token are never written: not in an argument, not
+//! in a failure, not in a log.
 
 mod generated {
     pub mod emission;
     #[cfg(feature = "emitting")]
     pub mod flow;
+    #[cfg(feature = "emitting")]
+    pub mod programs;
 }
 mod markdown;
 
@@ -34,7 +33,6 @@ mod texting;
 pub use generated::emission::*;
 pub use markdown::Markdown;
 
-use meta_signal_communication_nexus::FlowProgram;
 use signal_communication_nexus::MatrixThread;
 
 impl Thread_Data {
@@ -48,30 +46,13 @@ impl Thread_Data {
     }
 }
 
-/// Locate the one receiver for every addressed faculty.
-pub trait LocatingFlow {
-    fn locate_flow(&self, client: &FlowProgram) -> LocatedFlow;
-}
-
-impl LocatingFlow for IngressRouting {
-    fn locate_flow(&self, client: &FlowProgram) -> LocatedFlow {
-        LocatedFlow {
-            program: self.program.clone(),
-            flow_socket_variable: self.flow_socket_variable.clone(),
-            flow_program: client.clone(),
-            flow_socket: self.flow_socket.clone(),
-        }
-    }
-}
-
-#[cfg(feature = "emitting")]
-pub use calling::{
-    Calling, EndingReading, LastWord, MatrixCalling, Request, Returning, Verb, Waiting,
-};
-#[cfg(feature = "emitting")]
-pub use emitting::{Field, Reading, SecretReading};
 #[cfg(feature = "emitting")]
 pub use generated::flow::{Context, DIGEST as FLOW_DIGEST, FlowLiving, FlowTaking, MatrixReply};
+#[cfg(feature = "emitting")]
+pub use generated::programs::{
+    Flow, FlowCall, MatrixCall, MatrixClient, Mermaid, Programs, RenderCall, Renderer, Request,
+    SecretCall, SecretReader, Verb,
+};
 #[cfg(feature = "emitting")]
 pub use matrix::{
     Fielded, Filtering, Hearable, InSession, PostEventReading, RoomMessage, RoomState,

@@ -1,5 +1,4 @@
-use communication_emission::IngressRouting;
-use communication_nexus_daemon::{Daemon, DaemonStarting, IngressReading, StandardInputReading};
+use communication_nexus_daemon::{Daemon, DaemonStarting, StandardInputReading};
 use nexus_exchange::ValidAdmission;
 use nexus_serving::NexusBootstrap;
 use shared_translator::placement::{Preparable, validate_place_name};
@@ -13,17 +12,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let admission = ValidAdmission::try_from(&bootstrap.admission)
         .map_err(|message| format!("invalid Nexus bootstrap admission: {message}"))?;
     validate_place_name(&bootstrap.place.place_name.0)?;
-    let ingress_routing = IngressRouting::read_ingress_routes()?;
     bootstrap
         .place
         .prepare_for_start()
         .map_err(|error| format!("place preparation failed: {error}"))?;
-    let daemon = Daemon::bind(
-        &bootstrap.place,
-        admission,
-        bootstrap.peer_identity,
-        ingress_routing,
-    )?;
+    let daemon = Daemon::bind(&bootstrap.place, admission, bootstrap.peer_identity)?;
     // Both sockets' connections run on this runtime; the accepting and the
     // hearing stay on threads of their own.
     let runtime = tokio::runtime::Builder::new_multi_thread()

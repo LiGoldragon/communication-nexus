@@ -4,8 +4,8 @@
 
 use crate::Markdown;
 use crate::{
-    Content, Deliver_Data, DeliveryContext, Post_Data, PostRelation, Shown_Data, Thread_Data,
-    ThreadPurpose, Written_Data,
+    Content, Deliver_Data, Post_Data, PostRelation, Shown_Data, Thread_Data, ThreadPurpose,
+    Written_Data,
 };
 use datom_codec::{Actualizing as _, Budget, Datomizable, Potential, Variantizing as _};
 use protos::{Compactable as _, Protosizable as _, ReaderBudget};
@@ -140,9 +140,8 @@ impl MessageContent for Content {
     }
 }
 
-/// The one argument the Flow program is run with:
-/// A Living request whose context is the exact form of its selected route.
-/// Flow's Living has no place for what he sent beside his words: it follows
+/// The one request Flow is called with: his words, whole, and the message
+/// to answer them at as their context. Flow's Living has no place for what he sent beside his words: it follows
 /// them as a datom of its own, on a line of its own.
 pub trait FlowRequest {
     fn flow_request(&self) -> String;
@@ -150,17 +149,14 @@ pub trait FlowRequest {
 
 impl FlowRequest for Deliver_Data {
     fn flow_request(&self) -> String {
-        let context = match self.delivery_context {
-            DeliveryContext::SubjectOnly => self.subject.0.clone(),
-            DeliveryContext::ShortReference => MatrixReply {
-                message_reference: self.message_reference.clone(),
-                subject_option: (!self.subject.0.trim().is_empty()).then(|| self.subject.clone()),
-            }
-            .datomize(vec![1])
-            .named_variant(Vec::new(), stringify!(MatrixReply))
-            .protosize()
-            .compact(),
-        };
+        let context = MatrixReply {
+            message_reference: self.message_reference.clone(),
+            subject_option: (!self.subject.0.trim().is_empty()).then(|| self.subject.clone()),
+        }
+        .datomize(vec![1])
+        .named_variant(Vec::new(), stringify!(MatrixReply))
+        .protosize()
+        .compact();
         let attachment = self.attachment_option.iter().map(|attachment| {
             attachment
                 .datomize(vec![1])

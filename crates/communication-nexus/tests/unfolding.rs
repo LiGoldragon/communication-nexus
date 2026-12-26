@@ -11,9 +11,9 @@ use communication_nexus::emission::{
 use fake::{Fake, LIVING, Scratch, configure, faculty, nexus};
 use meta_signal_communication_nexus::{Choosing, Living};
 use signal_communication_nexus::{
-    Answering as _, Communication, Diagnostic, ErrorCode, EventId, Failure, FileCommunication,
-    FilePath, HttpStatus, MessageReference, Output, PostFailure, Refusal, Refused_Data, Subject,
-    Text, Unfinished_Data, Unloaded_Data,
+    Answering as _, Communication, Diagnostic, DrawingFailure, ErrorCode, EventId,
+    FileCommunication, FilePath, HttpStatus, MatrixFailure, MessageReference, Output, PostFailure,
+    Refusal, Refused_Data, Subject, Text, Unfinished_Data, Unloaded_Data,
 };
 
 const FILE: &str = "/home/li/notes/fit.md";
@@ -41,8 +41,8 @@ fn reading(scratch: &Scratch) -> communication_nexus::Nexus<Fake> {
     nexus
 }
 
-fn refused(status: i64) -> Failure {
-    Failure::Refused(Refused_Data {
+fn refused(status: i64) -> MatrixFailure {
+    MatrixFailure::Refused(Refused_Data {
         http_status: HttpStatus(status),
         error_code: ErrorCode("M_UNKNOWN".into()),
     })
@@ -167,7 +167,9 @@ fn what_cannot_be_read_or_put_up_refuses_the_whole_before_anything_is_posted() {
         .push_back(Loading_Data::Text(Text("![an owl](owl.png)".into())));
     assert_eq!(
         nexus.communicate_file_referenced(&file()),
-        Err(Output::CommunicateRefused(Refusal::Undrawn(refused(413))))
+        Err(Output::CommunicateRefused(Refusal::Undrawn(
+            DrawingFailure::MatrixFailure(refused(413))
+        )))
     );
     assert!(nexus.translator.posts().is_empty());
 }

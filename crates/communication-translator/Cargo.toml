@@ -1,6 +1,6 @@
 [package]
 name = "communication-translator"
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -13,7 +13,7 @@ publish = false
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "communication-nexus/datom", "signal-communication-nexus/datom"]
-text = ["datom", "communication-emission/emitting", "signal-communication-nexus/translating", "meta-signal-communication-nexus/translating", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
+text = ["datom", "dep:calling", "dep:calls", "communication-emission/emitting", "signal-communication-nexus/translating", "meta-signal-communication-nexus/translating", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
 
 [dependencies]
 communication-nexus = { path = "../communication-nexus" }
@@ -21,6 +21,8 @@ communication-emission.workspace = true
 signal-communication-nexus.workspace = true
 meta-signal-communication-nexus.workspace = true
 shared-translator.workspace = true
+calls = { workspace = true, optional = true }
+calling = { workspace = true, optional = true }
 signal.workspace = true
 translator-client.workspace = true
 translator-serving.workspace = true
@@ -62,6 +64,11 @@ required-features = ["text"]
 [[bin]]
 name = "communication-pair"
 path = "src/bin/communication-pair.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "say"
+path = "src/bin/say.rs"
 required-features = ["text"]
 
 [lints]

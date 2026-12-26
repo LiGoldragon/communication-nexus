@@ -98,7 +98,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "communication-emission"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base64",
  "datom-codec",
@@ -112,12 +112,14 @@ dependencies = [
  "signal",
  "signal-communication-nexus",
  "tempfile",
- "translator-contract",
+ "translator 0.1.0",
+ "translator-contract 0.1.0",
+ "translator-contract 0.9.0",
 ]
 
 [[package]]
 name = "communication-nexus"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -134,31 +136,28 @@ dependencies = [
  "signal",
  "signal-communication-nexus",
  "tokio",
- "translator",
- "translator-contract",
+ "translator 0.16.0",
+ "translator-contract 0.1.0",
 ]
 
 [[package]]
 name = "communication-nexus-daemon"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
- "communication-emission",
  "communication-nexus",
- "datom-codec",
  "meta-signal-communication-nexus",
  "nexus-exchange",
  "nexus-serving",
  "nix",
- "protos",
  "signal",
  "signal-communication-nexus",
  "tokio",
- "translator",
+ "translator 0.16.0",
 ]
 
 [[package]]
 name = "communication-translator"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "communication-emission",
  "communication-nexus",
@@ -169,8 +168,10 @@ dependencies = [
  "serde_json",
  "signal",
  "signal-communication-nexus",
- "translator",
+ "translator 0.1.0",
+ "translator 0.16.0",
  "translator-client",
+ "translator-contract 0.1.0",
  "translator-serving",
 ]
 
@@ -424,8 +425,8 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-communication-nexus"
-version = "0.9.1"
-source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=577cfef0d245969f53f683e4d297d3f6a768bb87#577cfef0d245969f53f683e4d297d3f6a768bb87"
+version = "0.10.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=ec66aba70ddc1aa3a9a422477c3e30f28c4009f2#ec66aba70ddc1aa3a9a422477c3e30f28c4009f2"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -433,8 +434,9 @@ dependencies = [
  "rkyv",
  "signal",
  "signal-communication-nexus",
- "translator",
- "translator-contract",
+ "translator 0.16.0",
+ "translator-contract 0.1.0",
+ "translator-contract 0.9.0",
 ]
 
 [[package]]
@@ -493,7 +495,7 @@ dependencies = [
  "protos",
  "rkyv",
  "signal",
- "translator",
+ "translator 0.16.0",
 ]
 
 [[package]]
@@ -519,7 +521,7 @@ dependencies = [
  "rkyv",
  "signal",
  "tokio",
- "translator",
+ "translator 0.16.0",
 ]
 
 [[package]]
@@ -766,16 +768,17 @@ dependencies = [
 
 [[package]]
 name = "signal-communication-nexus"
-version = "0.8.0"
-source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=81eada66250d73d6cff96908bb9b8bdb570b36aa#81eada66250d73d6cff96908bb9b8bdb570b36aa"
+version = "0.9.0"
+source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=ce20e326186bdcd32e5b443a5a1ca1bb37ee25f7#ce20e326186bdcd32e5b443a5a1ca1bb37ee25f7"
 dependencies = [
  "datom-codec",
  "nexus",
  "protos",
  "rkyv",
  "signal",
- "translator",
- "translator-contract",
+ "translator 0.16.0",
+ "translator-contract 0.1.0",
+ "translator-contract 0.9.0",
 ]
 
 [[package]]
@@ -929,6 +932,19 @@ dependencies = [
 
 [[package]]
 name = "translator"
+version = "0.1.0"
+source = "git+https://github.com/LiGoldragon/translator?rev=9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163#9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163"
+dependencies = [
+ "datom-codec",
+ "nexus",
+ "protos",
+ "rustix",
+ "signal",
+ "translator-contract 0.1.0",
+]
+
+[[package]]
+name = "translator"
 version = "0.16.0"
 source = "git+https://github.com/LiGoldragon/translator?rev=a14353a7a592263e852d9ad4f0af588da82e9b62#a14353a7a592263e852d9ad4f0af588da82e9b62"
 dependencies = [
@@ -951,7 +967,18 @@ dependencies = [
  "protos",
  "rkyv",
  "signal",
- "translator",
+ "translator 0.16.0",
+]
+
+[[package]]
+name = "translator-contract"
+version = "0.1.0"
+source = "git+https://github.com/LiGoldragon/translator?rev=9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163#9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163"
+dependencies = [
+ "datom-codec",
+ "nexus",
+ "rkyv",
+ "signal",
 ]
 
 [[package]]
@@ -961,10 +988,8 @@ source = "git+https://github.com/LiGoldragon/translator?rev=b12f2e732ad79e92bcd8
 dependencies = [
  "datom-codec",
  "nexus",
- "nix",
  "protos",
  "rkyv",
- "rustix",
  "signal",
 ]
 
@@ -984,8 +1009,8 @@ dependencies = [
  "rustix",
  "signal",
  "tokio",
- "translator",
- "translator-contract",
+ "translator 0.16.0",
+ "translator-contract 0.9.0",
 ]
 
 [[package]]

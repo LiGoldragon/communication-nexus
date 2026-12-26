@@ -4,21 +4,20 @@
 
 #![cfg(feature = "emitting")]
 
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+mod place;
 
+use calls::{ExitCode, ProcessCallable as _, Timeout};
 use communication_emission::{
-    AccessToken, Batch, Hearable as _, Hearing_Data_Heard_Data, Homeserver, MatrixCalling as _,
-    Place, Request, RoomId, Session, Syncing as _, Timeline, Verb, Words, Writing,
+    AccessToken, Batch, Hearable as _, Hearing_Data_Heard_Data, Homeserver, MatrixCall,
+    MatrixClient, Place, Programs, Request, RoomId, Session, Syncing as _, Timeline, Verb, Words,
+    Writing,
 };
-use meta_signal_communication_nexus::{Device, MatrixClient, Program};
+use meta_signal_communication_nexus::Device;
 use serde_json::{Value, json};
 use signal_communication_nexus::{
-    Attachment, AttachmentKind, EventId, Failure, FileName, ReplyTo, SavedFile, Text, ThreadRoot,
-    UserId,
+    Attachment, AttachmentKind, CallFailure, EventId, FailedTool_Data, FileName, MatrixFailure,
+    ReplyTo, SavedFile, Text, ThreadRoot, UserId,
 };
-use translator_contract::{Milliseconds, Timeout};
 
 const ROOM: &str = "!chat:example.org";
 
@@ -183,7 +182,7 @@ fn a_sync_without_the_room_is_heard_empty() {
 fn a_sync_without_its_batch_is_unintelligible() {
     assert!(matches!(
         json!({ "rooms": {} }).heard(&RoomId(ROOM.into())),
-        Err(Failure::Unintelligible(_))
+        Err(MatrixFailure::Unintelligible(_))
     ));
 }
 
@@ -238,104 +237,81 @@ fn a_reaction_is_no_words() {
     assert_eq!(reaction.words(), None);
 }
 
-/// Taken by every client before its program is written, and held until it
-/// is dropped: a program written while another thread forks a call can be
-/// busy (ETXTBSY) when it is run, so one client is written and run at a
-/// time.
-static CLIENTS: Mutex<()> = Mutex::new(());
-
-/// A Matrix client program that answers every call with the one answer it
-/// holds, in a directory of its own that is removed when it is dropped.
-struct Client {
-    directory: PathBuf,
-    program: PathBuf,
-    _turn: MutexGuard<'static, ()>,
+/// The end of one whoami, with the shell running `script` as the client.
+fn called(script: &str) -> Result<Value, MatrixFailure> {
+    let _place = place::Place::tuned(&Programs {
+        matrix_client: MatrixClient(place::shell(script)),
+        ..place::none()
+    });
+    MatrixCall {
+        verb: Verb::Whoami,
+        request: Request(json!({ "session": {} }).to_string()),
+        timeout: Timeout(30_000),
+    }
+    .run()
 }
 
-impl Client {
-    fn answering(name: &str, answer: &Value) -> Self {
-        let turn = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner);
-        let answer = answer.to_string().replace('\'', r"'\''");
-        let directory = std::env::temp_dir().join(format!(
-            "communication-emission-matrix-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&directory).expect("a directory for the client");
-        let program = directory.join("communication-matrix");
-        std::fs::write(
-            &program,
-            format!("#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{answer}'\n"),
-        )
-        .expect("the client program");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-            .expect("an executable client program");
-        Self {
-            directory,
-            program,
-            _turn: turn,
-        }
-    }
-
-    fn matrix_client(&self) -> MatrixClient {
-        MatrixClient(Program(self.program.to_string_lossy().into_owned()))
-    }
+fn answered(answer: &Value) -> Result<Value, MatrixFailure> {
+    called(&format!("cat > /dev/null; printf '%s\\n' '{answer}'"))
 }
 
-impl Drop for Client {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.directory);
-    }
+#[test]
+fn the_client_reads_the_verb_and_the_request() {
+    assert_eq!(
+        called("printf '{\"answered\": {\"%s\": %s}}' \"$0\" \"$(cat)\""),
+        Ok(json!({ "whoami": { "session": {} } }))
+    );
 }
 
-/// The Matrix client's answer to one whoami, through a client that answers
-/// with `answer`.
-fn called(name: &str, answer: Value) -> Result<Value, Failure> {
-    let client = Client::answering(name, &answer);
-    client.matrix_client().matrix(
-        Verb::Whoami,
-        Request(json!({ "session": {} })),
-        &Timeout(Milliseconds(30_000)),
-    )
+#[test]
+fn a_client_that_failed_or_was_never_tuned_is_told_as_the_call_ended() {
+    assert_eq!(
+        called("echo 'no such verb' >&2; exit 2"),
+        Err(MatrixFailure::CallFailure(CallFailure::FailedTool(
+            FailedTool_Data {
+                exit_code: ExitCode(2),
+                standard_error: calls::StandardError("no such verb\n".into()),
+            }
+        )))
+    );
+    let _place = place::Place::untuned();
+    let call = MatrixCall {
+        verb: Verb::Whoami,
+        request: Request("{}".into()),
+        timeout: Timeout(30_000),
+    };
+    assert_eq!(
+        call.run(),
+        Err(MatrixFailure::CallFailure(CallFailure::Untuned))
+    );
 }
 
 #[test]
 fn what_the_client_answered_is_the_answer() {
-    let answer = called(
-        "answered",
-        json!({ "answered": { "user_id": "@machine:example.org" } }),
-    );
+    let answer = answered(&json!({ "answered": { "user_id": "@machine:example.org" } }));
     assert_eq!(answer, Ok(json!({ "user_id": "@machine:example.org" })));
 }
 
 #[test]
 fn a_refusal_with_no_errcode_keeps_its_empty_one() {
-    let answer = called(
-        "refused",
-        json!({ "failed": { "refused": { "status": 503, "errcode": "" } } }),
-    );
+    let answer = answered(&json!({ "failed": { "refused": { "status": 503, "errcode": "" } } }));
     assert!(matches!(
         answer,
-        Err(Failure::Refused(refused))
+        Err(MatrixFailure::Refused(refused))
             if refused.http_status.0 == 503 && refused.error_code.0.is_empty()
     ));
 }
 
 #[test]
 fn an_answer_that_both_answered_and_failed_is_unintelligible() {
-    let answer = called(
-        "both",
-        json!({ "answered": {}, "failed": { "unreached": "gone" } }),
-    );
-    assert!(matches!(answer, Err(Failure::Unintelligible(_))));
+    let answer = answered(&json!({ "answered": {}, "failed": { "unreached": "gone" } }));
+    assert!(matches!(answer, Err(MatrixFailure::Unintelligible(_))));
 }
 
 #[test]
 fn a_refusal_without_its_status_is_unintelligible() {
-    let answer = called(
-        "statusless",
-        json!({ "failed": { "refused": { "errcode": "M_FORBIDDEN" } } }),
-    );
-    assert!(matches!(answer, Err(Failure::Unintelligible(_))));
+    let answer = answered(&json!({ "failed": { "refused": { "errcode": "M_FORBIDDEN" } } }));
+    assert!(matches!(answer, Err(MatrixFailure::Unintelligible(_))));
 }
 
 #[test]
@@ -351,7 +327,6 @@ fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
         thread_purpose: ThreadPurpose::Continuation,
     };
     let post = ReadPost_Data {
-        matrix_client: MatrixClient(Program("/unused".into())),
         session: Session {
             homeserver: Homeserver("https://example.org".into()),
             user_id: UserId("@bot:example.org".into()),
@@ -360,7 +335,7 @@ fn reply_readback_checks_the_immediate_target_not_only_the_thread() {
         },
         room_id: RoomId("!fixture:example.org".into()),
         event_id: EventId("$posted".into()),
-        timeout: Timeout(Milliseconds(1)),
+        timeout: Timeout(1),
         post_relation: PostRelation::Thread(target.clone()),
     };
     let mut event = serde_json::json!({

@@ -57,7 +57,7 @@
           };
           cli = pkgs.runCommand "communication-nexus-cli" { } ''
             mkdir -p "$out/bin" "$out/libexec"
-            for executable in communication communication-mcp communication-reference-mcp communication-meta; do
+            for executable in communication communication-mcp communication-reference-mcp communication-meta say; do
               cp ${built}/bin/$executable "$out/bin/$executable"
             done
             cp ${built}/bin/communication-pair "$out/libexec/communication-pair-launcher"
@@ -79,7 +79,7 @@
           '';
           # The chart renderer: the Engine datom is the browser, the flags
           # every run of it takes, the bundle and the window floor; its one
-          # argument is the Look, the Nexus's configuration.
+          # argument is the Look, a word the translator is tuned with.
           renderer = pkgs.writeShellScriptBin "communication-render" ''
             exec ${cli}/libexec/communication-render-launcher \
               '{ ${browser}/bin/chromium [ --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-extensions --disable-sync «--host-resolver-rules=MAP * ~NOTFOUND» --virtual-time-budget=15000 ] ${mermaid} ${toString rendering.windowFloor} }' \
@@ -117,9 +117,10 @@
                 communication-nexus/tests/{carrying,hearing,parting,unfolding}.rs \
                 communication-nexus/tests/fake/mod.rs \
                 communication-emission/src/{lib,calling,emitting,markdown,matrix,picturing,texting}.rs \
-                communication-emission/tests/{drawing,matrix,surveying,texting}.rs \
+                communication-emission/tests/{calling,drawing,matrix,surveying,texting}.rs \
+                communication-emission/tests/place/mod.rs \
                 communication-translator/src/{lib,mcp,rendering,translating}.rs \
-                communication-translator/src/bin/{communication,communication-mcp,communication-reference-mcp,communication-meta,communication-translator,communication-pair,communication-render}.rs \
+                communication-translator/src/bin/{communication,communication-mcp,communication-reference-mcp,communication-meta,communication-translator,communication-pair,communication-render,say}.rs \
                 communication-translator/tests/mcp.rs \
                 communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
               touch "$out"
@@ -132,6 +133,8 @@
               emission=${./crates/communication-emission/ethos}
               ethos-zero "Generate.{ [ $emission/emission.ethos ] $PWD/generated }"
               diff -u ${./crates/communication-emission/src/generated}/emission.rs generated/emission.rs
+              ethos-zero "Generate.{ [ $emission/programs.ethos ] $PWD/generated }"
+              diff -u ${./crates/communication-emission/src/generated}/programs.rs generated/programs.rs
               ethos-zero "Generate.{ [ $emission/flow.ethos ] $PWD/generated }"
               diff -u ${./crates/communication-emission/src/generated}/flow.rs generated/flow.rs
               core=${./crates/communication-nexus/ethos}

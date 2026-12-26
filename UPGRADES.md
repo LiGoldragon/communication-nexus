@@ -1,5 +1,27 @@
 # Upgrades
 
+## 0.17.0 — the programs are the translator's
+
+Signal is 0.9.0 and Meta 0.10.0: both ends move together. The Matrix client,
+the secret reader, the renderer and Flow are no values of the Nexus any more:
+the translator is tuned to them on its own socket, `tuning`, and keeps them in
+`programs.signal`, both in the directory the pair is started in. The unit sets
+`WorkingDirectory=` to the state directory, and removes `tuning` there before
+a start. `COMMUNICATION_INGRESS_ROUTES_FILE` is not read any more: Flow is
+tuned with its socket, `env [ FLOW_SOCKET=… flow ]`, and `SubjectOnly` is gone.
+
+The settings are a new table, and the old one is left alone: set the nine
+values again, once, as `communication-meta Show` told them before the upgrade,
+and tune the four programs. Until then a post is refused `Unconfigured` and
+nothing is heard; then it is heard from where it was. The room, the roots, the
+references and the inbox stay.
+
+A failure is told by what happened: `CallFailure` (`Untuned`, `Unstarted`,
+`Stopped`, `ProcessSignal`, `FailedTool` with the code and the whole standard
+error), beside the homeserver's `Refused`, `Unreached` and `Unintelligible`;
+`Undrawn` and `Unsigned` have ways of their own. `Failure` and its `Unread` and
+`Unrendered` are gone. A post whose Matrix client never ran is `Unposted`.
+
 ## 0.16.0 — the answer says what happened
 
 Signal is 0.8.0 and Meta 0.9.1: both ends move together. A store of 0.14.0 or

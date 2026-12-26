@@ -3,27 +3,20 @@
 
 #![cfg(feature = "emitting")]
 
+use calls::Timeout;
 use communication_emission::{
-    AccessToken, Caption, Content, ContentUri, Deliver_Data, DeliveryContext, FlowAnswer as _,
-    FlowRequest as _, FlowSocket, FlowSocketVariable, Height, Homeserver, LocatedFlow,
-    MessageContent as _, Picture, Post_Data, PostBody as _, PostRelation, RoomId, Session,
-    Shown_Data, Size, Thread_Data, ThreadPurpose, Width, Written_Data,
+    AccessToken, Caption, Content, ContentUri, Deliver_Data, FlowAnswer as _, FlowRequest as _,
+    Height, Homeserver, MessageContent as _, Picture, Post_Data, PostBody as _, PostRelation,
+    RoomId, Session, Shown_Data, Size, Thread_Data, ThreadPurpose, Width, Written_Data,
 };
-use meta_signal_communication_nexus::{Device, FlowProgram, Living, MatrixClient, Program};
+use meta_signal_communication_nexus::{Device, Living};
 use signal_communication_nexus::{
     Attachment, AttachmentKind, Domain, Faculty, FileName, FilePath, MatrixThread,
     MessageReference, ReplyTo, Role, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
-use translator_contract::{Milliseconds, Timeout};
-
-fn matrix_client() -> MatrixClient {
-    MatrixClient(Program(
-        "/run/current-system/sw/bin/communication-matrix".into(),
-    ))
-}
 
 fn timeout() -> Timeout {
-    Timeout(Milliseconds(30_000))
+    Timeout(30_000)
 }
 
 fn faculty() -> Faculty {
@@ -56,13 +49,6 @@ fn session() -> Session {
 
 fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
-        located_flow: LocatedFlow {
-            program: Program("/usr/bin/env".into()),
-            flow_socket_variable: FlowSocketVariable("FLOW_SOCKET".into()),
-            flow_program: FlowProgram("/run/current-system/sw/bin/flow".into()),
-            flow_socket: FlowSocket("/fixture/flow.sock".into()),
-        },
-        delivery_context: DeliveryContext::ShortReference,
         faculty,
         message_reference: message_reference(),
         subject: Subject(subject.into()),
@@ -81,7 +67,6 @@ fn written(subject: Option<&str>, text: &str) -> Written_Data {
 
 fn post(content: Content, post_relation: PostRelation) -> Post_Data {
     Post_Data {
-        matrix_client: matrix_client(),
         session: session(),
         room_id: RoomId("!destination:example.org".into()),
         content,
@@ -92,22 +77,10 @@ fn post(content: Content, post_relation: PostRelation) -> Post_Data {
 }
 
 #[test]
-fn short_reference_keeps_the_reference_and_genuine_subject_in_context() {
+fn the_context_is_the_reference_and_the_genuine_subject() {
     assert_eq!(
         delivery(faculty(), "The reset rule", "Yes, publish it.").flow_request(),
         "Send.{ { Code Communication } Living.{ «MatrixReply.{ m01ab23cd Some.«The reset rule» }» «Yes, publish it.» } }"
-    );
-}
-
-#[test]
-fn restoring_subject_only_never_includes_the_handle() {
-    let restored = Deliver_Data {
-        delivery_context: DeliveryContext::SubjectOnly,
-        ..delivery(faculty(), "The reset rule", "Yes, publish it now.")
-    };
-    assert_eq!(
-        restored.flow_request(),
-        "Send.{ { Code Communication } Living.{ «The reset rule» «Yes, publish it now.» } }"
     );
 }
 
@@ -180,52 +153,38 @@ fn a_text_without_a_subject_is_itself_alone() {
 }
 
 #[test]
-fn both_presentations_keep_multiline_words_verbatim() {
-    use communication_emission::{Context, FlowLiving, MatrixReply};
+fn multiline_words_reach_flow_verbatim() {
+    use communication_emission::{FlowLiving, MatrixReply};
     use datom_codec::{Actualizing as _, Budget, Potential};
     use protos::ReaderBudget;
 
     let subject = "«Reset» rule";
     let words = "He said «go», then \\ and » alone.\nA second line.";
-    for delivery_context in [
-        DeliveryContext::SubjectOnly,
-        DeliveryContext::ShortReference,
-    ] {
-        let delivery = Deliver_Data {
-            delivery_context: delivery_context.clone(),
-            ..delivery(faculty(), subject, words)
-        };
-        let request = delivery.flow_request();
-        let living = request
-            .strip_prefix("Send.{ { Code Communication } Living.")
-            .and_then(|text| text.strip_suffix(" }"))
-            .expect("one Flow Living request");
-        let mut budget = Budget {
-            remaining: 4096,
-            reader: ReaderBudget::try_from(4096usize).expect("a reader budget"),
-            depth: 0,
-            maximum_depth: 64,
-        };
-        let read = Potential::<FlowLiving>::from(living)
-            .actualize(&mut budget)
-            .expect("the words read back");
-        match delivery_context {
-            DeliveryContext::SubjectOnly => assert_eq!(read.context, Context(subject.into())),
-            DeliveryContext::ShortReference => {
-                let reply = read
-                    .context
-                    .0
-                    .strip_prefix("MatrixReply.")
-                    .expect("typed context");
-                let reply = Potential::<MatrixReply>::from(reply)
-                    .actualize(&mut budget)
-                    .expect("the reply metadata read back");
-                assert_eq!(reply.message_reference, message_reference());
-                assert_eq!(reply.subject_option, Some(Subject(subject.into())));
-            }
-        }
-        assert_eq!(read.text, Text(words.into()));
-    }
+    let request = delivery(faculty(), subject, words).flow_request();
+    let living = request
+        .strip_prefix("Send.{ { Code Communication } Living.")
+        .and_then(|text| text.strip_suffix(" }"))
+        .expect("one Flow Living request");
+    let mut budget = Budget {
+        remaining: 4096,
+        reader: ReaderBudget::try_from(4096usize).expect("a reader budget"),
+        depth: 0,
+        maximum_depth: 64,
+    };
+    let read = Potential::<FlowLiving>::from(living)
+        .actualize(&mut budget)
+        .expect("the words read back");
+    let reply = read
+        .context
+        .0
+        .strip_prefix("MatrixReply.")
+        .expect("typed context");
+    let reply = Potential::<MatrixReply>::from(reply)
+        .actualize(&mut budget)
+        .expect("the reply metadata read back");
+    assert_eq!(reply.message_reference, message_reference());
+    assert_eq!(reply.subject_option, Some(Subject(subject.into())));
+    assert_eq!(read.text, Text(words.into()));
 }
 
 #[test]

@@ -10,13 +10,14 @@ use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
 use meta_signal_communication_nexus::{
-    Choosing, Listening, Living, MediaDirectory, MediaLimit, MediaStorage, Missed, Set, Untold_Data,
+    Choosing, Listening, Living, MediaDirectory, MediaLimit, MediaStorage, Missed, Set, Untaken,
+    Untold_Data,
 };
 use nexus::Unobserved;
 use signal_communication_nexus::{
     AnswerStatus, Answering as _, Attachment, AttachmentKind, Communication, Diagnostic, EventId,
-    FileName, FilePath, InboxMessage, InboxRequest, MatrixThread, MessageLimit, ReferencedReply,
-    ReplyTo, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
+    FileName, FilePath, InboxMessage, InboxRequest, MatrixFailure, MatrixThread, MessageLimit,
+    ReferencedReply, ReplyTo, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
 
 fn words(event: &str, sender: &str, place: Place, text: &str) -> Words {
@@ -63,6 +64,11 @@ fn batch_kept(nexus: &communication_nexus::Nexus<fake::Fake>) -> Option<Batch> {
 
 fn missed(nexus: &communication_nexus::Nexus<fake::Fake>) -> Vec<Missed> {
     nexus.read_intake().expect("readable").missed_vector
+}
+
+/// Flow's own refusal of the words.
+fn refused() -> Untaken {
+    Untaken::Answered(calls::StandardOutput("SendRefused.Unregistered".into()))
 }
 
 #[test]
@@ -266,7 +272,7 @@ fn an_unobserved_delivery_is_not_replayed_from_the_old_listen() {
         missed(&nexus),
         [Missed::Untold(Untold_Data {
             message_reference: delivered[0].message_reference.clone(),
-            diagnostic: Diagnostic("Unanswered".into()),
+            untaken: Untaken::Unobserved(Unobserved::Unanswered),
         })]
     );
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
@@ -293,16 +299,14 @@ fn an_undelivered_word_is_reported_and_the_listen_kept() {
         .deliveries
         .lock()
         .unwrap()
-        .push_back(Ok(Delivering_Data::Undelivered(Diagnostic(
-            "SendRefused".into(),
-        ))));
+        .push_back(Ok(Delivering_Data::Undelivered(refused())));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(
         missed(&nexus),
         [Missed::Untold(Untold_Data {
             message_reference: nexus.translator.delivered()[0].message_reference.clone(),
-            diagnostic: Diagnostic("SendRefused".into()),
+            untaken: refused(),
         })]
     );
     assert_eq!(batch_kept(&nexus), Some(Batch("b2".into())));
@@ -741,9 +745,7 @@ fn inbox_does_not_confuse_flow_delivery_or_matrix_send_with_verified_answer() {
     ]);
     nexus.translator.deliveries.lock().unwrap().extend([
         Ok(Delivering_Data::Delivered),
-        Ok(Delivering_Data::Undelivered(
-            signal_communication_nexus::Diagnostic("no Flow route".into()),
-        )),
+        Ok(Delivering_Data::Undelivered(refused())),
     ]);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
@@ -882,7 +884,7 @@ fn what_he_sends_beside_his_words_is_told_apart_from_them() {
         })
         .expect("a place kept");
     let saved = SavedFile::FilePath(FilePath("/srv/pictures/owl.jpg".into()));
-    let gone = SavedFile::Unavailable(Diagnostic("404".into()));
+    let gone = SavedFile::Unfetched(MatrixFailure::Unreached(Diagnostic("gone".into())));
     nexus.translator.pictures.lock().unwrap().extend([
         Ok(saved.clone()),
         Ok(gone.clone()),
@@ -902,7 +904,7 @@ fn what_he_sends_beside_his_words_is_told_apart_from_them() {
         (Text(String::new()), with(gone)),
         (
             Text(String::new()),
-            with(SavedFile::Unavailable(Diagnostic("Unanswered".into()))),
+            with(SavedFile::Unobserved(Unobserved::Unanswered)),
         ),
     ];
     assert_eq!(

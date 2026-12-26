@@ -11,17 +11,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
-    Access, AccessToken, Audience, Content, ContentUri, Deliver_Data, Delivering_Data,
-    DeliveryContext, Draw_Data, Drawing_Data, Emission, FetchPicture_Data, FlowSocket,
-    FlowSocketVariable, Hearing_Data, Height, Homeserver, IngressRouting, Listen_Data, Load_Data,
-    Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data, PostReading_Data, Posting_Data,
-    ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data,
-    Upload_Data, Uploading_Data, Width,
+    Access, AccessToken, Audience, Content, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
+    Drawing_Data, Emission, FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data,
+    Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data, PostReading_Data,
+    Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data,
+    Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
-    Answering as _, CallTimeout, Choosing, Credential, Device, Entry, FlowProgram, Listening,
-    Living, MatrixClient, Pause, Program, Renderer, SecretReader, Set, Unthreaded,
+    Answering as _, CallTimeout, Choosing, Credential, Device, Entry, Listening, Living, Pause,
+    Set, Unthreaded,
 };
 use nexus::Unobserved;
 use signal_communication_nexus::UserId;
@@ -280,16 +279,7 @@ pub fn nexus(scratch: &Scratch) -> Nexus<Fake> {
         std::sync::mpsc::channel().0,
     )
     .expect("a fresh Matrix");
-    Nexus::new(store, Fake::default(), ingress_routing())
-}
-
-pub fn ingress_routing() -> IngressRouting {
-    IngressRouting {
-        program: Program("/fixture/env".into()),
-        flow_socket_variable: FlowSocketVariable("FLOW_SOCKET".into()),
-        flow_socket: FlowSocket("/fixture/incumbent/flow.sock".into()),
-        delivery_context: DeliveryContext::ShortReference,
-    }
+    Nexus::new(store, Fake::default())
 }
 
 pub fn faculty(domain: &str) -> Faculty {
@@ -299,33 +289,16 @@ pub fn faculty(domain: &str) -> Faculty {
     }
 }
 
-pub fn renderer() -> Renderer {
-    Renderer {
-        program: Program("/run/current-system/sw/bin/communication-render".into()),
-        argument_vector: vec![],
-    }
-}
-
-pub fn matrix_client() -> MatrixClient {
-    MatrixClient(Program(
-        "/run/current-system/sw/bin/communication-matrix".into(),
-    ))
-}
-
 /// Every value set but `Unthreaded`, which is ready.
 pub fn configure(nexus: &Nexus<Fake>, choosing: Choosing) {
     for set in [
         Set::Credential(Credential::Password(Entry("matrix.org/machine".into()))),
-        Set::SecretReader(SecretReader("/run/current-system/sw/bin/gopass".into())),
         Set::Living(Living(LIVING.into())),
         Set::Device(Device("CommunicationNexus".into())),
-        Set::FlowProgram(FlowProgram("/home/li/.local/bin/flow".into())),
         Set::Listening(Listening(30)),
         Set::CallTimeout(CallTimeout(30)),
         Set::Pause(Pause(10)),
         Set::Choosing(choosing),
-        Set::Renderer(renderer()),
-        Set::MatrixClient(matrix_client()),
     ] {
         nexus.configure(&set).expect("a value kept");
     }

@@ -3,8 +3,8 @@ members = ["crates/communication-emission", "crates/communication-nexus", "crate
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "81eada66250d73d6cff96908bb9b8bdb570b36aa", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "577cfef0d245969f53f683e4d297d3f6a768bb87", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "ce20e326186bdcd32e5b443a5a1ca1bb37ee25f7", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "ec66aba70ddc1aa3a9a422477c3e30f28c4009f2", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
@@ -13,6 +13,10 @@ shared-translator = { package = "translator", git = "https://github.com/LiGoldra
 translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "b12f2e732ad79e92bcd8b08c7f794869d2b6557d", default-features = false }
 translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "b12f2e732ad79e92bcd8b08c7f794869d2b6557d", default-features = false }
 translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "b12f2e732ad79e92bcd8b08c7f794869d2b6557d", default-features = false }
+# The chosen translator (night/translator-chosen): how a program is called
+# and how its call ends, and the programs tuned.
+calls = { package = "translator-contract", git = "https://github.com/LiGoldragon/translator", rev = "9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163" }
+calling = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "9bfaef9aa0220d5b70388ea8e6eb90ef82b6a163" }
 communication-emission = { path = "crates/communication-emission" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
