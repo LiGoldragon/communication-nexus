@@ -106,7 +106,7 @@ impl Familial for StoredConfiguration {
         TableDescriptor::new(
             CONFIGURATION,
             FamilyName::new("communication-configuration"),
-            SchemaHash::for_label("communication-configuration-v5"),
+            SchemaHash::for_label("communication-configuration-v6"),
         )
     }
 }
@@ -144,9 +144,6 @@ pub trait Opening: Sized {
 
 impl Opening for Store {
     fn open(path: &Path, ended: Sender<Result<(), Diagnostic>>) -> Result<Self, Diagnostic> {
-        if let Some(directory) = path.parent() {
-            std::fs::create_dir_all(directory).map_err(|error| error.diagnostic())?;
-        }
         Self::opened(path, ended).map_err(|error| error.diagnostic())
     }
 }
@@ -260,7 +257,6 @@ impl Remembering for Store {
             .map_err(|error| error.diagnostic())?;
         match snapshot.records() {
             [] => Ok(Configuration {
-                text_budget_option: None,
                 credential_option: None,
                 living_option: None,
                 device_option: None,
@@ -448,6 +444,7 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir(&path).unwrap();
         let matrix = path.join("memory");
         let samples = [
             ("Ab-_", "$Ab-_rest"),

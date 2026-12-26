@@ -3,17 +3,18 @@
 
 #![cfg(feature = "emitting")]
 
-use calls::Timeout;
 use communication_emission::{
-    AccessToken, Caption, Content, ContentUri, Deliver_Data, FlowAnswer as _, FlowRequest as _,
-    Height, Homeserver, MessageContent as _, Picture, Post_Data, PostBody as _, PostRelation,
-    RoomId, Session, Shown_Data, Size, Thread_Data, ThreadPurpose, Width, Written_Data,
+    AccessToken, Caption, Content, ContentUri, Deliver_Data, FlowRequest as _, FlowTaking, Height,
+    Homeserver, MessageContent as _, Picture, Post_Data, PostBody as _, PostRelation, RoomId,
+    Session, Shown_Data, Size, Thread_Data, ThreadPurpose, Width, Written_Data,
 };
 use meta_signal_communication_nexus::{Device, Living};
 use signal_communication_nexus::{
     Attachment, AttachmentKind, Domain, Faculty, FileName, FilePath, MatrixThread,
     MessageReference, ReplyTo, Role, SavedFile, Subject, Text, ThreadRoom, ThreadRoot, UserId,
 };
+use translator::Worded as _;
+use translator_contract::Timeout;
 
 fn timeout() -> Timeout {
     Timeout(30_000)
@@ -132,7 +133,7 @@ fn only_flows_taking_of_a_notice_is_one() {
         ("SendRefused.Unregistered", false),
         ("", false),
     ] {
-        assert_eq!(answer.is_taking(), taken, "{answer}");
+        assert_eq!(FlowTaking::read(answer).is_ok(), taken, "{answer}");
     }
 }
 
@@ -155,8 +156,6 @@ fn a_text_without_a_subject_is_itself_alone() {
 #[test]
 fn multiline_words_reach_flow_verbatim() {
     use communication_emission::{FlowLiving, MatrixReply};
-    use datom_codec::{Actualizing as _, Budget, Potential};
-    use protos::ReaderBudget;
 
     let subject = "«Reset» rule";
     let words = "He said «go», then \\ and » alone.\nA second line.";
@@ -165,23 +164,13 @@ fn multiline_words_reach_flow_verbatim() {
         .strip_prefix("Send.{ { Code Communication } Living.")
         .and_then(|text| text.strip_suffix(" }"))
         .expect("one Flow Living request");
-    let mut budget = Budget {
-        remaining: 4096,
-        reader: ReaderBudget::try_from(4096usize).expect("a reader budget"),
-        depth: 0,
-        maximum_depth: 64,
-    };
-    let read = Potential::<FlowLiving>::from(living)
-        .actualize(&mut budget)
-        .expect("the words read back");
+    let read = FlowLiving::read(living).expect("the words read back");
     let reply = read
         .context
         .0
         .strip_prefix("MatrixReply.")
         .expect("typed context");
-    let reply = Potential::<MatrixReply>::from(reply)
-        .actualize(&mut budget)
-        .expect("the reply metadata read back");
+    let reply = MatrixReply::read(reply).expect("the reply metadata read back");
     assert_eq!(reply.message_reference, message_reference());
     assert_eq!(reply.subject_option, Some(Subject(subject.into())));
     assert_eq!(read.text, Text(words.into()));

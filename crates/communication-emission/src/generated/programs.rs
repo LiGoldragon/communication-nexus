@@ -13,28 +13,28 @@ extern crate alloc;
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct MatrixClient(pub core::option::Option<calls::Program>);
+pub struct MatrixClient(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct SecretReader(pub core::option::Option<calls::Program>);
+pub struct SecretReader(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Renderer(pub core::option::Option<calls::Program>);
+pub struct Renderer(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Flow(pub core::option::Option<calls::Program>);
+pub struct Flow(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -91,7 +91,7 @@ impl datom_codec::Keying for Request {
 pub struct MatrixCall {
     pub verb: Verb,
     pub request: Request,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -102,7 +102,7 @@ pub struct MatrixCall {
 pub struct SecretCall {
     pub entry: meta_signal_communication_nexus::Entry,
     pub secret_field: signal_communication_nexus::SecretField,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -130,7 +130,7 @@ impl datom_codec::Keying for Mermaid {
 )]
 pub struct RenderCall {
     pub mermaid: Mermaid,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -140,34 +140,34 @@ pub struct RenderCall {
 )]
 pub struct FlowCall {
     pub request: Request,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 const _: () = {
-    fn assert_matrixcall_processcallable<T: calls::ProcessCallable>() {}
+    fn assert_matrixcall_processcallable<T: translator_contract::ProcessCallable>() {}
     let _ = assert_matrixcall_processcallable::<MatrixCall>;
 };
 #[rustfmt::skip]
 const _: () = {
-    fn assert_secretcall_processcallable<T: calls::ProcessCallable>() {}
+    fn assert_secretcall_processcallable<T: translator_contract::ProcessCallable>() {}
     let _ = assert_secretcall_processcallable::<SecretCall>;
 };
 #[rustfmt::skip]
 const _: () = {
-    fn assert_rendercall_processcallable<T: calls::ProcessCallable>() {}
+    fn assert_rendercall_processcallable<T: translator_contract::ProcessCallable>() {}
     let _ = assert_rendercall_processcallable::<RenderCall>;
 };
 #[rustfmt::skip]
 const _: () = {
-    fn assert_flowcall_processcallable<T: calls::ProcessCallable>() {}
+    fn assert_flowcall_processcallable<T: translator_contract::ProcessCallable>() {}
     let _ = assert_flowcall_processcallable::<FlowCall>;
 };
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(8375972297044392324i64),
+    ::signal::ContractDigest(-1672597511959528784i64),
     &[
         ::signal_communication_nexus::DIGEST,
         ::meta_signal_communication_nexus::DIGEST,
-        ::calls::DIGEST,
+        ::translator_contract::DIGEST,
     ],
 );

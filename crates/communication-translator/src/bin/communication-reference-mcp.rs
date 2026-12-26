@@ -1,5 +1,5 @@
 use communication_translator::{
-    McpServer, ProcessSending, ReferenceSending, ReferenceTool, Serving as _, ToolReading as _,
+    McpServer, ReferenceSending, ReferenceTool, Serving as _, ToolReading as _,
 };
 
 fn main() -> std::process::ExitCode {
@@ -11,11 +11,11 @@ fn main() -> std::process::ExitCode {
         }
     };
     let server = McpServer {
-        tool: configuration.tool,
         sending: ReferenceSending {
             faculty: configuration.faculty,
-            sending: ProcessSending,
+            sending: configuration.tool.socket_path.clone(),
         },
+        tool: configuration.tool,
     };
     match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
         Ok(()) => std::process::ExitCode::SUCCESS,

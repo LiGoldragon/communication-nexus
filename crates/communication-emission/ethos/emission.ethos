@@ -2,7 +2,7 @@ Emission
 [ :signal_communication_nexus:[ Faculty Subject Text EventId Diagnostic UserId MessageReference FilePath ThreadRoot ReplyTo
                                Attachment SavedFile MatrixFailure SigningFailure DrawingFailure ]
   :meta_signal_communication_nexus:[ Credential Living Device Listening MediaStorage Untaken ]
-  :calls:[ Timeout ] ]
+  :translator_contract:[ Timeout ] ]
 [ SignIn.{ Credential Device Timeout }
   OpenRoom.{ Session Living Timeout }
   Survey.{ Session RoomId Timeout }

@@ -1,27 +1,22 @@
 //! The Communication Nexus as a tool a thread without a shell calls: an MCP
 //! server speaking newline-delimited JSON-RPC 2.0 on its standard input and
-//! output. Its one tool sends the datom it is given to the Nexus as the
-//! `communication` CLI does, through the same client, and answers with the
-//! datom the Nexus answers. Its texts are data: the one datom argument it is
+//! output. Its one tool writes the datom it is given to the translator's
+//! socket, as `say` does, and answers with the datom that comes back. Its texts are data: the one datom argument it is
 //! started with, a `Tool`.
 
-use std::io::{BufRead, Write};
-use std::process::ExitCode;
+use std::io::{BufRead, Read as _, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
 
-use communication_emission::Compacting as _;
-use communication_nexus::CommunicationNexus;
-use datom_codec::{Actualizing, Budget, Composing, Potential};
+use datom_codec::{Composing, Datomizable};
 use serde_json::{Map, Value, json};
 use signal_communication_nexus::{
     Communication, Faculty, InboxReplyReceipt, InboxRequest, Input, ReferencedReply, SendReceipt,
     Subject, ThreadPost, ThreadStart,
 };
-use translator_client::{
-    ConfigurationFile, ConfigurationLocating, InvocationRefusal, Invoking, RefusalReporting,
-    TextCommand, TextInvocation, TextLane, TextRequesting,
-};
+use translator::Worded as _;
 
-use crate::generated::mcp::{NewMessage, ReferenceRequest, Tool, ToolRequest};
+use crate::generated::mcp::{NewMessage, ReferenceRequest, SocketPath, Tool};
 
 /// The protocol's own words: the revision this server speaks, its methods,
 /// and the JSON-RPC error codes it answers with.
@@ -72,7 +67,7 @@ impl std::fmt::Display for ToolRefusal {
         match self {
             Self::Usage => write!(
                 formatter,
-                "expected one argument, the Tool datom: {{ «tool name» «tool description» «request description» }}"
+                "expected one argument, the Tool datom: {{ «translator socket» «tool name» «tool description» «request description» }}"
             ),
             Self::Invalid(reason) => {
                 write!(formatter, "the argument is not a Tool datom: {reason}")
@@ -88,41 +83,13 @@ pub trait ToolReading: Sized {
     fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Self, ToolRefusal>;
 }
 
-impl<Configuration: Composing> ToolReading for Configuration {
+impl<Configuration: Composing + Datomizable> ToolReading for Configuration {
     fn from_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Self, ToolRefusal> {
         let (Some(text), None) = (arguments.next(), arguments.next()) else {
             return Err(ToolRefusal::Usage);
         };
-        read_datom(&text).map_err(ToolRefusal::Invalid)
+        Self::read(&text).map_err(|error| ToolRefusal::Invalid(error.word()))
     }
-}
-
-fn read_datom<Value: Composing>(text: &str) -> Result<Value, String> {
-    let mut budget = Budget {
-        remaining: i64::try_from(signal::MAXIMUM_SIGNAL_BYTES).expect("Signal's bound fits i64"),
-        reader: protos::ReaderBudget::try_from(signal::MAXIMUM_SIGNAL_BYTES)
-            .expect("Signal's bound fits the reader budget"),
-        depth: 0,
-        maximum_depth: i64::try_from(signal::MAXIMUM_SIGNAL_DEPTH)
-            .expect("Signal's depth fits i64"),
-    };
-    Potential::<Value>::from(text.trim())
-        .actualize(&mut budget)
-        .map_err(|error| format!("{error:?}"))
-}
-
-/// The command and the tool take the same requests.
-pub fn run_reference_command(mut arguments: impl Iterator<Item = String>) -> ExitCode {
-    let (Some(text), None) = (arguments.next(), arguments.next()) else {
-        let refusal = InvocationRefusal::Usage;
-        eprintln!("{}", refusal.text::<CommunicationNexus>());
-        return ExitCode::from(InvocationRefusal::EXIT);
-    };
-    if let Err(reason) = read_datom::<ToolRequest>(&text) {
-        eprintln!("{reason}");
-        return ExitCode::from(InvocationRefusal::EXIT);
-    }
-    TextInvocation::run::<CommunicationNexus>(TextLane::PublicText, std::iter::once(text))
 }
 
 /// A tool as `tools/list` lists it.
@@ -148,61 +115,27 @@ impl ToolListing for Tool {
 }
 
 /// What carries one request datom to the Nexus and brings its answer back:
-/// the answer datom, or the text of what went wrong.
+/// the answer datom, or why none came.
 pub trait RequestSending {
     fn send(&self, request: &str) -> Result<String, String>;
 }
 
-/// A request sent through the client the CLI uses: the place the
-/// configuration file names, the public text lane, every answer read until
-/// the translator ends them, one to a line.
-pub trait Exchanging {
-    fn exchange(&self, request: &str) -> Result<String, String>;
-}
-
-impl Exchanging for ConfigurationFile {
-    fn exchange(&self, request: &str) -> Result<String, String> {
-        read_datom::<ToolRequest>(request)?;
-        let invocation = TextInvocation::from_arguments::<CommunicationNexus>(
-            TextLane::PublicText,
-            std::iter::once(request.to_owned()),
-            self,
-        )
-        .map_err(|refusal| refusal.text::<CommunicationNexus>())?;
-        let mut answers = Vec::new();
-        invocation
-            .client
-            .request_stream(&invocation.text, |answer| {
-                answers.push(answer.to_owned());
-                true
+/// The translator's socket: the datom is written to it, and what it answers
+/// is read to its end.
+impl RequestSending for SocketPath {
+    fn send(&self, request: &str) -> Result<String, String> {
+        let mut answer = String::new();
+        UnixStream::connect(&self.0)
+            .and_then(|mut stream| {
+                stream.write_all(request.as_bytes())?;
+                stream.shutdown(Shutdown::Write)?;
+                stream.read_to_string(&mut answer)
             })
-            .map_err(|error| error.to_string())?;
-        Ok(answers.join("\n"))
-    }
-}
-
-/// The configuration the process finds, read at each call: from its
-/// `XDG_CONFIG_HOME` and its `HOME`, as the CLI reads it.
-pub struct ProcessSending;
-
-impl RequestSending for ProcessSending {
-    fn send(&self, request: &str) -> Result<String, String> {
-        ConfigurationFile::of_process::<CommunicationNexus>()
-            .map_err(|refusal| {
-                InvocationRefusal::Configuration(refusal).text::<CommunicationNexus>()
-            })?
-            .exchange(request)
-    }
-}
-
-/// A configuration file named outright, read at each call.
-pub struct FileSending {
-    pub configuration: ConfigurationFile,
-}
-
-impl RequestSending for FileSending {
-    fn send(&self, request: &str) -> Result<String, String> {
-        self.configuration.exchange(request)
+            .map_err(|error| format!("{}: {error}", self.0))?;
+        if answer.is_empty() {
+            return Err("no answer came".into());
+        }
+        Ok(answer)
     }
 }
 
@@ -220,7 +153,7 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
             faculty: self.faculty.clone(),
             message_reference,
         };
-        let input = match read_datom::<ReferenceRequest>(request)? {
+        let input = match ReferenceRequest::read(request).map_err(|error| error.word())? {
             ReferenceRequest::Inbox(message_limit) => Input::Inbox(InboxRequest {
                 faculty,
                 message_limit,
@@ -259,7 +192,7 @@ impl<Sending: RequestSending> RequestSending for ReferenceSending<Sending> {
                 Input::VerifyThreadPost(receipt(reference))
             }
         };
-        self.sending.send(&input.compact_text())
+        self.sending.send(&input.word())
     }
 }
 

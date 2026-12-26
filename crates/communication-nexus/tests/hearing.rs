@@ -68,7 +68,9 @@ fn missed(nexus: &communication_nexus::Nexus<fake::Fake>) -> Vec<Missed> {
 
 /// Flow's own refusal of the words.
 fn refused() -> Untaken {
-    Untaken::Answered(calls::StandardOutput("SendRefused.Unregistered".into()))
+    Untaken::Answered(translator_contract::StandardOutput(
+        "SendRefused.Unregistered".into(),
+    ))
 }
 
 #[test]

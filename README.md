@@ -6,17 +6,21 @@ what it has for him; the Nexus posts it to him as the root of a Matrix thread
 of its own, so that he is pinged; his reply in that Matrix thread comes back
 to the thread that asked, through Flow, as his words: a `Living` request.
 
-A Nexus of architecture 1 (vision:nexus:1), on the nexus core's shared
-serving layer and the shared translator. Its contracts are
+A Nexus of architecture 1 (vision:nexus:1), in two programs: the Nexus, which
+speaks Signal alone, and its translator, on the libraries of the chosen
+[translator](https://github.com/LiGoldragon/translator). Its contracts are
 [signal-communication-nexus](https://github.com/LiGoldragon/signal-communication-nexus)
 and [meta-signal-communication-nexus](https://github.com/LiGoldragon/meta-signal-communication-nexus).
 
 ## How a thread reaches him
 
 ```sh
-communication 'CommunicateReferenced.{ { Code Communication } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
+say translator 'CommunicateReferenced.{ { Code Communication } «The reset rule» «Reset.2 is published; it holds one question for you.» }'
 CommunicatedReferenced.m01ab23cd
 ```
+
+`translator` is the translator's socket in the place it runs in: from anywhere
+else it is its path. `say` writes the datom to it, and prints what comes back.
 
 The text is Markdown. His client shows it formatted, under the subject in
 bold; its plain body is the subject, then the text as written. No post names
@@ -45,7 +49,7 @@ Living.{ Unbound abcd ReplyHandle.CAp- «Is this ready?» }
 To answer there, copy the whole reference:
 
 ```sh
-communication 'Reply.{ CAp- { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
+say translator 'Reply.{ CAp- { { Code Communication } «The reset rule» «Yes, it is ready.» } }'
 Replied.0001
 ```
 
@@ -67,10 +71,11 @@ than a thread, his event is the root of the thread the reply starts.
 ## Direct Matrix tool
 
 A shell-free caller starts the stdio MCP program `communication-reference-mcp`.
-Its one argument is `{ <Tool> <Faculty> }`, for example:
+Its one argument is `{ <Tool> <Faculty> }`, the Tool beginning with the
+translator's socket, for example:
 
 ```datom
-{ { direction_matrix «Read Matrix messages and post by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, VerifyReply.<receipt>, Send.Room.<text>, Send.Thread.<description>, Send.InThread.{ <thread> <text> }, VerifySend.<thread-or-room-receipt>, or VerifyThreadPost.<receipt>.» } { Direction System } }
+{ { /home/li/.local/state/nexus/communication/translator direction_matrix «Read Matrix messages and post by short reference.» «Inbox.<limit>, Reply.{ <reference> <subject> <text> }, VerifyReply.<receipt>, Send.Room.<text>, Send.Thread.<description>, Send.InThread.{ <thread> <text> }, VerifySend.<thread-or-room-receipt>, or VerifyThreadPost.<receipt>.» } { Direction System } }
 ```
 
 The tool accepts a single JSON argument `request`. No shell, file handoff,
@@ -120,7 +125,7 @@ messages were answered or replay the old timeline.
 ## A file, as a thread of its own
 
 ```sh
-communication 'CommunicateFileReferenced.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
+say translator 'CommunicateFileReferenced.{ { { Code Communication } «The mautrix fit» «What Hermes uses, and how mautrix-go would fit the Nexus.» } /home/li/primary/flows/a30ae3/mautrix-fit.md }'
 CommunicatedFileReferenced.d0-L
 ```
 
@@ -161,25 +166,24 @@ outcome. `Empty` is the refusal of a thing with nothing in it to post.
 
 ## A thread without a shell: the MCP
 
-`communication-mcp` is the same client as `communication`, offered to a
-thread that has no shell as an MCP server: newline-delimited JSON-RPC 2.0 on
-its standard input and output, protocol version `2025-06-18`, one tool. It
-is built from the same source and version as the CLI, and sends as the CLI
-does: the place its configuration names, the public text lane.
+`communication-mcp` is `say` for a thread that has no shell, as an MCP
+server: newline-delimited JSON-RPC 2.0 on its standard input and output,
+protocol version `2025-06-18`, one tool.
 
-Its texts are data. It takes one datom argument, its `Tool`, the name of the
-tool, what the tool is for, and what its argument is:
+Its texts are data. It takes one datom argument, its `Tool`: the translator's
+socket, the name of the tool, what the tool is for, and what its argument is:
 
 ```sh
-communication-mcp '{ communicate «Hands the living a thing to read; his reply comes back to the thread as his words.» «One short-reference Communication request datom, as a string.» }'
+communication-mcp '{ /home/li/.local/state/nexus/communication/translator communicate «Hands the living a thing to read; his reply comes back to the thread as his words.» «One short-reference Communication request datom, as a string.» }'
 ```
 
 The tool takes one argument, `request`: one short-reference request datom, as a string, for
 example
 `CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }`. It
-returns the datom the Nexus answers, as text; a datom that cannot be
-encoded, or a Nexus that cannot be reached, comes back as text with
-`isError: true`, and the server goes on. A missing or unreadable argument
+returns what the translator answers, as text: the datom of the Nexus, or why
+the request could not be read. A translator that is not there, or that gives no
+answer, comes back as text with `isError: true`, and the server goes on. A
+missing or unreadable argument
 stops it at start, on standard error, with a non-zero exit.
 
 The threads get it once Flow hands it to them (a Flow change to come after
@@ -191,9 +195,8 @@ allows it.
 | crate | what it holds |
 |---|---|
 | `communication-emission` | the Emission in Ethos, and under the feature `emitting` the programs the translator is tuned to, the call of each, its `ProcessCallable`, and each emission's `Emittable`: the calls it makes and how their answers are read |
-| `communication-nexus` | the Nexus: its Matrix and its Library in Ethos, the store, the carrying and the hearing |
-| `communication-nexus-daemon` | the daemon `communication-nexus`, served on the shared layer |
-| `communication-translator` | the translator `communication-translator`, served on the shared translator, the CLIs `communication`, `communication-mcp` and `communication-meta`, `say`, which says one datom to a socket, the pair launcher, and the chart renderer `communication-render` |
+| `communication-nexus` | the Nexus, the program `communication-nexus`: its Matrix and its Library in Ethos, the store, the carrying and the hearing. No text is read or written in it |
+| `communication-translator` | the translator, the program `communication-translator`; `say`, a copy of the translator repository's; the tools `communication-mcp` and `communication-reference-mcp`; and the chart renderer `communication-render` |
 | `matrix/` | the Matrix client `communication-matrix`, in Go on mautrix-go |
 
 The Nexus holds no word of Matrix's or Flow's, and names no program. Each
@@ -228,11 +231,11 @@ told, never what it wrote.
 
 An emission the Nexus could not carry to its translator and read the answer
 of is `Unobserved`, and is never one of the translator's outcomes: it is
-`Unsubmitted` when the translator's socket was not reached, `Rejection` when
-the translator answered that it rejected the frame (`Unadmitted` or
-`Undecodable`), and `Unanswered` when no answer could be read. Before
-anything is posted it is answered `Unobserved`, and is not a refusal; of a post
-it is told in `Unfinished`.
+`Unsubmitted` when the translator's socket was not reached,
+`Rejection.Undecodable` when the translator could not read the emission, and
+`Unanswered` when no answer could be read. Before anything is posted it is
+answered `Unobserved`, and is not a refusal; of a post it is told in
+`Unfinished`.
 
 ## What the Nexus does
 
@@ -317,29 +320,66 @@ how its call ended.
 Set one value at a time on the meta socket, kept in the Matrix:
 
 ```sh
-communication-meta 'Configure.Credential.Password.matrix.org/machine'
-communication-meta 'Configure.Credential.AccessToken.matrix.org/machine'
-communication-meta 'Configure.Living.@li:matrix.org'
-communication-meta 'Configure.Device.CommunicationNexus'
-communication-meta 'Configure.Listening.30'
-communication-meta 'Configure.CallTimeout.30'
-communication-meta 'Configure.Pause.10'
-communication-meta 'Configure.Choosing.Everyone'
-communication-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
-communication-meta 'Configure.Unthreaded.None'
-communication-meta 'Configure.Unthreaded.Some.{ Direction System }'
-communication-meta 'ConfigureMedia.{ /home/li/pictures/matrix 20000000 }'
-communication-meta 'Show'
+say translator-meta 'Configure.Credential.Password.matrix.org/machine'
+say translator-meta 'Configure.Credential.AccessToken.matrix.org/machine'
+say translator-meta 'Configure.Living.@li:matrix.org'
+say translator-meta 'Configure.Device.CommunicationNexus'
+say translator-meta 'Configure.Listening.30'
+say translator-meta 'Configure.CallTimeout.30'
+say translator-meta 'Configure.Pause.10'
+say translator-meta 'Configure.Choosing.Everyone'
+say translator-meta 'Configure.Choosing.Listed.[ { Code Communication } ]'
+say translator-meta 'Configure.Unthreaded.None'
+say translator-meta 'Configure.Unthreaded.Some.{ Direction System }'
+say translator-meta 'ConfigureMedia.{ /home/li/pictures/matrix 20000000 }'
+say translator-meta 'Show'
+```
+
+## The place
+
+Both programs run in one directory, the place, and every name they use is a
+name in it:
+
+| name | what it is |
+|---|---|
+| `translator`, `translator-meta` | a datom in, a datom out: a request, a setting |
+| `tuning` | the translator's own programs, a datom in and out |
+| `nexus`, `nexus-meta` | the same two in Signal, for the translator and for another Nexus |
+| `communication.matrix` | what the Nexus keeps |
+| `programs.signal` | what the translator is tuned to |
+
+The place is this Nexus's alone, and nobody else may enter it (0700): that is
+all that keeps anyone out. Each program is a unit, and the two are always of
+one build. A socket that is still there is not taken over, so each unit removes
+its own before a start. The Nexus is started after the translator, and so is
+stopped before it:
+
+```ini
+[Unit]
+Description=The translator of the Communication Nexus
+[Service]
+WorkingDirectory=%S/nexus/communication
+ExecStartPre=rm -f translator translator-meta tuning
+ExecStart=/nix/store/…-communication-nexus/bin/communication-translator
+Restart=on-failure
+```
+
+```ini
+[Unit]
+Description=The Communication Nexus
+After=communication-translator.service
+[Service]
+WorkingDirectory=%S/nexus/communication
+ExecStartPre=rm -f nexus nexus-meta
+ExecStart=/nix/store/…-communication-nexus/bin/communication-nexus
+Restart=on-failure
 ```
 
 ## The programs
 
-The translator runs in one place, the directory it is started in: the unit
-gives it the Nexus's state directory as its `WorkingDirectory`. It serves the
-socket `tuning` there, and keeps what it is tuned to in `programs.signal`; a
-start does not take the place of a socket that is still there, so the unit
-removes `tuning` before it. The four programs are tuned together, each a name
-or a path and the words it always takes, or `None`:
+The translator is tuned to its programs on the socket `tuning`, and keeps them
+in `programs.signal`. The four are tuned together, each a name or a path and
+the words it always takes, or `None`:
 
 ```sh
 say tuning '{
@@ -376,10 +416,9 @@ in memory, and never writes either anywhere.
 ## Departure from the vision
 
 Between two Nexuses there is Signal (vision:nexus:1). His words reach Flow as
-the text of Flow's own client, through the translator: the shared serving
-layer this Nexus stands on and Flow's contract are built on two different
-revisions of Signal, and one daemon cannot speak both as one contract. The
-edge becomes Signal when they share one.
+the text of Flow's own client, through the translator: the Flow that runs is
+on another revision of Signal. Once it stands on the same translator, the
+Nexus says them on its socket, `../flow/nexus`, itself.
 
 The Matrix client runs once a call, as Direction ruled (t5t7), where the fit
 it was laid out by (mautrix-fit §3) had the translator start one client and
@@ -394,7 +433,7 @@ crypto would encrypt inside the Matrix client's `send` and decrypt inside its
 
 ## The intake
 
-`communication-meta HoldIntake` closes the intake: a post or a verification is
+`say translator-meta HoldIntake` closes the intake: a post or a verification is
 refused, `Held`, and nothing of his is heard, until `ResumeIntake`.
 `Inbox` is answered all the same. What a listen brings while the intake is
 held is dropped, and heard again after. Both, and `ReadIntake`, answer
@@ -404,8 +443,7 @@ account that wrote in the room and is not his, and each time that a listen
 left older messages out. It is all in memory: every start is open, with
 nothing missed.
 
-A stop (SIGTERM, SIGINT) closes the intake, lets the requests that were
-taken in end, and ends the daemon: a listen that is waiting is not waited
-for. The launcher keeps the translator up until then, which in systemd needs
-`KillMode=mixed`. A write that the store refuses ends the daemon the same
-way, with its error, and the unit starts it again.
+A stop (SIGTERM) closes the intake, answers the requests that were taken in,
+and ends the Nexus: a listen that is waiting is not waited for. A write that
+the store refuses ends it the same way, with its error, and its unit starts it
+again.

@@ -14,6 +14,24 @@ extern crate alloc;
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 #[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
+pub struct SocketPath(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for SocketPath {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct ToolName(pub alloc::string::String);
 #[cfg(feature = "datom")]
 #[rustfmt::skip]
@@ -68,6 +86,7 @@ impl datom_codec::Keying for RequestDescription {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Tool {
+    pub socket_path: SocketPath,
     pub tool_name: ToolName,
     pub tool_description: ToolDescription,
     pub request_description: RequestDescription,
@@ -81,25 +100,6 @@ pub struct Tool {
 pub struct ReferenceTool {
     pub tool: Tool,
     pub faculty: signal_communication_nexus::Faculty,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum ToolRequest {
-    CommunicateReferenced(signal_communication_nexus::Communication),
-    Reply(signal_communication_nexus::ReferencedReply),
-    CommunicateFileReferenced(signal_communication_nexus::FileCommunication),
-    Inbox(signal_communication_nexus::InboxRequest),
-    VerifyReply(signal_communication_nexus::MessageReference),
-    ReplyToInbox(signal_communication_nexus::ReferencedReply),
-    VerifyInboxReply(signal_communication_nexus::InboxReplyReceipt),
-    VerifySend(signal_communication_nexus::SendReceipt),
-    StartThread(signal_communication_nexus::ThreadStart),
-    PostInThread(signal_communication_nexus::ThreadPost),
-    VerifyThreadPost(signal_communication_nexus::SendReceipt),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -149,6 +149,6 @@ pub enum ReferenceRequest {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(6886578283030286924i64),
+    ::signal::ContractDigest(6071511660038017397i64),
     &[::signal_communication_nexus::DIGEST],
 );

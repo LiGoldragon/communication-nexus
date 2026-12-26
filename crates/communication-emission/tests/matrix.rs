@@ -6,7 +6,6 @@
 
 mod place;
 
-use calls::{ExitCode, ProcessCallable as _, Timeout};
 use communication_emission::{
     AccessToken, Batch, Hearable as _, Hearing_Data_Heard_Data, Homeserver, MatrixCall,
     MatrixClient, Place, Programs, Request, RoomId, Session, Syncing as _, Timeline, Verb, Words,
@@ -18,6 +17,7 @@ use signal_communication_nexus::{
     Attachment, AttachmentKind, CallFailure, EventId, FailedTool_Data, FileName, MatrixFailure,
     ReplyTo, SavedFile, Text, ThreadRoot, UserId,
 };
+use translator_contract::{ExitCode, ProcessCallable as _, Timeout};
 
 const ROOM: &str = "!chat:example.org";
 
@@ -270,7 +270,7 @@ fn a_client_that_failed_or_was_never_tuned_is_told_as_the_call_ended() {
         Err(MatrixFailure::CallFailure(CallFailure::FailedTool(
             FailedTool_Data {
                 exit_code: ExitCode(2),
-                standard_error: calls::StandardError("no such verb\n".into()),
+                standard_error: translator_contract::StandardError("no such verb\n".into()),
             }
         )))
     );

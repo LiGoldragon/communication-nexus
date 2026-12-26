@@ -1,31 +1,20 @@
-//! What the translator writes as text: a value as one line of Datom, the
-//! body of a post, plain and as the HTML his client shows, and the request
-//! that carries his words to Flow.
+//! What the translator writes as text: the body of a post, plain and as the
+//! HTML his client shows, and the request that carries his words to Flow.
 
 use crate::Markdown;
 use crate::{
     Content, Deliver_Data, Post_Data, PostRelation, Shown_Data, Thread_Data, ThreadPurpose,
     Written_Data,
 };
-use datom_codec::{Actualizing as _, Budget, Datomizable, Potential, Variantizing as _};
-use protos::{Compactable as _, Protosizable as _, ReaderBudget};
+use datom_codec::{Datomizable as _, Variantizing as _};
+use protos::{Compactable as _, Protosizable as _};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 use signal_communication_nexus::Text;
+use translator::Worded as _;
 
-use crate::generated::flow::{Context, FlowLiving, FlowTaking, MatrixReply};
+use crate::generated::flow::{Context, FlowLiving, MatrixReply};
 use crate::picturing::Png;
-
-/// A value as Datom text on one line, quoted as the codec quotes it.
-pub trait Compacting {
-    fn compact_text(&self) -> String;
-}
-
-impl<Value: Datomizable> Compacting for Value {
-    fn compact_text(&self) -> String {
-        self.datomize(Vec::new()).protosize().compact()
-    }
-}
 
 /// What is written as the living reads it: under its subject where it has
 /// one, or alone. No post names the faculty: his reply goes back to the
@@ -177,27 +166,8 @@ impl FlowRequest for Deliver_Data {
         };
         format!(
             "Send.{{ {} Living.{} }}",
-            self.faculty.compact_text(),
-            living.compact_text()
+            self.faculty.word(),
+            living.word()
         )
-    }
-}
-
-/// Whether an answer of the Flow program's is Flow's taking of the request.
-pub trait FlowAnswer {
-    fn is_taking(&self) -> bool;
-}
-
-impl FlowAnswer for str {
-    fn is_taking(&self) -> bool {
-        let mut unbounded = Budget {
-            remaining: i64::MAX,
-            reader: ReaderBudget::try_from(i64::MAX as usize).expect("Protos takes i64::MAX"),
-            depth: 0,
-            maximum_depth: i64::MAX,
-        };
-        Potential::<FlowTaking>::from(self)
-            .actualize(&mut unbounded)
-            .is_ok()
     }
 }

@@ -2,8 +2,8 @@
 //! but `Unthreaded` is set. Where his words in no thread go is ready unset,
 //! as nowhere.
 
-use calls::Timeout;
 use meta_signal_communication_nexus::{Configuration, Set, Unthreaded};
+use translator_contract::Timeout;
 
 use crate::generated::library::ReadyConfiguration;
 
@@ -34,10 +34,6 @@ pub trait Applying {
 impl Applying for Configuration {
     fn applied(self, set: Set) -> Self {
         match set {
-            Set::TextBudget(value) => Self {
-                text_budget_option: Some(value),
-                ..self
-            },
             Set::Credential(value) => Self {
                 credential_option: Some(value),
                 ..self

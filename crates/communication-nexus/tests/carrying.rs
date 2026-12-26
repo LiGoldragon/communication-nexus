@@ -2,7 +2,6 @@
 
 mod fake;
 
-use calls::Stopped;
 use communication_nexus::emission::{
     Access, Audience, Batch, Caption, Content, ContentUri, Drawing_Data, Emission, Hearing_Data,
     Hearing_Data_Heard_Data, Height, Picture, Place, PostRelation, Posting_Data, RoomId,
@@ -19,6 +18,7 @@ use signal_communication_nexus::{
     ReferencedReply, Refusal, Refused_Data, ReplyTo, Subject, Text, ThreadPost, ThreadRoom,
     ThreadRoot, ThreadStart, Unfinished_Data, UserId,
 };
+use translator_contract::Stopped;
 
 const CHART: &str = "graph TD\n  A[Question] --> B[Answer]\n";
 const TWO_CHARTS: &str =

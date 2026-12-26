@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use datom_codec::{Actualizing, Budget, Composing, Potential};
+use translator::Worded as _;
 
 use crate::generated::render::{Engine, Look};
 
@@ -47,29 +47,6 @@ impl std::fmt::Display for RenderRefusal {
 
 impl std::error::Error for RenderRefusal {}
 
-/// A value read from one datom argument, within Signal's own bounds as the
-/// CLIs' configuration is.
-pub trait DatomReading: Sized {
-    fn from_datom(text: &str) -> Result<Self, String>;
-}
-
-impl<Value: Composing> DatomReading for Value {
-    fn from_datom(text: &str) -> Result<Self, String> {
-        let mut budget = Budget {
-            remaining: i64::try_from(signal::MAXIMUM_SIGNAL_BYTES)
-                .expect("Signal's bound fits i64"),
-            reader: protos::ReaderBudget::try_from(signal::MAXIMUM_SIGNAL_BYTES)
-                .expect("Signal's bound fits the reader budget"),
-            depth: 0,
-            maximum_depth: i64::try_from(signal::MAXIMUM_SIGNAL_DEPTH)
-                .expect("Signal's depth fits i64"),
-        };
-        Potential::<Value>::from(text.trim())
-            .actualize(&mut budget)
-            .map_err(|error| format!("{error:?}"))
-    }
-}
-
 /// What the program is started with: how to draw, and how the chart looks.
 pub struct Renderer {
     pub engine: Engine,
@@ -93,13 +70,13 @@ impl RendererReading for Renderer {
             return Err(RenderRefusal::Usage);
         };
         Ok(Self {
-            engine: Engine::from_datom(&engine).map_err(|reason| RenderRefusal::Invalid {
+            engine: Engine::read(&engine).map_err(|error| RenderRefusal::Invalid {
                 argument: "Engine",
-                reason,
+                reason: error.word(),
             })?,
-            look: Look::from_datom(&look).map_err(|reason| RenderRefusal::Invalid {
+            look: Look::read(&look).map_err(|error| RenderRefusal::Invalid {
                 argument: "Look",
-                reason,
+                reason: error.word(),
             })?,
             output: PathBuf::from(output),
         })

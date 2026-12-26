@@ -8,16 +8,6 @@
     let
       lib = base.inputs.nixpkgs.lib;
       cargoNix = ./Cargo.nix;
-      # What the pair launcher starts both processes with: the admission
-      # every frame between them is read and written within, and the text
-      # budget the translator reads within.
-      pairing = {
-        frameDeadlineMilliseconds = 70000;
-        frameCapacityBytes = 8388608;
-        retryDelayMilliseconds = 25;
-        textNodeLimit = 1048576;
-        textDepthLimit = 64;
-      };
       # How the renderer's browser is driven: the shortest window it paints
       # whole, in CSS pixels; headless Chromium leaves a shorter window's
       # lower rows blank.
@@ -29,13 +19,15 @@
         let
           pkgs = base.lib.contexts.${system}.pkgs;
           composed = base.lib.workspace.${system} { inherit cargoNix; };
-          # A member built with the features its binaries are written for:
-          # the daemon's plain, the translator's with text.
-          daemon = composed.binaries "communication-nexus-daemon" [ ];
-          built = composed.binaries "communication-translator" [ "default" "text" ];
+          nexus = composed.binaries "communication-nexus" [ ];
+          # Everything here that reads or writes text: the translator, the
+          # tools of a thread without a shell, `say`, and the drawing program.
+          text = composed.binaries "communication-translator" [ "default" ];
           translator = pkgs.runCommand "communication-translator" { } ''
             mkdir -p "$out/bin"
-            cp ${built}/bin/communication-translator "$out/bin/communication-translator"
+            for executable in communication-translator communication-mcp communication-reference-mcp say; do
+              cp ${text}/bin/$executable "$out/bin/$executable"
+            done
           '';
           # The Mermaid bundle the book tools draw with, and the browser that
           # runs it.
@@ -55,56 +47,33 @@
             vendorHash = "sha256-5za1SlmLDzo1YbnQ+vlaMZRG4l/9dEavO9SYoyBBbFc=";
             env.CGO_ENABLED = "0";
           };
-          cli = pkgs.runCommand "communication-nexus-cli" { } ''
-            mkdir -p "$out/bin" "$out/libexec"
-            for executable in communication communication-mcp communication-reference-mcp communication-meta say; do
-              cp ${built}/bin/$executable "$out/bin/$executable"
-            done
-            cp ${built}/bin/communication-pair "$out/libexec/communication-pair-launcher"
-            cp ${built}/bin/communication-render "$out/libexec/communication-render-launcher"
-          '';
-          pair = pkgs.writeShellScriptBin "communication-pair" ''
-            if [[ $# -ne 1 ]]; then
-              echo "usage: communication-pair '<Place>'" >&2
-              exit 64
-            fi
-            exec ${cli}/libexec/communication-pair-launcher "$1" \
-              ${daemon}/bin/communication-nexus \
-              ${translator}/bin/communication-translator \
-              ${toString pairing.frameDeadlineMilliseconds} \
-              ${toString pairing.frameCapacityBytes} \
-              ${toString pairing.retryDelayMilliseconds} \
-              ${toString pairing.textNodeLimit} \
-              ${toString pairing.textDepthLimit}
-          '';
           # The chart renderer: the Engine datom is the browser, the flags
           # every run of it takes, the bundle and the window floor; its one
           # argument is the Look, a word the translator is tuned with.
           renderer = pkgs.writeShellScriptBin "communication-render" ''
-            exec ${cli}/libexec/communication-render-launcher \
+            exec ${text}/bin/communication-render \
               '{ ${browser}/bin/chromium [ --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-extensions --disable-sync «--host-resolver-rules=MAP * ~NOTFOUND» --virtual-time-budget=15000 ] ${mermaid} ${toString rendering.windowFloor} }' \
               "$@"
           '';
           default = pkgs.symlinkJoin {
             name = "communication-nexus";
-            paths = [ daemon translator cli pair renderer matrix ];
+            paths = [ nexus translator renderer matrix ];
           };
         in
         {
-          inherit daemon translator cli pair renderer matrix default;
-          # The member's own package is its binaries with text, never with
-          # default features alone.
-          communication-translator = built;
+          inherit translator renderer matrix default;
+          # Each member's own package is its binaries.
+          communication-nexus = nexus;
+          communication-translator = text;
         }
       );
       workspace = base.lib.workspaceOutputs {
         inherit cargoNix;
-        # The translator's lanes, its process and its CLIs are written for
-        # text, so its tests are built with it.
+        # The Nexus takes the emissions' types alone; their tests are of what
+        # the translator does with them.
         memberChecks =
           { check, ... }:
           {
-            communication-translator = check "communication-translator" [ "default" "text" ];
             communication-emission = check "communication-emission" [ "default" "emitting" ];
           };
         extraChecks =
@@ -113,16 +82,15 @@
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \
-                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,inbox,intake,naming,nexus,parting,referencing,store,surveying,unfolding}.rs \
+                communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,inbox,intake,main,nexus,parting,referencing,store,surveying,unfolding}.rs \
                 communication-nexus/tests/{carrying,hearing,parting,unfolding}.rs \
                 communication-nexus/tests/fake/mod.rs \
                 communication-emission/src/{lib,calling,emitting,markdown,matrix,picturing,texting}.rs \
                 communication-emission/tests/{calling,drawing,matrix,surveying,texting}.rs \
                 communication-emission/tests/place/mod.rs \
-                communication-translator/src/{lib,mcp,rendering,translating}.rs \
-                communication-translator/src/bin/{communication,communication-mcp,communication-reference-mcp,communication-meta,communication-translator,communication-pair,communication-render,say}.rs \
-                communication-translator/tests/mcp.rs \
-                communication-nexus-daemon/src/{lib,bootstrap,emitting,main,serving}.rs
+                communication-translator/src/{lib,main,mcp,rendering}.rs \
+                communication-translator/src/bin/{communication-mcp,communication-reference-mcp,communication-render,say}.rs \
+                communication-translator/tests/mcp.rs
               touch "$out"
             '';
             generated = pkgs.runCommand "communication-nexus-generated" {

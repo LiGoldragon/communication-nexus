@@ -5,11 +5,11 @@
 
 mod place;
 
-use calls::{ExitCode, ProcessCallable as _, StandardOutput, Timeout};
 use communication_emission::{Flow, FlowCall, Programs, Request, SecretCall, SecretReader};
 use meta_signal_communication_nexus::{Entry, Untaken};
 use place::{Place, none, shell};
 use signal_communication_nexus::{CallFailure, SecretFailure, SecretField};
+use translator_contract::{ExitCode, ProcessCallable as _, StandardOutput, Timeout};
 
 const TIMEOUT: Timeout = Timeout(30_000);
 

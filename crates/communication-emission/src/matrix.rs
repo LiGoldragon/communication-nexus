@@ -4,12 +4,12 @@
 //! client program makes every call; the access token goes to it on its
 //! standard input alone and is never written into a failure.
 
-use calls::{ProcessCallable as _, Timeout};
 use serde_json::{Value, json};
 use signal_communication_nexus::{
     Attachment, AttachmentKind, Diagnostic, EventId, FileName, MatrixFailure, ReplyTo, SavedFile,
     Text, ThreadRoot, UserId,
 };
+use translator_contract::{ProcessCallable as _, Timeout};
 
 use crate::generated::programs::{MatrixCall, Request, Verb};
 use crate::{

@@ -9,7 +9,6 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use calls::{ProcessCallable as _, Timeout};
 use meta_signal_communication_nexus::{Credential, Device, Entry};
 use nexus::Unobserved;
 use serde_json::{Value, json};
@@ -18,6 +17,7 @@ use signal_communication_nexus::{
     SecretReading_Data, SigningFailure, Text, UserId,
 };
 use translator_contract::Emittable;
+use translator_contract::{ProcessCallable as _, Timeout};
 
 use crate::generated::programs::{
     FlowCall, MatrixCall, Mermaid, RenderCall, Request, SecretCall, Verb,

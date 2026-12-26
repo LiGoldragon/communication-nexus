@@ -1,5 +1,30 @@
 # Upgrades
 
+## 0.18.0 — on the chosen translator alone
+
+Signal is 0.10.1 and Meta 0.11.1. Every socket is the chosen translator's, and
+a name in the place: `translator` and `translator-meta` for text, `nexus` and
+`nexus-meta` for Signal, `tuning`. The pair launcher, its bootstrap and the
+place's name are gone: the Nexus and its translator are two units, written out
+in the README, in one directory that is theirs alone. No configuration file and
+no variable of the environment is read.
+
+`communication` and `communication-meta` are gone: `say <place>/translator` and
+`say <place>/translator-meta` with the same datom. The `Tool` of
+`communication-mcp` and of `communication-reference-mcp` begins with the path of
+the translator's socket. A request that cannot be read is answered with the
+error, where the program ended with a code; a call the Nexus gave no answer to
+is `Unsubmitted` or `Unanswered`. `Set.TextBudget` is gone.
+
+From 0.14.0, with the old one stopped:
+
+1. Before it is stopped, `communication-meta Show` tells the settings.
+2. Copy its `communication.matrix` into the place, a new directory, 0700.
+3. Start the two units.
+4. Set the eight settings again with `say translator-meta`, and tune the four
+   programs with `say tuning`. Until then a post is refused `Unconfigured` and
+   nothing is heard; then it is heard from where it was.
+
 ## 0.17.0 — the programs are the translator's
 
 Signal is 0.9.0 and Meta 0.10.0: both ends move together. The Matrix client,

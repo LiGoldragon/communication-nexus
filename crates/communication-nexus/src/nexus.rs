@@ -9,7 +9,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use meta_signal_communication_nexus::{
-    Configuration, ConfigurationRefusal, IntakeMode, IntakeStatus, MediaSetting, MediaStorage, Set,
+    Configuration, IntakeMode, IntakeStatus, MediaSetting, MediaStorage, Set,
 };
 use signal_communication_nexus::{
     Communication, Diagnostic, EventId, Faculty, FileCommunication, InboxMessage,
@@ -428,21 +428,13 @@ fn unrecorded(diagnostic: signal_communication_nexus::Diagnostic) -> Output {
 }
 
 impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator> {
-    /// Every setting but the text budget is the Nexus's; the text budget is
-    /// the translator's, read from its bootstrap, and is refused here. A value kept
-    /// wakes the hearing, which may be ready now, and drops the session: the
-    /// next call signs in with what is set.
+    /// A value kept wakes the hearing, which may be ready now, and drops the
+    /// session: the next call signs in with what is set.
     fn configure(&self, set: &Set) -> Result<Set, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output as MetaOutput;
-        if let Set::TextBudget(_) = set {
-            return Err(MetaOutput::ConfigureRefused(
-                ConfigurationRefusal::TranslatorSetting,
-            ));
-        }
         let _serial = self.serial.locked();
-        self.store.configure(set.clone()).map_err(|diagnostic| {
-            MetaOutput::ConfigureRefused(ConfigurationRefusal::Unrecorded(diagnostic))
-        })?;
+        self.store
+            .configure(set.clone())
+            .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)?;
         *self.session.locked() = None;
         self.changes.changed();
         Ok(set.clone())
@@ -496,9 +488,8 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
     }
 
     fn show(&self) -> Result<Configuration, meta_signal_communication_nexus::Output> {
-        use meta_signal_communication_nexus::Output as MetaOutput;
-        self.store.configuration().map_err(|diagnostic| {
-            MetaOutput::ConfigureRefused(ConfigurationRefusal::Unrecorded(diagnostic))
-        })
+        self.store
+            .configuration()
+            .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)
     }
 }

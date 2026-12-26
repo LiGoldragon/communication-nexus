@@ -2,7 +2,7 @@
 Library
 [ :signal_communication_nexus:[ SecretField ]
   :meta_signal_communication_nexus:[ Entry ]
-  :calls:[ Program Timeout ProcessCallable ] ]
+  :translator_contract:[ Program Timeout ProcessCallable ] ]
 [ Programs.{ MatrixClient.Option<Program>      ; takes the verb and reads a JSON request; its answer is JSON
              SecretReader.Option<Program>      ; takes show and an entry, as gopass does
              Renderer.Option<Program>          ; takes the file its PNG goes in, and reads a Mermaid chart

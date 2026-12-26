@@ -1,63 +1,32 @@
 //! The MCP server's line loop: its handshake, its tool listing, its ping, a
-//! method it does not know, a notification, and a call whose Nexus cannot be
-//! reached; then the binary, started with its one datom argument.
+//! method it does not know, a notification, a call whose translator is not
+//! there, and one whose translator answers; then the binary, started with its one datom argument.
 
 use std::io::{Read as _, Write as _};
-use std::path::PathBuf;
+use std::os::unix::net::UnixListener;
 use std::process::{Command, Stdio};
 
 use communication_translator::{
-    FileSending, McpServer, Serving as _, Tool, ToolReading as _, ToolRefusal,
+    McpServer, Serving as _, SocketPath, Tool, ToolReading as _, ToolRefusal,
 };
 use serde_json::{Value, json};
-use translator_client::ConfigurationFile;
 
-const TOOL_DATOM: &str =
-    "{ communicate «Hands the living a thing to read.» «One Communication Nexus Input datom.» }";
+const TOOL_DATOM: &str = "{ /nowhere/translator communicate «Hands the living a thing to read.» «One Communication Nexus Input datom.» }";
 
 fn tool() -> Tool {
     Tool::from_arguments([TOOL_DATOM.to_owned()].into_iter()).expect("the Tool datom is read")
 }
 
-/// A scratch configuration naming a test-only place, never the configured
-/// Nexus. The child process also receives a private runtime directory.
-struct Scratch {
-    root: PathBuf,
-}
-
-impl Scratch {
-    fn named(name: &str) -> Self {
-        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("config/nexus")).expect("the configuration directory");
-        std::fs::create_dir_all(root.join("runtime")).expect("the runtime directory");
-        let place = format!("mcp-test-{}-{name}", std::process::id());
-        std::fs::write(
-            root.join("config/nexus/communication.datom"),
-            format!("{{ {place} }}\n"),
-        )
-        .expect("the configuration file");
-        Self { root }
-    }
-
-    fn configuration(&self) -> ConfigurationFile {
-        ConfigurationFile {
-            path: self.root.join("config/nexus/communication.datom"),
-        }
-    }
-}
-
-fn server(scratch: &Scratch) -> McpServer<FileSending> {
+fn server() -> McpServer<SocketPath> {
+    let tool = tool();
     McpServer {
-        tool: tool(),
-        sending: FileSending {
-            configuration: scratch.configuration(),
-        },
+        sending: tool.socket_path.clone(),
+        tool,
     }
 }
 
 /// Every line of input through the loop; every answer line read back.
-fn exchange(server: &McpServer<FileSending>, lines: &[Value]) -> Vec<Value> {
+fn exchange(server: &McpServer<SocketPath>, lines: &[Value]) -> Vec<Value> {
     let input = lines
         .iter()
         .map(|line| format!("{line}\n"))
@@ -79,9 +48,8 @@ fn request(identifier: u32, method: &str, parameters: Value) -> Value {
 
 #[test]
 fn the_handshake_names_the_tool_and_its_version() {
-    let scratch = Scratch::named("handshake");
     let answers = exchange(
-        &server(&scratch),
+        &server(),
         &[request(
             1,
             "initialize",
@@ -99,8 +67,7 @@ fn the_handshake_names_the_tool_and_its_version() {
 
 #[test]
 fn the_tool_is_listed_with_its_configured_texts() {
-    let scratch = Scratch::named("listing");
-    let answers = exchange(&server(&scratch), &[request(2, "tools/list", json!({}))]);
+    let answers = exchange(&server(), &[request(2, "tools/list", json!({}))]);
     assert_eq!(
         answers[0]["result"]["tools"],
         json!([{
@@ -120,27 +87,21 @@ fn the_tool_is_listed_with_its_configured_texts() {
 
 #[test]
 fn a_ping_is_answered_empty() {
-    let scratch = Scratch::named("ping");
-    let answers = exchange(&server(&scratch), &[request(3, "ping", json!({}))]);
+    let answers = exchange(&server(), &[request(3, "ping", json!({}))]);
     assert_eq!(answers[0]["result"], json!({}));
 }
 
 #[test]
 fn an_unknown_method_is_not_found() {
-    let scratch = Scratch::named("unknown");
-    let answers = exchange(
-        &server(&scratch),
-        &[request(4, "resources/list", json!({}))],
-    );
+    let answers = exchange(&server(), &[request(4, "resources/list", json!({}))]);
     assert_eq!(answers[0]["id"], 4);
     assert_eq!(answers[0]["error"]["code"], -32601);
 }
 
 #[test]
 fn a_notification_is_not_answered() {
-    let scratch = Scratch::named("notification");
     let answers = exchange(
-        &server(&scratch),
+        &server(),
         &[
             json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
             json!({ "jsonrpc": "2.0", "method": "notifications/anything" }),
@@ -153,7 +114,6 @@ fn a_notification_is_not_answered() {
 
 #[test]
 fn a_call_to_a_nexus_that_is_not_there_is_an_error_result_and_the_loop_goes_on() {
-    let scratch = Scratch::named("unreachable");
     let call = request(
         6,
         "tools/call",
@@ -162,7 +122,7 @@ fn a_call_to_a_nexus_that_is_not_there_is_an_error_result_and_the_loop_goes_on()
             "arguments": { "request": "CommunicateReferenced.{ { Code Communication } «The reset rule» «Is it ready to ship?» }" }
         }),
     );
-    let answers = exchange(&server(&scratch), &[call, request(7, "ping", json!({}))]);
+    let answers = exchange(&server(), &[call, request(7, "ping", json!({}))]);
     assert_eq!(answers.len(), 2);
     assert_eq!(answers[0]["result"]["isError"], true);
     assert_eq!(answers[0]["result"]["content"][0]["type"], "text");
@@ -177,22 +137,49 @@ fn a_call_to_a_nexus_that_is_not_there_is_an_error_result_and_the_loop_goes_on()
 }
 
 #[test]
+fn a_call_is_the_datom_written_and_what_comes_back_is_the_answer() {
+    let socket = format!("{}/translator", env!("CARGO_TARGET_TMPDIR"));
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).expect("the socket");
+    let translator = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a call");
+        let mut asked = String::new();
+        stream.read_to_string(&mut asked).expect("the datom");
+        stream.write_all(b"InboxListed.[]").expect("the answer");
+        asked
+    });
+    let server = McpServer {
+        tool: tool(),
+        sending: SocketPath(socket),
+    };
+    let call = request(
+        6,
+        "tools/call",
+        json!({ "name": "communicate", "arguments": { "request": "Inbox.{ { Code Probe } 1 }" } }),
+    );
+    let answers = exchange(&server, &[call]);
+    assert_eq!(
+        answers[0]["result"],
+        json!({ "content": [{ "type": "text", "text": "InboxListed.[]" }], "isError": false })
+    );
+    assert_eq!(translator.join().unwrap(), "Inbox.{ { Code Probe } 1 }");
+}
+
+#[test]
 fn a_call_of_another_tool_is_refused() {
-    let scratch = Scratch::named("another");
     let call = request(
         8,
         "tools/call",
         json!({ "name": "other", "arguments": { "request": "x" } }),
     );
-    let answers = exchange(&server(&scratch), &[call]);
+    let answers = exchange(&server(), &[call]);
     assert_eq!(answers[0]["error"]["code"], -32602);
 }
 
 #[test]
 fn a_line_that_is_not_json_is_a_parse_error_and_the_loop_goes_on() {
-    let scratch = Scratch::named("garbage");
     let mut output = Vec::new();
-    server(&scratch)
+    server()
         .serve(
             "not json\n{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n".as_bytes(),
             &mut output,
@@ -214,7 +201,7 @@ fn the_tool_argument_is_one_datom() {
         Err(ToolRefusal::Usage)
     );
     assert_eq!(
-        Tool::from_arguments(["{ a b c }".to_owned(), "extra".to_owned()].into_iter()),
+        Tool::from_arguments(["{ s a b c }".to_owned(), "extra".to_owned()].into_iter()),
         Err(ToolRefusal::Usage)
     );
     assert!(matches!(
@@ -225,11 +212,8 @@ fn the_tool_argument_is_one_datom() {
 
 #[test]
 fn the_binary_serves_a_call_against_a_place_with_no_socket() {
-    let scratch = Scratch::named("binary");
     let mut child = Command::new(env!("CARGO_BIN_EXE_communication-mcp"))
         .arg(TOOL_DATOM)
-        .env("XDG_CONFIG_HOME", scratch.root.join("config"))
-        .env("XDG_RUNTIME_DIR", scratch.root.join("runtime"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

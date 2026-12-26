@@ -4,9 +4,9 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use calls::{PROGRAMS, Path, Program, Resting as _, Word};
 use communication_emission::{Flow, MatrixClient, Programs, Renderer, SecretReader};
 use tempfile::TempDir;
+use translator_contract::{PROGRAMS, Path, Program, Resting as _, Word};
 
 static PLACE: Mutex<()> = Mutex::new(());
 

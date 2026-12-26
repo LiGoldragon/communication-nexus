@@ -3,21 +3,21 @@
 
 use std::io;
 
-use calling::Calling as _;
-use calls::{
-    Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Program, Resting as _,
-    StandardOutput,
-};
 use meta_signal_communication_nexus::Untaken;
 use serde_json::Value;
 use signal_communication_nexus::{
     CallFailure, Diagnostic, DrawingFailure, ErrorCode, FailedTool_Data, HttpStatus, MatrixFailure,
     Refused_Data, SecretFailure, SecretField,
 };
+use translator::{Calling as _, Worded as _};
+use translator_contract::{
+    Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Program, Resting as _,
+    StandardOutput,
+};
 
+use crate::generated::flow::FlowTaking;
 use crate::generated::programs::{FlowCall, MatrixCall, Programs, RenderCall, SecretCall, Verb};
 use crate::picturing::Png;
-use crate::texting::FlowAnswer as _;
 
 /// One of the programs the translator is tuned to; none before it was ever
 /// tuned.
@@ -235,7 +235,7 @@ impl ProcessCallable for FlowCall {
                 .and_then(ProcessCallEnd::written)
                 .map_err(Untaken::CallFailure)?,
         };
-        if answer.trim().is_taking() {
+        if FlowTaking::read(&answer).is_ok() {
             Ok(())
         } else {
             Err(Untaken::Answered(StandardOutput(answer)))

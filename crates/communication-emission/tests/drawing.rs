@@ -5,7 +5,6 @@
 
 mod place;
 
-use calls::{ExitCode, Program, Stopped, Timeout, Unstarted};
 use communication_emission::{
     AccessToken, Chart, Draw_Data, Drawing_Data, Homeserver, Png, PngRefusal, Programs, Renderer,
     Session,
@@ -14,6 +13,7 @@ use meta_signal_communication_nexus::Device;
 use place::{Place, none, shell};
 use signal_communication_nexus::{CallFailure, DrawingFailure, UserId};
 use translator_contract::Emittable as _;
+use translator_contract::{ExitCode, Program, Stopped, Timeout, Unstarted};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 
@@ -91,7 +91,7 @@ fn a_renderer_nothing_was_tuned_to_draws_nothing() {
 #[test]
 fn a_renderer_that_is_not_there_is_named_so() {
     let missing = Program {
-        path: calls::Path("/nowhere/renderer".into()),
+        path: translator_contract::Path("/nowhere/renderer".into()),
         word_vector: vec![],
     };
     assert_eq!(

@@ -312,7 +312,7 @@ pub struct Words {
 pub struct SignIn_Data {
     pub credential: meta_signal_communication_nexus::Credential,
     pub device: meta_signal_communication_nexus::Device,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -323,7 +323,7 @@ pub struct SignIn_Data {
 pub struct OpenRoom_Data {
     pub session: Session,
     pub living: meta_signal_communication_nexus::Living,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -334,7 +334,7 @@ pub struct OpenRoom_Data {
 pub struct Survey_Data {
     pub session: Session,
     pub room_id: RoomId,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -345,7 +345,7 @@ pub struct Survey_Data {
 pub struct Draw_Data {
     pub session: Session,
     pub chart: Chart,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -359,7 +359,7 @@ pub struct Post_Data {
     pub content: Content,
     pub post_relation: PostRelation,
     pub living_option: core::option::Option<meta_signal_communication_nexus::Living>,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -372,7 +372,7 @@ pub struct Listen_Data {
     pub room_id: RoomId,
     pub batch_option: core::option::Option<Batch>,
     pub listening: meta_signal_communication_nexus::Listening,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -386,7 +386,7 @@ pub struct Deliver_Data {
     pub text: signal_communication_nexus::Text,
     pub attachment_option: core::option::Option<signal_communication_nexus::Attachment>,
     pub message_reference: signal_communication_nexus::MessageReference,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -406,7 +406,7 @@ pub struct Load_Data {
 pub struct Upload_Data {
     pub session: Session,
     pub file_path: signal_communication_nexus::FilePath,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -419,7 +419,7 @@ pub struct ReadPost_Data {
     pub room_id: RoomId,
     pub event_id: signal_communication_nexus::EventId,
     pub post_relation: PostRelation,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -434,7 +434,7 @@ pub struct FetchPicture_Data {
     pub event_id: signal_communication_nexus::EventId,
     pub writing: Writing,
     pub media_storage: meta_signal_communication_nexus::MediaStorage,
-    pub timeout: calls::Timeout,
+    pub timeout: translator_contract::Timeout,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

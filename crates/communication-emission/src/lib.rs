@@ -61,4 +61,4 @@ pub use matrix::{
 #[cfg(feature = "emitting")]
 pub use picturing::{Png, PngRefusal};
 #[cfg(feature = "emitting")]
-pub use texting::{Compacting, FlowAnswer, FlowRequest, MessageContent, PostBody, ThreadRelation};
+pub use texting::{FlowRequest, MessageContent, PostBody, ThreadRelation};

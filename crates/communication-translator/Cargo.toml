@@ -1,75 +1,29 @@
 [package]
 name = "communication-translator"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LiGoldragon/communication-nexus"
 publish = false
 
-# Reading and writing text is the translator's: `text` turns on the shared
-# serving's lanes, the pair launcher and the CLIs, which read their place
-# from their configuration and are built only with it.
+# The generated code names the codec under this feature; everything here reads
+# and writes text, so it is always on.
 [features]
-default = []
-datom = ["dep:datom-codec", "dep:protos", "communication-nexus/datom", "signal-communication-nexus/datom"]
-text = ["datom", "dep:calling", "dep:calls", "communication-emission/emitting", "signal-communication-nexus/translating", "meta-signal-communication-nexus/translating", "meta-signal-communication-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
+default = ["datom"]
+datom = []
 
 [dependencies]
-communication-nexus = { path = "../communication-nexus" }
-communication-emission.workspace = true
-signal-communication-nexus.workspace = true
-meta-signal-communication-nexus.workspace = true
-shared-translator.workspace = true
-calls = { workspace = true, optional = true }
-calling = { workspace = true, optional = true }
+communication-emission = { workspace = true, features = ["emitting"] }
+signal-communication-nexus = { workspace = true, features = ["datom"] }
+meta-signal-communication-nexus = { workspace = true, features = ["datom"] }
+translator-contract.workspace = true
+translator.workspace = true
 signal.workspace = true
-translator-client.workspace = true
-translator-serving.workspace = true
 rkyv.workspace = true
 serde_json.workspace = true
-datom-codec = { workspace = true, optional = true }
-protos = { workspace = true, optional = true }
-
-[[bin]]
-name = "communication"
-path = "src/bin/communication.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-mcp"
-path = "src/bin/communication-mcp.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-reference-mcp"
-path = "src/bin/communication-reference-mcp.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-render"
-path = "src/bin/communication-render.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-meta"
-path = "src/bin/communication-meta.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-translator"
-path = "src/bin/communication-translator.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "communication-pair"
-path = "src/bin/communication-pair.rs"
-required-features = ["text"]
-
-[[bin]]
-name = "say"
-path = "src/bin/say.rs"
-required-features = ["text"]
+datom-codec.workspace = true
+protos.workspace = true
 
 [lints]
 workspace = true
