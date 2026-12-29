@@ -3,15 +3,15 @@ members = ["crates/communication-emission", "crates/communication-nexus", "crate
 resolver = "2"
 
 [workspace.dependencies]
-signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "7c8fbea1e5e4cd780034de98f0c3e0994ef7397d", default-features = false }
-meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "18e2c6b01e59c344a77c0ef550a370b8f5701855", default-features = false }
+signal-communication-nexus = { git = "https://github.com/LiGoldragon/signal-communication-nexus", rev = "56fc7d0787e2544a87ca2909919ac5cfc3f386c3", default-features = false }
+meta-signal-communication-nexus = { git = "https://github.com/LiGoldragon/meta-signal-communication-nexus", rev = "82429a67c3edc072ede110dd87d0db2a45e1633b", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "268ca5fff1772e24c367be65074f848d4f9c5206", default-features = false }
 # The chosen translator (night/translator-chosen): the sockets, how a program is
 # called and how its call ends, and text read and written.
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "1bfe083475c6c92c4f0f14b48609e10f3b582722" }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "1bfe083475c6c92c4f0f14b48609e10f3b582722" }
-communication-emission = { path = "crates/communication-emission", version = "0.18.5" }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
+communication-emission = { path = "crates/communication-emission", version = "0.18.6" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "af2c61709a13ed0d6b1b708ad7ac230918fb415b" }

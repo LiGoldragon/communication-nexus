@@ -92,7 +92,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "communication-emission"
-version = "0.18.5"
+version = "0.18.6"
 dependencies = [
  "base64",
  "datom-codec",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus"
-version = "0.18.5"
+version = "0.18.6"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "communication-translator"
-version = "0.18.5"
+version = "0.18.6"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -196,21 +196,6 @@ checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
  "windows-sys",
-]
-
-[[package]]
-name = "ethos-zero"
-version = "54.0.0"
-source = "git+https://github.com/LiGoldragon/ethos-zero?rev=75fa8a10689914efbead641e12c85e787e719a79#75fa8a10689914efbead641e12c85e787e719a79"
-dependencies = [
- "datom-codec",
- "fnv",
- "prettyplease",
- "proc-macro2",
- "protos",
- "quote",
- "rkyv",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -312,6 +297,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "logos-zero"
+version = "55.0.0"
+source = "git+https://github.com/LiGoldragon/logos-zero?rev=750804a0b434367d558c5fd5ab0a198effc6ccd2#750804a0b434367d558c5fd5ab0a198effc6ccd2"
+dependencies = [
+ "datom-codec",
+ "fnv",
+ "prettyplease",
+ "proc-macro2",
+ "protos",
+ "quote",
+ "rkyv",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "matrix"
 version = "0.2.0"
 source = "git+https://github.com/LiGoldragon/matrix.git?rev=403422674d4dfe6e1f5a20a5b1f327dd3ea53535#403422674d4dfe6e1f5a20a5b1f327dd3ea53535"
@@ -341,8 +341,8 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "meta-signal-communication-nexus"
-version = "0.12.0"
-source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=18e2c6b01e59c344a77c0ef550a370b8f5701855#18e2c6b01e59c344a77c0ef550a370b8f5701855"
+version = "0.12.1"
+source = "git+https://github.com/LiGoldragon/meta-signal-communication-nexus?rev=82429a67c3edc072ede110dd87d0db2a45e1633b#82429a67c3edc072ede110dd87d0db2a45e1633b"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -375,12 +375,12 @@ dependencies = [
 
 [[package]]
 name = "nexus"
-version = "0.21.0"
-source = "git+https://github.com/LiGoldragon/nexus?rev=ee666a19cf9897391101625e2974cb51cc4938f5#ee666a19cf9897391101625e2974cb51cc4938f5"
+version = "0.21.1"
+source = "git+https://github.com/LiGoldragon/nexus?rev=268ca5fff1772e24c367be65074f848d4f9c5206#268ca5fff1772e24c367be65074f848d4f9c5206"
 dependencies = [
  "datom-codec",
- "ethos-zero",
  "futures-util",
+ "logos-zero",
  "protos",
  "rkyv",
  "signal",
@@ -631,8 +631,8 @@ dependencies = [
 
 [[package]]
 name = "signal-communication-nexus"
-version = "0.11.0"
-source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=7c8fbea1e5e4cd780034de98f0c3e0994ef7397d#7c8fbea1e5e4cd780034de98f0c3e0994ef7397d"
+version = "0.11.1"
+source = "git+https://github.com/LiGoldragon/signal-communication-nexus?rev=56fc7d0787e2544a87ca2909919ac5cfc3f386c3#56fc7d0787e2544a87ca2909919ac5cfc3f386c3"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -735,8 +735,8 @@ dependencies = [
 
 [[package]]
 name = "translator"
-version = "0.1.1"
-source = "git+https://github.com/LiGoldragon/translator?rev=1bfe083475c6c92c4f0f14b48609e10f3b582722#1bfe083475c6c92c4f0f14b48609e10f3b582722"
+version = "0.1.2"
+source = "git+https://github.com/LiGoldragon/translator?rev=9c95fb4da3b70ff0a601187263fbf82d5410ebbd#9c95fb4da3b70ff0a601187263fbf82d5410ebbd"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -748,8 +748,8 @@ dependencies = [
 
 [[package]]
 name = "translator-contract"
-version = "0.1.1"
-source = "git+https://github.com/LiGoldragon/translator?rev=1bfe083475c6c92c4f0f14b48609e10f3b582722#1bfe083475c6c92c4f0f14b48609e10f3b582722"
+version = "0.1.2"
+source = "git+https://github.com/LiGoldragon/translator?rev=9c95fb4da3b70ff0a601187263fbf82d5410ebbd#9c95fb4da3b70ff0a601187263fbf82d5410ebbd"
 dependencies = [
  "datom-codec",
  "nexus",
