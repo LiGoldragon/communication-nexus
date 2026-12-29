@@ -1,5 +1,22 @@
 # Upgrades
 
+## 0.18.5 — the declarations move to Logos
+
+The declarations and their generation check now use Logos Zero 55.0.0.
+The ordinary contract is 0.11.0 and the meta contract is 0.12.0; the meta
+contract pins that same ordinary revision. No change is needed to the
+stored data, wire, runtime configuration or command-line programs. The
+Nexus and its translator still use the chosen Translator revision
+`1bfe083` from `night/translator-chosen`; keep that branch available.
+
+The frozen `communication-nexus-tests` suite does not cover this two-program
+daemon. This repository's gate runs the locked all-features workspace
+tests for emissions, the Nexus, and the translator. The Nix default checks
+include the member checks and regeneration of the declared Rust; the
+default package builds the Nexus, the translator and the Go Matrix client.
+These checks do not cover the current two programs end to end on a
+homeserver or any live deployment.
+
 ## 0.18.4 — an answer is to the words as they were when it was asked for
 
 Nothing is to be done. An edit of his that is heard while an answer waits for

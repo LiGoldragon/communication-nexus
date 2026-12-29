@@ -1,10 +1,10 @@
 {
   description = "The Communication Nexus: the channel between the living and the flows, over Matrix, one thread per thing communicated.";
   inputs.base.url = "git+https://github.com/LiGoldragon/build-base?ref=refs/heads/main&rev=a019d3d7daedec5f799fbd11ec85b432a36eb15a";
-  inputs.ethos.url = "git+https://github.com/LiGoldragon/ethos-zero?ref=refs/heads/main&rev=75fa8a10689914efbead641e12c85e787e719a79";
-  inputs.ethos.inputs.base.follows = "base";
+  inputs.logos.url = "git+https://github.com/LiGoldragon/logos-zero?ref=refs/heads/main&rev=750804a0b434367d558c5fd5ab0a198effc6ccd2";
+  inputs.logos.inputs.base.follows = "base";
   outputs =
-    { self, base, ethos }:
+    { self, base, logos }:
     let
       lib = base.inputs.nixpkgs.lib;
       cargoNix = ./Cargo.nix;
@@ -95,25 +95,25 @@
             '';
             generated = pkgs.runCommand "communication-nexus-generated" {
               configuration = ./checks/configuration;
-              nativeBuildInputs = [ ethos.packages.${pkgs.stdenv.hostPlatform.system}.ethos-zero ];
+              nativeBuildInputs = [ logos.packages.${pkgs.stdenv.hostPlatform.system}.logos-zero ];
             } ''
               export XDG_CONFIG_HOME="$configuration"
-              emission=${./crates/communication-emission/ethos}
-              ethos-zero "Generate.{ [ $emission/emission.ethos ] $PWD/generated }"
+              emission=${./crates/communication-emission/logos}
+              logos-zero "Generate.{ [ $emission/emission.logos ] $PWD/generated }"
               diff -u ${./crates/communication-emission/src/generated}/emission.rs generated/emission.rs
-              ethos-zero "Generate.{ [ $emission/programs.ethos ] $PWD/generated }"
+              logos-zero "Generate.{ [ $emission/programs.logos ] $PWD/generated }"
               diff -u ${./crates/communication-emission/src/generated}/programs.rs generated/programs.rs
-              ethos-zero "Generate.{ [ $emission/flow.ethos ] $PWD/generated }"
+              logos-zero "Generate.{ [ $emission/flow.logos ] $PWD/generated }"
               diff -u ${./crates/communication-emission/src/generated}/flow.rs generated/flow.rs
-              core=${./crates/communication-nexus/ethos}
-              ethos-zero "Generate.{ [ $core/matrix.ethos $core/library.ethos ] $PWD/generated }"
+              core=${./crates/communication-nexus/logos}
+              logos-zero "Generate.{ [ $core/matrix.logos $core/library.logos ] $PWD/generated }"
               for file in matrix library; do
                 diff -u ${./crates/communication-nexus/src/generated}/$file.rs generated/$file.rs
               done
-              translator=${./crates/communication-translator/ethos}
-              ethos-zero "Generate.{ [ $translator/mcp.ethos ] $PWD/generated }"
+              translator=${./crates/communication-translator/logos}
+              logos-zero "Generate.{ [ $translator/mcp.logos ] $PWD/generated }"
               diff -u ${./crates/communication-translator/src/generated}/mcp.rs generated/mcp.rs
-              ethos-zero "Generate.{ [ $translator/render.ethos ] $PWD/generated }"
+              logos-zero "Generate.{ [ $translator/render.logos ] $PWD/generated }"
               diff -u ${./crates/communication-translator/src/generated}/render.rs generated/render.rs
               touch "$out"
             '';

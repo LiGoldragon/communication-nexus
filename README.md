@@ -195,8 +195,8 @@ allows it.
 
 | crate | what it holds |
 |---|---|
-| `communication-emission` | the Emission in Ethos, and under the feature `emitting` the programs the translator is tuned to, the call of each, its `ProcessCallable`, and each emission's `Emittable`: the calls it makes and how their answers are read |
-| `communication-nexus` | the Nexus, the program `communication-nexus`: its Matrix and its Library in Ethos, the store, the carrying and the hearing. No text is read or written in it |
+| `communication-emission` | the Emission in Logos, and under the feature `emitting` the programs the translator is tuned to, the call of each, its `ProcessCallable`, and each emission's `Emittable`: the calls it makes and how their answers are read |
+| `communication-nexus` | the Nexus, the program `communication-nexus`: its Matrix and its Library in Logos, the store, the carrying and the hearing. No text is read or written in it |
 | `communication-translator` | the translator, the program `communication-translator`; `say`, a copy of the translator repository's; the tools `communication-mcp` and `communication-reference-mcp`; and the chart renderer `communication-render` |
 | `matrix/` | the Matrix client `communication-matrix`, in Go on mautrix-go |
 
