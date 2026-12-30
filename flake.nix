@@ -36,9 +36,9 @@
             hash = "sha256-GDJ773DZb7UF/nKH2fanNi6/B/9ldt36/7Ggbz4aKVQ=";
           };
           browser = pkgs.chromium;
-          # The Matrix client: one Matrix call a run, on mautrix-go, its verb
-          # the one argument and its request and answer JSON. One source at
-          # one version with the crates.
+          # The Matrix client: one operation a run, on mautrix-go, its fixed
+          # settings before its verb and its request and answer JSON.
+          # One source at one version with the crates.
           matrix = pkgs.buildGoModule {
             pname = "communication-matrix";
             version = (lib.importTOML ./crates/communication-emission/Cargo.toml).package.version;
@@ -78,7 +78,21 @@
           };
         extraChecks =
           { pkgs, toolchain, ... }:
+          let
+            packages = workspaces.${pkgs.stdenv.hostPlatform.system};
+            playedBinaries = pkgs.symlinkJoin {
+              name = "communication-played-binaries";
+              paths = [ packages.communication-nexus packages.translator ];
+            };
+          in
           {
+            matrix = packages.matrix;
+            played = pkgs.runCommand "communication-played" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              for trial in gap partial refusal crash; do
+                python3 ${./checks/played.py} ${playedBinaries}/bin ${packages.matrix}/bin/communication-matrix "$trial"
+              done
+              touch "$out"
+            '';
             fmt = pkgs.runCommand "communication-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
               cd ${./crates}
               rustfmt --edition 2024 --check \

@@ -10,8 +10,8 @@ use communication_nexus::{Chat, Heard, Hearing as _, Remembering as _};
 use fake::{LIVING, ListenGate, MACHINE, ROOM, Scratch, configure, faculty, nexus, unthreaded};
 use meta_signal_communication_nexus::Answering as _;
 use meta_signal_communication_nexus::{
-    Choosing, Listening, Living, MediaDirectory, MediaLimit, MediaStorage, Missed, Set, Untaken,
-    Untold_Data,
+    Choosing, LastListen, Listening, Living, MediaDirectory, MediaLimit, MediaStorage, Missed, Set,
+    Untaken, Untold_Data,
 };
 use nexus::Unobserved;
 use signal_communication_nexus::{
@@ -621,7 +621,7 @@ fn a_held_intake_hears_nothing_and_a_listen_that_ends_in_it_is_heard_again() {
 }
 
 #[test]
-fn what_the_homeserver_leaves_out_is_told_after_the_first_listen() {
+fn an_incremental_gap_the_client_did_not_close_leaves_the_cursor_and_words_alone() {
     let scratch = Scratch::new();
     let nexus = communicated(&scratch);
     let limited = |words_vector, batch: &str| {
@@ -632,7 +632,15 @@ fn what_the_homeserver_leaves_out_is_told_after_the_first_listen() {
         })
     };
     nexus.translator.listens.lock().unwrap().extend([
-        limited(vec![], "b0"),
+        limited(
+            vec![words(
+                "$Seed",
+                LIVING,
+                Place::ReplyTo(ReplyTo("$post0".into())),
+                "First.",
+            )],
+            "b0",
+        ),
         limited(
             vec![words(
                 "$last",
@@ -645,10 +653,16 @@ fn what_the_homeserver_leaves_out_is_told_after_the_first_listen() {
     ]);
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     assert_eq!(missed(&nexus), []);
-    assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
+    assert!(matches!(
+        nexus.hear_once(),
+        Ok(Heard::Failed(
+            LastListen::Unheard(MatrixFailure::Unintelligible(_)),
+            _
+        ))
+    ));
     assert_eq!(missed(&nexus), [Missed::OlderLeftOut]);
     assert_eq!(nexus.translator.delivered().len(), 1);
-    assert_eq!(batch_kept(&nexus), Some(Batch("b1".into())));
+    assert_eq!(batch_kept(&nexus), Some(Batch("b0".into())));
 }
 
 #[test]

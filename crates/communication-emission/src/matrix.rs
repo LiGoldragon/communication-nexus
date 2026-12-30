@@ -133,7 +133,7 @@ impl Filtering for RoomId {
             "account_data": { "types": [] },
             "room": {
                 "rooms": [self.0],
-                "timeline": { "types": [RoomMessage::TYPE], "limit": 100 },
+                "timeline": { "types": [RoomMessage::TYPE] },
                 "state": { "types": [] },
                 "ephemeral": { "types": [] },
                 "account_data": { "types": [] }

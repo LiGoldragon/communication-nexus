@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untaken, Untold_Data};
 use signal_communication_nexus::{
-    Attachment, AttachmentKind, Diagnostic, EventId, Faculty, SavedFile, Subject,
+    Attachment, AttachmentKind, Diagnostic, EventId, Faculty, MatrixFailure, SavedFile, Subject,
 };
 
 use crate::carried::Carried;
@@ -147,6 +147,12 @@ where
         };
         if heard.timeline == Timeline::OlderLeftOut && since.is_some() {
             self.intake.missed(Missed::OlderLeftOut);
+            return Ok(Heard::Failed(
+                LastListen::Unheard(MatrixFailure::Unintelligible(Diagnostic(
+                    "the Matrix client did not close the timeline gap".into(),
+                ))),
+                ready.pause,
+            ));
         }
         let mut deliveries = Vec::new();
         for words in &heard.words_vector {

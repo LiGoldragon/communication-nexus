@@ -1,5 +1,5 @@
-// communication-matrix performs one Matrix call. Its only argument names
-// the operation; the request (including credentials) comes from stdin.
+// communication-matrix performs one operation. The last argument is its verb;
+// the request (including credentials) comes from stdin.
 package main
 
 import (
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -105,11 +106,21 @@ func failed(err error) *failure {
 	}
 }
 
-func run(verbs []string, in io.Reader, out io.Writer) error {
-	if len(verbs) != 1 {
-		return errors.New("expected one Matrix verb")
+func run(args []string, in io.Reader, out io.Writer) error {
+	flags := flag.NewFlagSet("communication-matrix", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	limit := flags.Int("sync-limit", 0, "maximum events requested in a sync timeline or gap page")
+	pages := flags.Int("gap-pages", 0, "maximum pages requested for one sync gap")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 1 {
+		return errors.New("expected Matrix flags followed by one verb")
 	}
-	op := operationFor(verbs[0])
+	op := operationFor(flags.Arg(0))
+	if listen, ok := op.(*syncRoom); ok {
+		if *limit <= 0 || *pages <= 0 {
+			return errors.New("sync requires positive sync-limit and gap-pages")
+		}
+		listen.limit, listen.pages = *limit, *pages
+	}
 	if op == nil {
 		return errors.New("unknown Matrix verb")
 	}

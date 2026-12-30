@@ -277,8 +277,13 @@ the homeserver names it, is the configured `Living`; any other message
 reaches no thread, and an account that is not the machine's own is named in
 `ReadIntake`. The listen hears the kept room and
 its messages alone, so an invite, a reaction, a membership change and every
-other room reach nothing, and the Nexus joins no room it is invited to. What
-a listen heard is judged against the configuration and the room as they are
+other room reach nothing, and the Nexus joins no room it is invited to. If an
+incremental sync is limited, the Matrix client reads the gap in that room
+from the previous cursor, then returns the recovered messages and the sync
+tail in order, with overlapping event IDs counted once. A gap read that
+fails publishes neither the tail nor the new cursor; the listen is retried
+after `Pause`. A first listen has no previous cursor and does not backfill.
+What a listen heard is judged against the configuration and the room as they are
 when it answers, under a lock that a value set also takes: a listen
 that answers after the living or the room changed is dropped, delivered
 nowhere and kept nowhere, and the next listen is made anew. A post under way
@@ -386,7 +391,7 @@ the words it always takes, or `None`:
 
 ```sh
 say tuning '{
-  Some.{ /nix/store/…-communication-nexus/bin/communication-matrix [] }
+  Some.{ /nix/store/…-communication-nexus/bin/communication-matrix [ --sync-limit=100 --gap-pages=20 ] }
   Some.{ gopass [] }
   Some.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }
   Some.{ env [ FLOW_SOCKET=/run/user/1001/nexus/flow-nexus-main/flow-translator.sock flow ] } }'
@@ -397,7 +402,13 @@ and Flow. What is tuned is the program of the next call, and the answer is
 what is now kept. A program that needs a variable is `env` with it.
 
 The Matrix client is any program that takes the wire `communication-matrix`
-speaks; the package includes one.
+speaks; the package includes one. For the packaged client, tune the two
+positive integers shown above before the verb. `--sync-limit` is the number
+of events requested in a sync timeline and per gap page; `--gap-pages`
+bounds how many pages one listen may read. `Listening` sets the long poll;
+`Listening` plus `CallTimeout` bounds the sync and all its pages together.
+If a gap cannot be completed within those settings, it is not skipped.
+Matrix can only return history the account is permitted to see.
 
 The renderer is any program that reads a Mermaid chart on its standard input
 and writes a PNG into the file named by its last argument, in a directory of
@@ -441,10 +452,11 @@ refused, `Held`, and nothing of his is heard, until `ResumeIntake`.
 `Inbox` is answered all the same. What a listen brings while the intake is
 held is dropped, and heard again after. Both, and `ReadIntake`, answer
 `{ <mode> <requests running> <the last listen> [ <missed> … ] }`: how the
-last listen ended, and each message of his that reached no thread, each
-account that wrote in the room and is not his, and each time that a listen
-after another left older messages out. It is all in memory: every start is open, with
-nothing missed.
+last listen ended, and each message of his that reached no thread and
+each account that wrote in the room and is not his. A failed gap read is a
+failed listen. If a Matrix client still returns an incremental timeline as
+limited, it is named `OlderLeftOut` and the cursor is also held. Intake is
+all in memory: every start is open, with nothing missed.
 
 A stop (SIGTERM) closes the intake, answers the requests that were taken in,
 and ends the Nexus: a listen that is waiting is not waited for. A write that
