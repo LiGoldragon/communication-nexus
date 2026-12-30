@@ -17,7 +17,8 @@
 //! answers after one of them changed is dropped, delivered nowhere and kept
 //! nowhere. A post under way holds it back in nothing.
 
-use std::time::Duration;
+use std::num::NonZeroU64;
+use std::time::{Duration, Instant};
 
 use meta_signal_communication_nexus::{LastListen, Missed, Pause, Untaken, Untold_Data};
 use signal_communication_nexus::{
@@ -47,6 +48,8 @@ pub enum Heard {
     Waiting,
     /// What the listen heard is kept, and each thread was told once.
     Kept,
+    /// A sync succeeded but did no new work, or did not advance its token.
+    Idle(Pause),
     /// The intake, the configuration or the room changed while the listen
     /// waited: nothing delivered, nothing kept, and the next is made anew.
     Stale,
@@ -104,6 +107,25 @@ enum Part {
     Tail,
 }
 
+fn failed_gap(why: &str, pause: Pause) -> Heard {
+    Heard::Failed(
+        LastListen::Unheard(MatrixFailure::Unintelligible(Diagnostic(why.into()))),
+        pause,
+    )
+}
+
+fn pause_duration(pause: Pause) -> Duration {
+    // The configuration speaks in seconds. An unusable value must not turn
+    // a failed or idle listen into an immediate retry.
+    Duration::from_secs(
+        u64::try_from(pause.0)
+            .ok()
+            .and_then(NonZeroU64::new)
+            .unwrap_or(NonZeroU64::MIN)
+            .get(),
+    )
+}
+
 impl<Translator> Hearing for Nexus<Translator>
 where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
@@ -113,12 +135,44 @@ where
     FetchPicture_Data: Carried<Translator, Outcome = SavedFile>,
 {
     fn hear_once(&self) -> Result<Heard, Diagnostic> {
-        if !self.intake.is_open() {
-            return Ok(Heard::Waiting);
-        }
-        let (Some(ready), Some(chat)) = (self.store.configuration()?.ready(), self.store.chat()?)
-        else {
-            return Ok(Heard::Waiting);
+        let (ready, chat, pending, prior) = {
+            let mut reached = self.reached.locked();
+            if !self.intake.is_open() {
+                return Ok(Heard::Waiting);
+            }
+            let (Some(ready), Some(chat)) =
+                (self.store.configuration()?.ready(), self.store.chat()?)
+            else {
+                return Ok(Heard::Waiting);
+            };
+            let pending = self.store.catch_up()?;
+            if let Some(gap) = &pending {
+                if gap.room_id != chat.room_id {
+                    // A version that did not know CatchUp may have replaced the room.
+                    self.store.close_gap(None)?;
+                    *reached = Reach::default();
+                    return Ok(failed_gap(
+                        "saved gap is for a different room; resuming the current room",
+                        ready.pause,
+                    ));
+                }
+                if gap.batch_option != chat.batch_option
+                    && reached.recovering.as_ref() != Some(&chat)
+                {
+                    // A rollback may have heard later words and moved Chat
+                    // without consuming the saved gap. Tokens are opaque;
+                    // finish its original range separately, then use Chat.
+                    *reached = Reach {
+                        recovering: Some(chat),
+                        ..Reach::default()
+                    };
+                    return Ok(failed_gap(
+                        "saved gap no longer fits the room cursor; recovering its remaining history, then resuming the kept cursor",
+                        ready.pause,
+                    ));
+                }
+            }
+            (ready, chat, pending, reached.clone())
         };
         let failed = |last| Ok(Heard::Failed(last, ready.pause));
         let session = match self.signed_in(&ready) {
@@ -126,24 +180,13 @@ where
             Ok(Signing_Data::Failure(failure)) => return failed(LastListen::Unsigned(failure)),
             Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
         };
-        let prior = self.reached.locked().clone();
         let since = prior
-            .as_ref()
-            .filter(|reached| reached.chat.room_id == chat.room_id)
-            .unwrap_or(&Reach {
-                chat: chat.clone(),
-                empty: 0,
-            })
             .chat
+            .as_ref()
+            .filter(|kept| kept.room_id == chat.room_id)
+            .unwrap_or(&chat)
             .batch_option
             .clone();
-        let pending = self.store.catch_up()?;
-        if pending
-            .as_ref()
-            .is_some_and(|gap| gap.room_id != chat.room_id || gap.batch_option != chat.batch_option)
-        {
-            return Ok(Heard::Stale);
-        }
         let part = match pending.as_ref() {
             Some(gap) => match &gap.gap_range_option {
                 None => Part::Tail,
@@ -197,25 +240,28 @@ where
         };
         let blocked = |why: &str| {
             self.intake.missed(Missed::OlderLeftOut);
-            Ok(Heard::Failed(
-                LastListen::Unheard(MatrixFailure::Unintelligible(Diagnostic(why.into()))),
-                ready.pause,
-            ))
+            Ok(failed_gap(why, ready.pause))
         };
         match (pending, part) {
             (None, Part::Sync(Hearing_Data::Heard(heard))) => {
                 if heard.timeline == Timeline::OlderLeftOut && since.is_some() {
                     return blocked("the Matrix client did not close the timeline gap");
                 }
-                self.take_words(&heard.words_vector, &ready, &session, &chat.room_id)?;
+                let new_work =
+                    self.take_words(&heard.words_vector, &ready, &session, &chat.room_id)?;
                 let now = Chat {
                     room_id: chat.room_id,
                     batch_option: Some(heard.batch),
                 };
-                let mut empty = prior
+                let mut empty = if prior
+                    .chat
                     .as_ref()
-                    .filter(|reached| reached.chat.room_id == now.room_id)
-                    .map_or(0, |reached| reached.empty);
+                    .is_some_and(|kept| kept.room_id == now.room_id)
+                {
+                    prior.empty
+                } else {
+                    0
+                };
                 if heard.words_vector.is_empty() && now.batch_option != since {
                     empty = empty.saturating_add(1);
                 }
@@ -227,9 +273,20 @@ where
                     self.store.keep_chat(now.clone())?;
                     empty = 0;
                 }
-                *reached = Some(Reach { chat: now, empty });
+                let advancing = now.batch_option != since;
+                *reached = Reach {
+                    chat: Some(now),
+                    empty,
+                    recovering: None,
+                };
+                if !advancing || !new_work {
+                    return Ok(Heard::Idle(ready.pause));
+                }
             }
             (None, Part::Sync(Hearing_Data::Gap(heard))) => {
+                if Some(&heard.batch) == since.as_ref() {
+                    return blocked("limited sync did not advance the room cursor");
+                }
                 let range = heard.gap_range;
                 self.store.begin_catch_up(CatchUp {
                     room_id: chat.room_id,
@@ -280,15 +337,21 @@ where
             }
             (Some(gap), Part::Tail) => {
                 self.take_words(&gap.words_vector, &ready, &session, &chat.room_id)?;
-                let now = Chat {
-                    room_id: chat.room_id,
-                    batch_option: Some(gap.batch),
+                let resume = if gap.batch_option == chat.batch_option {
+                    let next = Chat {
+                        room_id: chat.room_id,
+                        batch_option: Some(gap.batch),
+                    };
+                    self.store.close_gap(Some(next.clone()))?;
+                    next
+                } else {
+                    self.store.close_gap(None)?;
+                    chat
                 };
-                self.store.close_gap(now.clone())?;
-                *reached = Some(Reach {
-                    chat: now,
-                    empty: 0,
-                });
+                *reached = Reach {
+                    chat: Some(resume),
+                    ..Reach::default()
+                };
             }
             _ => return Ok(Heard::Stale),
         }
@@ -300,17 +363,29 @@ where
             // The generation is read before the turn looks, so a change
             // while it looks wakes the wait that follows.
             let seen = self.changes.generation();
+            let started = Instant::now();
             match self.hear_once() {
                 Ok(Heard::Waiting) => self.changes.await_change(seen),
                 Ok(Heard::Failed(last, pause)) => {
                     self.intake.listened(last);
-                    self.changes.await_change_within(
-                        seen,
-                        Duration::from_secs(u64::try_from(pause.0).unwrap_or(0)),
-                    );
+                    self.changes
+                        .await_change_within(seen, pause_duration(pause));
                 }
                 Ok(Heard::Kept) => self.intake.listened(LastListen::Heard),
-                Ok(Heard::Stale) => {}
+                Ok(Heard::Idle(pause)) => {
+                    self.intake.listened(LastListen::Heard);
+                    let rest = pause_duration(pause).saturating_sub(started.elapsed());
+                    self.changes.await_change_within(seen, rest);
+                }
+                Ok(Heard::Stale) => match self.store.configuration() {
+                    Ok(configuration) => match configuration.pause_option {
+                        Some(pause) => self
+                            .changes
+                            .await_change_within(seen, pause_duration(pause)),
+                        None => self.changes.await_change(seen),
+                    },
+                    Err(diagnostic) => return diagnostic,
+                },
                 Err(diagnostic) => return diagnostic,
             }
         }
@@ -327,10 +402,11 @@ where
         ready: &ReadyConfiguration,
         session: &Session,
         room: &RoomId,
-    ) -> Result<(), Diagnostic>
+    ) -> Result<bool, Diagnostic>
     where
         Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
     {
+        let mut took = false;
         for words in words {
             if self.store.completed(&words.event_id)? {
                 continue;
@@ -404,6 +480,7 @@ where
                     EventDelivery::Given
                 },
             )?;
+            took = true;
             if let Some(untaken) = untaken {
                 self.intake.missed(Missed::Untold(Untold_Data {
                     message_reference: delivery.message_reference,
@@ -411,7 +488,7 @@ where
                 }));
             }
         }
-        Ok(())
+        Ok(took)
     }
 
     /// What he sent beside his words; a picture is saved once a place for it

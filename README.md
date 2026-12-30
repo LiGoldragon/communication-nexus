@@ -283,6 +283,10 @@ in parts from the previous cursor. Each part is kept before the next is
 read. A failed part retries from the kept continuation after `Pause`; it
 does not undo earlier parts or advance the sync cursor past the gap. Once
 the gap ends, the Nexus takes the frozen tail and keeps the new sync cursor.
+If an older version advanced the same room's cursor during a rollback,
+the Nexus reports and pauses, then completes the remaining saved gap
+without rewinding the kept cursor. A sync without new work, or with an
+unchanged cursor, waits out the rest of `Pause` before polling again.
 A first listen has no previous cursor and does not backfill.
 What a listen heard is judged against the configuration and the room as they are
 when it answers, under a lock that a value set also takes: a listen

@@ -91,7 +91,7 @@
           {
             matrix = packages.matrix;
             played = pkgs.runCommand "communication-played" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-              for trial in gap partial refusal crash replay empty_checkpoint multipart_bytes; do
+              for trial in gap partial refusal crash replay empty_checkpoint multipart_bytes pacing stationary_gap flow_away; do
                 python3 ${./checks/played.py} ${playedBinaries}/bin ${packages.matrix}/bin/communication-matrix "$trial"
               done
               touch "$out"

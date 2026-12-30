@@ -42,14 +42,16 @@ pub struct Nexus<Translator> {
     pub session: Mutex<Option<Session>>,
     pub changes: Changes,
     pub intake: Intake,
-    pub(crate) reached: Mutex<Option<Reach>>,
+    pub(crate) reached: Mutex<Reach>,
 }
 
-/// The volatile cursor and how many changed empty responses it is past the stored one.
-#[derive(Clone, PartialEq, Eq)]
+/// The volatile cursor, the empty checkpoints it is past, and the
+/// durable cursor already reported as separate from a pending gap.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Reach {
-    pub chat: Chat,
+    pub chat: Option<Chat>,
     pub empty: u64,
+    pub recovering: Option<Chat>,
 }
 
 /// What the hearing waits on: a count of the changes to the configuration
@@ -71,7 +73,7 @@ impl<Translator> Nexus<Translator> {
             session: Mutex::new(None),
             changes: Changes::default(),
             intake: Intake::default(),
-            reached: Mutex::new(None),
+            reached: Mutex::default(),
         }
     }
 }
@@ -449,7 +451,7 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
             .configure(set.clone())
             .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)?;
         if rebound {
-            *reached = None;
+            *reached = Reach::default();
         }
         *self.session.locked() = None;
         self.changes.changed();

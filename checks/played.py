@@ -391,12 +391,70 @@ def multipart_bytes(p):
     p.log(f"seven page starts, refetched over-budget pages at the same token: {actual}")
 
 
+def pacing(p):
+    # Zero used to turn the configured failure wait into an immediate retry.
+    # The shortest positive pause in the contract is one second.
+    assert p.meta("Configure.Pause.0") == "Configured.Pause.0"
+    head = len(p.since())
+    p.wait("an unchanged sync was requested", lambda: len(p.since()) > head)
+    time.sleep(.35)
+    unchanged = len(p.since()) - head
+    p.log(f"fast idle syncs in the sample: {unchanged}")
+    assert unchanged <= 2, p.since()[head:]
+    p.arms({"next_batch": "idle-paced-1"})
+    p.arms({"next_batch": "idle-paced-2"})
+    p.arms({"next_batch": "idle-paced-3"})
+    p.wait("first changed empty cursor", lambda: "idle-paced-1" in p.since())
+    time.sleep(.35)
+    assert "idle-paced-2" not in p.since(), p.since()
+    p.wait("empty checkpoints still advanced", lambda: "idle-paced-3" in p.since())
+    assert p.words() == ["seed-word"]
+    p.log("changed empty cursors were paced too and finished without a Flow call")
+
+
+def stationary_gap(p):
+    p.arms(timeline("seed", [event("StillTail", "invalid-stationary-tail")], prev="bound"), {
+        ("seed", "bound"): page("seed", [], "bound"),
+    })
+
+    def observed():
+        if p.from_tokens():
+            raise AssertionError("stationary limited sync attempted another gap")
+        return "limited sync did not advance the room cursor" in p.meta("ReadIntake")
+
+    p.wait("stationary limited sync is a reported failure", observed)
+    assert p.words() == ["seed-word"], p.calls()
+    p.arms(timeline("after-stationary", [event("LaterValid", "next-valid-word")]))
+    p.wait("a subsequent valid sync continued", lambda: "after-stationary" in p.since())
+    assert p.words() == ["seed-word", "next-valid-word"], p.calls()
+    p.log("stationary limited sync did not freeze a gap; the later valid sync continued")
+
+
+def flow_away(p):
+    def tune(program):
+        p.say("tuning", "{ Some.{ " + p.options.matrix + " [ --sync-limit=2 ] } "
+              "Some.{ ./psecret [] } None Some.{ " + program + " [] } }")
+
+    tune("./unavailable")
+    unseen = event("Unavailable", "word-while-away")
+    p.arms(timeline("while-away", [unseen]))
+    p.wait("Flow absence recorded at the cursor", lambda: "while-away" in p.since())
+    intake = p.meta("ReadIntake")
+    assert "Untold" in intake and "NotFound" in intake, intake
+    assert "word-while-away" in p.inbox() and p.words() == ["seed-word"]
+    tune("./pflow")
+    p.arms(timeline("after-away", [unseen, event("Back", "word-after-return")]))
+    p.wait("a distinct word reached the returned Flow", lambda: "after-away" in p.since())
+    assert p.words() == ["seed-word", "word-after-return"], p.calls()
+    p.log("terminal Untold for unavailable Flow unchanged; only the distinct later word reached Flow")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bins", type=lambda p: pathlib.Path(p).resolve())
     parser.add_argument("matrix", type=lambda p: str(pathlib.Path(p).resolve()))
     parser.add_argument("--old", action="store_true")
-    parser.add_argument("case", choices=["gap", "partial", "refusal", "crash", "replay", "empty_checkpoint", "multipart_bytes"])
+    parser.add_argument("case", choices=["gap", "partial", "refusal", "crash", "replay", "empty_checkpoint", "multipart_bytes", "pacing", "stationary_gap", "flow_away"])
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="communication-played-") as place:
         p = Played(pathlib.Path(place), options)

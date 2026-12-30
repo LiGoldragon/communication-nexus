@@ -499,12 +499,17 @@ impl Store {
         self.commit(&engine, commit)
     }
 
-    pub(crate) fn close_gap(&self, chat: Chat) -> Result<(), Diagnostic> {
+    /// Close the pending gap. An ordinary catch-up advances Chat in the
+    /// same commit; a recovered gap leaves the independently kept cursor.
+    pub(crate) fn close_gap(&self, chat: Option<Chat>) -> Result<(), Diagnostic> {
         let engine = self.engine.locked();
         let commit = engine
             .begin_atomic_commit()
-            .mutate(self.chat, chat)
             .retract(self.catch_up, RecordKey::new(CHAT_KEY));
+        let commit = match chat {
+            Some(chat) => commit.mutate(self.chat, chat),
+            None => commit,
+        };
         self.commit(&engine, commit)
     }
 

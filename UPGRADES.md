@@ -1,5 +1,24 @@
 # Upgrades
 
+## 0.19.1 — recover an interrupted catch-up after rollback
+
+Replace the Nexus, translator and helper together. No stored-format or
+Signal contract changes from 0.19.0.
+
+- **Legacy overlap:** 0.18.6 kept no delivery receipts. If Matrix gives an
+  event again that 0.18.6 heard, including one that overlaps the saved
+  tail, it may be given to Flow again. An Inbox row is not a receipt.
+- **Rollback mid-gap:** Avoid rolling back while a catch-up is open.
+  0.18.6 ignores the unfinished gap and can advance the room cursor
+  without hearing the missing history. On return to 0.19.1 the Nexus
+  reports the mismatch, pauses, and takes the rest of the saved gap
+  without rewinding that cursor. New syncs then start at the kept cursor.
+  This recovery requires Matrix still to serve the saved history and
+  its pagination tokens; it cannot guarantee chronological delivery
+  across the rollback interval.
+
+The existing in-flight Flow-call ambiguity and refusal policy are unchanged.
+
 ## 0.19.0 — keep words and resume gaps part by part
 
 Replace Nexus, translator and packaged helper together. On first open,
