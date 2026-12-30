@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "communication-nexus"
-version = "0.19.3"
+version = "0.19.4"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "communication-translator"
-version = "0.19.3"
+version = "0.19.4"
 dependencies = [
  "communication-emission",
  "datom-codec",
@@ -735,8 +735,8 @@ dependencies = [
 
 [[package]]
 name = "translator"
-version = "0.1.4"
-source = "git+file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git?rev=11e1a9ddf20f8a0bd448072f389e94d4136bd920#11e1a9ddf20f8a0bd448072f389e94d4136bd920"
+version = "0.1.5"
+source = "git+https://www.github.com/LiGoldragon/translator?rev=aa41ab3ec964517acb63ad908359384d5c87e8e3#aa41ab3ec964517acb63ad908359384d5c87e8e3"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -748,8 +748,8 @@ dependencies = [
 
 [[package]]
 name = "translator-contract"
-version = "0.1.4"
-source = "git+file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git?rev=11e1a9ddf20f8a0bd448072f389e94d4136bd920#11e1a9ddf20f8a0bd448072f389e94d4136bd920"
+version = "0.1.5"
+source = "git+https://www.github.com/LiGoldragon/translator?rev=aa41ab3ec964517acb63ad908359384d5c87e8e3#aa41ab3ec964517acb63ad908359384d5c87e8e3"
 dependencies = [
  "datom-codec",
  "nexus",

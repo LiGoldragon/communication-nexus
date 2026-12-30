@@ -5,7 +5,7 @@
 //! translator's; the Nexus's end sends it there.
 
 use nexus::Unobserved;
-use translator_contract::{Dialing as _, Socket};
+use translator_contract::{CLASSIC_STOCK_LIMITS, Dialing as _, Socket};
 
 use crate::emission::{
     Deliver_Data, Draw_Data, Emission, Emitted, FetchPicture_Data, Listen_Data, Load_Data,
@@ -29,6 +29,7 @@ macro_rules! carried {
             fn carried(&self, translator: &Socket) -> Result<Self::Outcome, Unobserved> {
                 let emission = Emission::$emission(self.clone());
                 match translator
+                    .with_limits(CLASSIC_STOCK_LIMITS)
                     .ask::<Result<Outcome, Unobserved>>(&emission)
                     .flatten()?
                 {

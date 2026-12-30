@@ -13,7 +13,7 @@ use signal_communication_nexus::{
     Subject, ThreadPost, ThreadStart,
 };
 use translator::Worded as _;
-use translator_contract::{Connection, FirstAnswer};
+use translator_contract::{CLASSIC_STOCK_LIMITS, Connection, FirstAnswer};
 
 use crate::generated::mcp::{NewMessage, ReferenceRequest, SocketPath, Tool};
 
@@ -123,7 +123,7 @@ pub trait RequestSending {
 /// is read to its end.
 impl RequestSending for SocketPath {
     fn send(&self, request: &str) -> Result<String, String> {
-        Connection::connect(&self.0, FirstAnswer::Configured)
+        Connection::connect(&self.0, FirstAnswer::Configured, CLASSIC_STOCK_LIMITS)
             .and_then(|stream| {
                 stream.submit_text(request)?;
                 stream.read_text()

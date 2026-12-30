@@ -9,8 +9,8 @@ signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "268ca5fff1772e24c367be65074f848d4f9c5206", default-features = false }
 # The chosen translator (night/translator-chosen): the sockets, how a program is
 # called and how its call ends, and text read and written.
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd", version = "=0.1.4" }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd", version = "=0.1.4" }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd", version = "=0.1.5" }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd", version = "=0.1.5" }
 communication-emission = { path = "crates/communication-emission", version = "0.19.3" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
@@ -31,7 +31,6 @@ unsafe_code = "forbid"
 unused = { level = "warn", priority = -1 }
 dead_code = "warn"
 
-
 [patch."https://github.com/LiGoldragon/translator"]
-translator-contract = { git = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git", rev = "11e1a9ddf20f8a0bd448072f389e94d4136bd920" }
-translator = { git = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git", rev = "11e1a9ddf20f8a0bd448072f389e94d4136bd920" }
+translator-contract = { git = "https://www.github.com/LiGoldragon/translator", rev = "aa41ab3ec964517acb63ad908359384d5c87e8e3" }
+translator = { git = "https://www.github.com/LiGoldragon/translator", rev = "aa41ab3ec964517acb63ad908359384d5c87e8e3" }

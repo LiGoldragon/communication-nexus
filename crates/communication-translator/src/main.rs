@@ -7,12 +7,19 @@ use communication_emission::{Emission, Programs};
 use meta_signal_communication_nexus as meta;
 use signal_communication_nexus::{Input, Output};
 use translator::Translating as _;
-use translator_contract::{NEXUS, NEXUS_META, Serving as _, TRANSLATOR, TRANSLATOR_META, TUNING};
+use translator_contract::{
+    CLASSIC_STOCK_LIMITS, NEXUS, NEXUS_META, Serving as _, TRANSLATOR, TRANSLATOR_META, TUNING,
+};
 
 fn main() -> io::Result<()> {
-    TUNING.serve(|stream| stream.tune::<Programs>())?;
-    TRANSLATOR_META.serve(|stream| stream.carry::<meta::Input, meta::Output>(&NEXUS_META))?;
+    TUNING
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(|stream| stream.tune::<Programs>())?;
+    TRANSLATOR_META
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(|stream| stream.carry::<meta::Input, meta::Output>(&NEXUS_META))?;
     TRANSLATOR
+        .with_limits(CLASSIC_STOCK_LIMITS)
         .serve(|stream| match stream.brings_signal()? {
             true => stream.emit::<Emission>(),
             false => stream.carry::<Input, Output>(&NEXUS),
