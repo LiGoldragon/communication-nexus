@@ -1,5 +1,9 @@
 # Upgrades
 
+## 0.19.2 — classic Translator socket limits
+
+The Signal and Datom wire formats and kept state are unchanged. Set `CLASSIC_TRANSLATOR_LIMITS` to a file to override transfer milliseconds, worker ceiling, text bytes and the caller’s optional first-answer milliseconds. The defaults are `{ 120000 128 8388608 None }`; long work still has no default first-answer deadline. New connections read the current file.
+
 ## 0.19.1 — recover an interrupted catch-up after rollback
 
 Replace the Nexus, translator and helper together. No stored-format or

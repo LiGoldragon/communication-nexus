@@ -337,7 +337,7 @@ rec {
       };
       "communication-emission" = rec {
         crateName = "communication-emission";
-        version = "0.19.1";
+        version = "0.19.2";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-emission; };
         libName = "communication_emission";
@@ -423,7 +423,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.19.1";
+        version = "0.19.2";
         edition = "2024";
         crateBin = [
           {
@@ -502,7 +502,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.19.1";
+        version = "0.19.2";
         edition = "2024";
         crateBin = [
           {
@@ -2524,14 +2524,14 @@ rec {
       };
       "translator" = rec {
         crateName = "translator";
-        version = "0.1.2";
+        version = "0.1.3";
         edition = "2024";
         crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/translator";
-          rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd";
-          sha256 = "0xmy25n7ghfvjn3804rcv80fbxp5s18jhj4w8mxr7yrv7z95k42f";
+          url = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git";
+          rev = "4cd881845927d95ce5ca9d1a115e190f07e2cb35";
+          sha256 = "07vl6p7ssvvn2ysm49r597fpyqmc4l2dbxn3iq0hscz211cpgk6b";
         };
         dependencies = [
           {
@@ -2567,13 +2567,13 @@ rec {
       };
       "translator-contract" = rec {
         crateName = "translator-contract";
-        version = "0.1.2";
+        version = "0.1.3";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/translator";
-          rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd";
-          sha256 = "0xmy25n7ghfvjn3804rcv80fbxp5s18jhj4w8mxr7yrv7z95k42f";
+          url = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git";
+          rev = "4cd881845927d95ce5ca9d1a115e190f07e2cb35";
+          sha256 = "07vl6p7ssvvn2ysm49r597fpyqmc4l2dbxn3iq0hscz211cpgk6b";
         };
         libName = "translator_contract";
         dependencies = [
@@ -2592,6 +2592,11 @@ rec {
             packageId = "rkyv";
             usesDefaultFeatures = false;
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "rustix";
+            packageId = "rustix";
+            features = [ "event" "fs" "net" "process" ];
           }
           {
             name = "signal";

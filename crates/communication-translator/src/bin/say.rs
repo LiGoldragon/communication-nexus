@@ -1,20 +1,15 @@
 //! `say <socket> <datom>`: writes one datom to a socket, and prints the answer.
 
-use std::io::{self, Write, copy, stdout};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use std::io;
+use translator_contract::{Connection, FirstAnswer};
 
 fn main() -> io::Result<()> {
     let [_, socket, datom] = std::env::args()
         .collect::<Vec<_>>()
         .try_into()
         .map_err(|_| io::Error::other("say <socket> <datom>"))?;
-    let mut stream = UnixStream::connect(socket)?;
-    stream.write_all(datom.as_bytes())?;
-    stream.shutdown(Shutdown::Write)?;
-    if copy(&mut stream, &mut stdout())? == 0 {
-        return Err(io::Error::other("no answer came"));
-    }
-    println!();
+    let stream = Connection::connect(socket, FirstAnswer::Configured)?;
+    stream.submit_text(&datom)?;
+    println!("{}", stream.read_text()?);
     Ok(())
 }

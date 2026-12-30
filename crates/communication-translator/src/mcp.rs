@@ -4,9 +4,7 @@
 //! socket, as `say` does, and answers with the datom that comes back. Its texts are data: the one datom argument it is
 //! started with, a `Tool`.
 
-use std::io::{BufRead, Read as _, Write};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead, Write};
 
 use datom_codec::{Composing, Datomizable};
 use serde_json::{Map, Value, json};
@@ -15,6 +13,7 @@ use signal_communication_nexus::{
     Subject, ThreadPost, ThreadStart,
 };
 use translator::Worded as _;
+use translator_contract::{Connection, FirstAnswer};
 
 use crate::generated::mcp::{NewMessage, ReferenceRequest, SocketPath, Tool};
 
@@ -124,18 +123,12 @@ pub trait RequestSending {
 /// is read to its end.
 impl RequestSending for SocketPath {
     fn send(&self, request: &str) -> Result<String, String> {
-        let mut answer = String::new();
-        UnixStream::connect(&self.0)
-            .and_then(|mut stream| {
-                stream.write_all(request.as_bytes())?;
-                stream.shutdown(Shutdown::Write)?;
-                stream.read_to_string(&mut answer)
+        Connection::connect(&self.0, FirstAnswer::Configured)
+            .and_then(|stream| {
+                stream.submit_text(request)?;
+                stream.read_text()
             })
-            .map_err(|error| format!("{}: {error}", self.0))?;
-        if answer.is_empty() {
-            return Err("no answer came".into());
-        }
-        Ok(answer)
+            .map_err(|error| format!("{}: {error}", self.0))
     }
 }
 
