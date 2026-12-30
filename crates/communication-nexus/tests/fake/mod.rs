@@ -12,10 +12,10 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use communication_nexus::emission::{
     Access, AccessToken, Audience, Content, ContentUri, Deliver_Data, Delivering_Data, Draw_Data,
-    Drawing_Data, Emission, FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data,
-    Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data, PostReading_Data,
-    Posting_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data,
-    Surveying_Data, Upload_Data, Uploading_Data, Width,
+    Drawing_Data, Emission, FetchPicture_Data, GapReading_Data, Hearing_Data, Height, Homeserver,
+    Listen_Data, Load_Data, Loading_Data, OpenRoom_Data, Opening_Data, Picture, Post_Data,
+    PostReading_Data, Posting_Data, ReadGap_Data, ReadPost_Data, RoomId, Session, SignIn_Data,
+    Signing_Data, Size, Survey_Data, Surveying_Data, Upload_Data, Uploading_Data, Width,
 };
 use communication_nexus::{Carried, Nexus, Opening as _, Store};
 use meta_signal_communication_nexus::{
@@ -37,6 +37,7 @@ pub struct Fake {
     pub draws: Mutex<VecDeque<Drawing_Data>>,
     pub postings: Mutex<VecDeque<Result<Posting_Data, Unobserved>>>,
     pub listens: Mutex<VecDeque<Hearing_Data>>,
+    pub gaps: Mutex<VecDeque<GapReading_Data>>,
     pub listen_gate: Mutex<Option<ListenGate>>,
     pub readbacks: Mutex<VecDeque<PostReading_Data>>,
     pub pictures: Mutex<VecDeque<Result<SavedFile, Unobserved>>>,
@@ -81,6 +82,7 @@ impl Fake {
                     Content::Shown(_) => "Shown",
                 },
                 Emission::Listen(_) => "Listen",
+                Emission::ReadGap(_) => "ReadGap",
                 Emission::Deliver(_) => "Deliver",
                 Emission::Load(_) => "Load",
                 Emission::Upload(_) => "Upload",
@@ -235,6 +237,18 @@ impl Carried<Fake> for Listen_Data {
             .unwrap()
             .pop_front()
             .expect("a listen the test scripted"))
+    }
+}
+
+impl Carried<Fake> for ReadGap_Data {
+    fn carried(&self, fake: &Fake) -> Result<GapReading_Data, Unobserved> {
+        fake.emitted(Emission::ReadGap(self.clone()));
+        Ok(fake
+            .gaps
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("a scripted gap part"))
     }
 }
 

@@ -126,7 +126,10 @@ fn a_sync_is_read_into_words_as_he_wrote_them() {
     let sync: Value = serde_json::from_str(SYNC).expect("the recorded sync");
     let li = "@li:example.org";
     assert_eq!(
-        sync.heard(&RoomId(ROOM.into())),
+        sync.heard(
+            &RoomId(ROOM.into()),
+            communication_emission::EmptyCheckpoint(1)
+        ),
         Ok(Hearing_Data_Heard_Data {
             words_vector: vec![
                 words(
@@ -162,6 +165,7 @@ fn a_sync_is_read_into_words_as_he_wrote_them() {
             ],
             timeline: Timeline::OlderLeftOut,
             batch: Batch("s72595_4483_1934".into()),
+            empty_checkpoint: communication_emission::EmptyCheckpoint(1),
         })
     );
 }
@@ -169,11 +173,15 @@ fn a_sync_is_read_into_words_as_he_wrote_them() {
 #[test]
 fn a_sync_without_the_room_is_heard_empty() {
     assert_eq!(
-        json!({ "next_batch": "s1" }).heard(&RoomId(ROOM.into())),
+        json!({ "next_batch": "s1" }).heard(
+            &RoomId(ROOM.into()),
+            communication_emission::EmptyCheckpoint(1)
+        ),
         Ok(Hearing_Data_Heard_Data {
             words_vector: vec![],
             timeline: Timeline::Whole,
             batch: Batch("s1".into()),
+            empty_checkpoint: communication_emission::EmptyCheckpoint(1),
         })
     );
 }
@@ -181,7 +189,10 @@ fn a_sync_without_the_room_is_heard_empty() {
 #[test]
 fn a_sync_without_its_batch_is_unintelligible() {
     assert!(matches!(
-        json!({ "rooms": {} }).heard(&RoomId(ROOM.into())),
+        json!({ "rooms": {} }).heard(
+            &RoomId(ROOM.into()),
+            communication_emission::EmptyCheckpoint(1)
+        ),
         Err(MatrixFailure::Unintelligible(_))
     ));
 }

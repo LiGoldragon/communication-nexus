@@ -9,7 +9,8 @@ use translator_contract::{Dialing as _, Socket};
 
 use crate::emission::{
     Deliver_Data, Draw_Data, Emission, Emitted, FetchPicture_Data, Listen_Data, Load_Data,
-    OpenRoom_Data, Outcome, Post_Data, ReadPost_Data, SignIn_Data, Survey_Data, Upload_Data,
+    OpenRoom_Data, Outcome, Post_Data, ReadGap_Data, ReadPost_Data, SignIn_Data, Survey_Data,
+    Upload_Data,
 };
 
 /// An emission carried to a translator. An emission that was not observed
@@ -46,6 +47,7 @@ carried! {
     Draw Draw_Data Drawing,
     Post Post_Data Posting,
     Listen Listen_Data Hearing,
+    ReadGap ReadGap_Data GapReading,
     Deliver Deliver_Data Delivering,
     Load Load_Data Loading,
     Upload Upload_Data Uploading,

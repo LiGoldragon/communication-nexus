@@ -20,9 +20,10 @@ use signal_communication_nexus::{Diagnostic, EventId, MatrixThread, MessageRefer
 
 use crate::configuring::{Applying as _, Rebinding as _};
 use crate::diagnosing::Diagnosing as _;
+use crate::emission::EventDelivery;
 use crate::generated::matrix::{
-    AttachmentRecord, Chat, InboxRecord, RecordedReply, ReferencedMessage, Root,
-    StoredConfiguration, StoredMedia,
+    AttachmentRecord, CatchUp, Chat, CompletedDelivery, GapStep, InboxRecord, RecordedReply,
+    ReferencedMessage, Root, StoredConfiguration, StoredMedia,
 };
 use crate::nexus::Locking as _;
 use crate::referencing::shortest_reference;
@@ -121,6 +122,65 @@ impl Familial for ReferencedMessage {
     }
 }
 
+impl EngineRecord for CatchUp {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(CHAT_KEY)
+    }
+}
+
+impl EngineRecord for CompletedDelivery {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(self.event_id.0.clone())
+    }
+}
+
+impl EngineRecord for GapStep {
+    fn record_key(&self) -> RecordKey {
+        // Neither room IDs nor opaque tokens are delimiter-free.
+        let room = &self.room_id.0;
+        let batch = &self.batch.0;
+        let from = &self.from.0.0;
+        RecordKey::new(format!(
+            "{}:{room}{}:{batch}{from}",
+            room.len(),
+            batch.len()
+        ))
+    }
+}
+
+macro_rules! intake_family {
+    ($record:ty, $table:literal, $family:literal, $schema:literal) => {
+        impl Familial for $record {
+            fn descriptor() -> TableDescriptor<Self> {
+                TableDescriptor::new(
+                    TableName::new($table),
+                    FamilyName::new($family),
+                    SchemaHash::for_label($schema),
+                )
+            }
+        }
+    };
+}
+
+intake_family!(
+    CatchUp,
+    "communication_catch_up_v1",
+    "communication-catch-up",
+    "communication-catch-up-v1"
+);
+intake_family!(
+    CompletedDelivery,
+    "communication_delivery_v1",
+    "communication-delivery",
+    "communication-delivery-v1"
+);
+intake_family!(
+    GapStep,
+    "communication_gap_step_v1",
+    "communication-gap-step",
+    "communication-gap-step-v1"
+);
+
 /// The engine, behind its one lock, a reference to each family, and what
 /// ends the daemon: a write that failed does, since the engine takes none
 /// after it.
@@ -132,6 +192,9 @@ pub struct Store {
     roots: TableReference<Root>,
     pub(crate) references: TableReference<ReferencedMessage>,
     chat: TableReference<Chat>,
+    catch_up: TableReference<CatchUp>,
+    delivery: TableReference<CompletedDelivery>,
+    gap_step: TableReference<GapStep>,
     configuration: TableReference<StoredConfiguration>,
     media: TableReference<StoredMedia>,
     ended: Sender<Result<(), Diagnostic>>,
@@ -158,6 +221,9 @@ impl Store {
                 .with_family(&RecordedReply::descriptor())
                 .with_family(&ReferencedMessage::descriptor())
                 .with_family(&Chat::descriptor())
+                .with_family(&CatchUp::descriptor())
+                .with_family(&CompletedDelivery::descriptor())
+                .with_family(&GapStep::descriptor())
                 .with_family(&StoredConfiguration::descriptor())
                 .with_family(&StoredMedia::descriptor()),
         )?;
@@ -168,6 +234,9 @@ impl Store {
             roots: engine.register_table(Root::descriptor())?,
             references: engine.register_table(ReferencedMessage::descriptor())?,
             chat: engine.register_table(Chat::descriptor())?,
+            catch_up: engine.register_table(CatchUp::descriptor())?,
+            delivery: engine.register_table(CompletedDelivery::descriptor())?,
+            gap_step: engine.register_table(GapStep::descriptor())?,
             configuration: engine.register_table(StoredConfiguration::descriptor())?,
             media: engine.register_table(StoredMedia::descriptor())?,
             engine: Mutex::new(engine),
@@ -276,7 +345,9 @@ impl Remembering for Store {
 
     fn configure(&self, set: Set) -> Result<Configuration, Diagnostic> {
         let before = self.configuration()?;
-        let forgotten = before.forgets_room(&set) && self.chat()?.is_some();
+        let forget = before.forgets_room(&set);
+        let forgotten_chat = forget && self.chat()?.is_some();
+        let forgotten_gap = forget && self.catch_up()?.is_some();
         let engine = self.engine.locked();
         let present = !engine
             .match_records(QueryPlan::all(self.configuration))
@@ -293,8 +364,13 @@ impl Remembering for Store {
         } else {
             commit.assert(self.configuration, stored)
         };
-        let commit = if forgotten {
+        let commit = if forgotten_chat {
             commit.retract(self.chat, RecordKey::new(CHAT_KEY))
+        } else {
+            commit
+        };
+        let commit = if forgotten_gap {
+            commit.retract(self.catch_up, RecordKey::new(CHAT_KEY))
         } else {
             commit
         };
@@ -385,6 +461,79 @@ impl Remembering for Store {
         reference: &MessageReference,
     ) -> Result<Option<MatrixThread>, Diagnostic> {
         self.find_reference(&self.engine.locked(), reference)
+    }
+}
+
+impl Store {
+    pub(crate) fn catch_up(&self) -> Result<Option<CatchUp>, Diagnostic> {
+        let engine = self.engine.locked();
+        let found = engine
+            .match_records(QueryPlan::key(self.catch_up, RecordKey::new(CHAT_KEY)))
+            .map_err(|error| error.diagnostic())?;
+        Ok(found.records().first().cloned())
+    }
+
+    pub(crate) fn begin_catch_up(&self, gap: CatchUp) -> Result<(), Diagnostic> {
+        let engine = self.engine.locked();
+        self.commit(
+            &engine,
+            engine.begin_atomic_commit().assert(self.catch_up, gap),
+        )
+    }
+
+    pub(crate) fn consumed(&self, step: &GapStep) -> Result<bool, Diagnostic> {
+        let found = self
+            .engine
+            .locked()
+            .match_records(QueryPlan::key(self.gap_step, step.record_key()))
+            .map_err(|error| error.diagnostic())?;
+        Ok(!found.records().is_empty())
+    }
+
+    pub(crate) fn advance_gap(&self, step: GapStep, gap: CatchUp) -> Result<(), Diagnostic> {
+        let engine = self.engine.locked();
+        let commit = engine
+            .begin_atomic_commit()
+            .assert(self.gap_step, step)
+            .mutate(self.catch_up, gap);
+        self.commit(&engine, commit)
+    }
+
+    pub(crate) fn close_gap(&self, chat: Chat) -> Result<(), Diagnostic> {
+        let engine = self.engine.locked();
+        let commit = engine
+            .begin_atomic_commit()
+            .mutate(self.chat, chat)
+            .retract(self.catch_up, RecordKey::new(CHAT_KEY));
+        self.commit(&engine, commit)
+    }
+
+    pub(crate) fn completed(&self, event: &EventId) -> Result<bool, Diagnostic> {
+        let found = self
+            .engine
+            .locked()
+            .match_records(QueryPlan::key(
+                self.delivery,
+                RecordKey::new(event.0.clone()),
+            ))
+            .map_err(|error| error.diagnostic())?;
+        Ok(!found.records().is_empty())
+    }
+
+    pub(crate) fn keep_delivery(
+        &self,
+        event_id: EventId,
+        event_delivery: EventDelivery,
+    ) -> Result<(), Diagnostic> {
+        let engine = self.engine.locked();
+        let commit = engine.begin_atomic_commit().assert(
+            self.delivery,
+            CompletedDelivery {
+                event_id,
+                event_delivery,
+            },
+        );
+        self.commit(&engine, commit)
     }
 }
 

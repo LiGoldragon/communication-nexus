@@ -9,11 +9,12 @@ Emission
   Draw.{ Session Chart Timeout }
   Post.{ Session RoomId Content PostRelation Option<Living> Timeout } ; one message, and whom it calls
   Listen.{ Session RoomId Option<Batch> Listening Timeout }  ; the timeout of the call beyond its listening
-  Deliver.{ Faculty Subject Text Option<Attachment> MessageReference Timeout }
+  Deliver.{ Faculty Subject Text Option<Attachment> MessageReference Timeout EventId }
   Load.{ FilePath }                                        ; a file's text, read as the Nexus's own user
   Upload.{ Session FilePath Timeout }                       ; a picture a file names, read and put on the homeserver
   ReadPost.{ Session RoomId EventId PostRelation Timeout }
-  FetchPicture.{ Session RoomId EventId MediaStorage Timeout } ]
+  FetchPicture.{ Session RoomId EventId MediaStorage Timeout }
+  ReadGap.{ Session RoomId GapRange Timeout } ]
 [ Signing.[ Session
             Failure.SigningFailure ]
   Opening.[ RoomId
@@ -24,7 +25,8 @@ Emission
             Failure.DrawingFailure ]
   Posting.[ EventId
             Failure.MatrixFailure ]
-  Hearing.[ Heard.{ ⟦ Words ⟧ Timeline Batch }
+  Hearing.[ Heard.{ ⟦ Words ⟧ Timeline Batch EmptyCheckpoint }
+            Gap.{ ⟦Words⟧ GapRange Batch }
             Failure.MatrixFailure ]
   Delivering.[ Delivered
                Undelivered.Untaken ]
@@ -36,7 +38,8 @@ Emission
   PostReading.[ ReadBack
                  Different
                  Failure.MatrixFailure ]
-  PictureFetching.SavedFile ]
+  PictureFetching.SavedFile
+  GapReading.[ Read.{ ⟦Words⟧ Option<Batch> } Failure.MatrixFailure ] ]
 [ Homeserver.String
   AccessToken.String
   RoomId.String
@@ -47,6 +50,13 @@ Emission
   Content.[ Written.{ Option<Subject> Text }  ; headed by its subject, or by nothing
             Shown.{ Picture Caption } ]
   Batch.String                               ; how far the room is heard
+  From.Batch
+  Until.Batch
+  GapRange.{ From Until }
+  EmptyCheckpoint.Integer                    ; number of changed empty cursors per durable checkpoint
+  EventDelivery.[ Given Untold ]
+  ReceiptDisposition.[ Given Untold.Untaken ]
+  DeliveryReceipt.{ EventId ReceiptDisposition }
   Timeline.[ Whole                           ; all that was said since the last listen
              OlderLeftOut ]                  ; more was said than one listen holds: the newest alone
   Chart.String                               ; a Mermaid chart, as written

@@ -97,6 +97,40 @@ pub struct Chat {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct CatchUp {
+    pub room_id: communication_emission::RoomId,
+    pub batch_option: core::option::Option<communication_emission::Batch>,
+    pub batch: communication_emission::Batch,
+    pub gap_range_option: core::option::Option<communication_emission::GapRange>,
+    pub words_vector: alloc::vec::Vec<communication_emission::Words>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct CompletedDelivery {
+    pub event_id: signal_communication_nexus::EventId,
+    pub event_delivery: communication_emission::EventDelivery,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct GapStep {
+    pub room_id: communication_emission::RoomId,
+    pub batch: communication_emission::Batch,
+    pub from: communication_emission::From,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct StoredConfiguration {
     pub configuration: meta_signal_communication_nexus::Configuration,
 }

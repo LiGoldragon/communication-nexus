@@ -63,10 +63,44 @@ impl Verb {
             Verb::Send => "send",
             Verb::Upload => "upload",
             Verb::Sync => "sync",
+            Verb::GapPart => "gap-part",
             Verb::Event => "event",
             Verb::FetchPicture => "fetch-picture",
         }
     }
+}
+
+/// A pinned executable from an older bundle names the packaged client,
+/// not a custom selection. A new bundle carries its matching protocol
+/// implementation; use its executable without rewriting the saved argv.
+fn packaged_matrix(mut program: Program) -> Program {
+    let path = std::path::Path::new(&program.path.0);
+    let package = path.parent().and_then(std::path::Path::parent);
+    let from_bundle = package.is_some_and(|package| {
+        path.file_name()
+            .is_some_and(|name| name == "communication-matrix")
+            && path
+                .parent()
+                .and_then(std::path::Path::file_name)
+                .is_some_and(|name| name == "bin")
+            && package.parent() == Some(std::path::Path::new("/nix/store"))
+            && package
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .and_then(|name| name.split_once('-'))
+                .is_some_and(|(_, name)| {
+                    matches!(
+                        name,
+                        "communication-nexus"
+                            | "communication-matrix-0.18.6"
+                            | "communication-matrix-0.18.7"
+                    )
+                })
+    });
+    if from_bundle && let Ok(current) = std::env::var("COMMUNICATION_PACKAGED_MATRIX") {
+        program.path.0 = current;
+    }
+    program
 }
 
 impl ProcessCallable for MatrixCall {
@@ -74,6 +108,7 @@ impl ProcessCallable for MatrixCall {
 
     fn run(&self) -> Self::End {
         let answer = tuned(|programs| programs.matrix_client.0)
+            .map(packaged_matrix)
             .and_then(|program| {
                 program
                     .call(

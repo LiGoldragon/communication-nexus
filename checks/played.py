@@ -52,6 +52,7 @@ class Played:
         self.syncs = collections.deque([timeline("seed", [event("Seed", "seed-word")],
                                                  prev="before-first-listen")])
         self.pages = {}
+        self.gap_limits = {"2"}
         self.lock = threading.Lock()
 
     def log(self, msg):
@@ -69,12 +70,12 @@ class Played:
                 return 200, self.syncs.popleft() if self.syncs else {"next_batch": since}
             if path.endswith("/messages"):
                 assert path == f"{BASE}/rooms/{ROOM}/messages", path
-                assert query["dir"] == ["f"] and query["limit"] == ["2"], query
+                assert query["dir"] == ["f"] and query["limit"][0] in self.gap_limits, query
                 assert json.loads(query["filter"][0])["types"] == ["m.room.message"], query
                 src, dst = query["from"][0], query["to"][0]
                 self.log(f"messages from={src} to={dst}")
                 page = self.pages[(src, dst)]
-                return page() if callable(page) else page
+                return page(query) if callable(page) else page
             if path == BASE + "/account/whoami":
                 return 200, {"user_id": BOT, "device_id": "played"}
             if path == BASE + "/createRoom":
@@ -255,7 +256,8 @@ def gap(p):
     })
     p.wait("new cursor", lambda: "closed" in p.since())
     p.log(f"Flow={p.calls()} Inbox={p.inbox()}")
-    assert p.words() == ["seed-word", "older-word", "edited-word", "tail-word"],         "limited sync advanced but chronological gap words were not delivered exactly once"
+    assert p.words() == ["seed-word", "older-word", "edited-word", "tail-word"], \
+        "limited sync advanced but chronological gap words were not delivered exactly once"
     assert p.from_tokens() == ["seed", "mid", "later", "overlap"], p.from_tokens()
     box = p.inbox()
     assert "edited-word" in box and "tail-word" in box and "older-word" not in box
@@ -266,35 +268,30 @@ def partial(p):
     partial_event = event("Part", "partial-word")
     tail = event("Stop", "finish-word")
     response = timeline("finished", [tail], prev="bound")
-    after = p.since().count("seed")
     p.arms(response, {
         ("seed", "bound"): page("seed", [partial_event], "mid"),
         ("mid", "bound"): (403, {"errcode": "M_FORBIDDEN"}),
     })
+
     def observed():
-        if "finished" in p.since():
-            return "unexpected cursor advance"
         intake = p.meta("ReadIntake")
         return intake if "Unheard.Refused.{ 403 M_FORBIDDEN }" in intake else None
 
     diag = p.wait("failed page reported in the intake", observed)
-    p.wait("another sync after the failed page", lambda: (
-        p.since().count("seed") >= after + 2 or "finished" in p.since()))
-    p.log(f"after failed page: latest since={p.since()[-1]}, Flow={p.calls()}")
     assert "finished" not in p.since(), "cursor advanced without a completed gap"
-    assert p.from_tokens() == ["seed", "mid"], p.from_tokens()
-    assert p.words() == ["seed-word"], p.calls()
-    assert "partial-word" not in p.inbox() and "finish-word" not in p.inbox()
+    assert p.words() == ["seed-word", "partial-word"], p.calls()
+    assert "partial-word" in p.inbox() and "finish-word" not in p.inbox()
     p.log(diag)
     p.stop_nexus()
     start = len(p.since())
-    p.arms(response, {("mid", "bound"): page("mid", [], "bound")})
+    with p.lock:
+        p.pages[("mid", "bound")] = page("mid", [], "bound")
     p.start_nexus()
-    p.wait("new cursor after restart", lambda: "finished" in p.since()[start:])
-    assert p.since()[start] == "seed", p.since()[start:]
-    assert p.from_tokens() == ["seed", "mid", "seed", "mid"], p.from_tokens()
+    p.wait("durable continuation reaches the frozen tail", lambda: "finished" in p.since()[start:])
+    assert p.since()[start] == "finished", p.since()[start:]
+    assert p.from_tokens().count("seed") == 1 and p.from_tokens()[-1] == "mid", p.from_tokens()
     assert p.words() == ["seed-word", "partial-word", "finish-word"], p.calls()
-    p.log(f"restart since={p.since()[start]}, next=finished, Flow={p.calls()}")
+    p.log(f"restart went straight to mid; sync resumed at finished, Flow={p.calls()}")
 
 
 def refusal(p):
@@ -307,9 +304,10 @@ def refusal(p):
     p.log(f"before restart: {diag}, Inbox={p.inbox()}")
     p.stop_nexus()
     start = len(p.since())
+    p.arms(timeline("refusal-replay", [event("Nope", "refused-word")]))
     p.start_nexus()
-    p.wait("cursor kept across restart", lambda: len(p.since()) >= start + 2)
-    assert p.since()[start:] == ["refused"] * len(p.since()[start:]), p.since()[start:]
+    p.wait("refusal replay passed", lambda: "refusal-replay" in p.since()[start:])
+    assert p.since()[start] == "refused", p.since()[start:]
     assert p.words() == ["seed-word", "refused-word"], p.calls()
     assert "refused-word" in p.inbox()
     assert "Untold" not in p.meta("ReadIntake")
@@ -323,7 +321,6 @@ def crash(p):
     p.wait("second Flow attempt blocked after first returned Sent",
            lambda: p.words()[-2:] == ["admitted-word", "blocked-word"])
     assert "crash-done" not in p.since()
-    first = p.calls()[1]
     p.stop_nexus()
     (p.work / "unblock").touch()
     start = len(p.since())
@@ -331,10 +328,67 @@ def crash(p):
     p.start_nexus()
     p.wait("cursor commits after replay", lambda: "crash-done" in p.since()[start:])
     assert p.since()[start] == "seed", p.since()[start:]
-    assert p.words() == ["seed-word", "admitted-word", "blocked-word",
-                         "admitted-word", "blocked-word"], p.calls()
-    assert first == p.calls()[3], p.calls()
-    p.log(f"same admitted request before and after SIGKILL: {first}")
+    assert p.words() == ["seed-word", "admitted-word", "blocked-word"], p.calls()
+    p.log("the first word stayed journaled; the surviving translator returned its kept second answer")
+
+
+def replay(p):
+    original = event("Original", "original-word")
+    p.arms(timeline("after-edit", [original, event("Edit1", "newer-word", edit="$Original")]))
+    p.wait("original and edit reached Flow", lambda: "after-edit" in p.since())
+    assert p.words() == ["seed-word", "original-word", "newer-word"], p.calls()
+    p.stop_nexus()
+    p.arms(timeline("after-replay", [original]))
+    p.start_nexus()
+    p.wait("replay passed", lambda: "after-replay" in p.since())
+    assert p.words() == ["seed-word", "original-word", "newer-word"], p.calls()
+    assert "newer-word" in p.inbox() and "original-word" not in p.inbox(), p.inbox()
+    p.log("original event returned after restart; it neither reached Flow again nor undid the edit")
+
+
+def empty_checkpoint(p):
+    (p.work / "intake.datom").write_text("{ 2 1048576 2 }")
+    p.arms({"next_batch": "idle-a"})
+    p.wait("first empty cursor was used", lambda: "idle-a" in p.since())
+    start = len(p.since())
+    p.stop_nexus()
+    p.start_nexus()
+    p.wait("first start after one changed empty", lambda: len(p.since()) > start)
+    assert p.since()[start] == "seed", p.since()[start:]
+    p.arms({"next_batch": "idle-b"})
+    p.wait("new first cursor was used", lambda: "idle-b" in p.since())
+    p.arms({"next_batch": "idle-c"})
+    p.wait("second cursor was used", lambda: "idle-c" in p.since())
+    p.stop_nexus()
+    start = len(p.since())
+    p.start_nexus()
+    p.wait("first start after two changed empties", lambda: len(p.since()) > start)
+    assert p.since()[start] == "idle-c", p.since()[start:]
+    assert p.words() == ["seed-word"], p.calls()
+    p.log("after one changed empty restarted at seed, after two at idle-c")
+
+
+def multipart_bytes(p):
+    # Two large words exceed this fixture's configured part budget; one fits.
+    # The fixture honours the request's limit and issues a new start token.
+    (p.work / "intake.datom").write_text("{ 2 800 1 }")
+    history = [f"history-{i}-" + "x" * 480 for i in range(7)]
+    p.gap_limits.add("1")
+    for i in range(len(history)):
+        def read(query, i=i):
+            count = int(query["limit"][0])
+            end = min(i + count, len(history))
+            return page("seed" if i == 0 else f"page-{i}", [
+                event(f"Large{j}", history[j]) for j in range(i, end)
+            ], "bound" if end == len(history) else f"page-{end}")
+        p.pages[("seed" if i == 0 else f"page-{i}", "bound")] = read
+    p.arms(timeline("after-many", [event("Frozen", "frozen-tail")], prev="bound"))
+    p.wait("all parts and tail closed", lambda: "after-many" in p.since(), seconds=12)
+    assert p.words() == ["seed-word", *history, "frozen-tail"]
+    actual = [(q["from"][0], q["limit"][0]) for path, q in p.requests if path.endswith("/messages")]
+    assert actual[:4] == [("seed", "2"), ("seed", "1"), ("page-1", "2"), ("page-1", "1")], actual
+    assert len(set(p.from_tokens())) == 7, actual
+    p.log(f"seven page starts, refetched over-budget pages at the same token: {actual}")
 
 
 def main():
@@ -342,7 +396,7 @@ def main():
     parser.add_argument("bins", type=lambda p: pathlib.Path(p).resolve())
     parser.add_argument("matrix", type=lambda p: str(pathlib.Path(p).resolve()))
     parser.add_argument("--old", action="store_true")
-    parser.add_argument("case", choices=["gap", "partial", "refusal", "crash"])
+    parser.add_argument("case", choices=["gap", "partial", "refusal", "crash", "replay", "empty_checkpoint", "multipart_bytes"])
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="communication-played-") as place:
         p = Played(pathlib.Path(place), options)

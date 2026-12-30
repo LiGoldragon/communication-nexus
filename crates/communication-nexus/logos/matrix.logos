@@ -2,7 +2,7 @@ Matrix
 [ :signal_communication_nexus:[ Faculty Subject Text EventId MatrixThread MessageReference InReplyToReference
                                Attachment ]
   :meta_signal_communication_nexus:[ Configuration MediaStorage ]
-  :communication_emission:[ RoomId Batch ThreadPurpose ] ]
+  :communication_emission:[ RoomId Batch ThreadPurpose EventDelivery GapRange Words From ] ]
 [ Root.{ EventId Faculty Subject }           ; a thing communicated, by its thread's root
   InboxSequence.Integer
   InboxRecord.{ MessageReference Faculty Subject Text InboxSequence }
@@ -11,6 +11,9 @@ Matrix
   RecordedReply.{ MessageReference InReplyToReference InboxSequence ReplyReadback ThreadPurpose }
   ReferencedMessage.{ MessageReference MatrixThread } ; the exact target of one issued event-id prefix
   Chat.{ RoomId Option<Batch> }              ; the room he is reached in, and how far it is heard
+  CatchUp.{ RoomId Option<Batch> Batch Option<GapRange> ⟦Words⟧ }
+  CompletedDelivery.{ EventId EventDelivery }
+  GapStep.{ RoomId Batch From }
   StoredConfiguration.{ Configuration }
   StoredMedia.{ MediaStorage } ]
 []

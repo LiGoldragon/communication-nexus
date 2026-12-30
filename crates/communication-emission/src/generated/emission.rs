@@ -141,6 +141,89 @@ impl datom_codec::Keying for Batch {
     }
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
+pub struct From(pub Batch);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for From {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
+pub struct Until(pub Batch);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for Until {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct GapRange {
+    pub from: From,
+    pub until: Until,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct EmptyCheckpoint(pub i64);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum EventDelivery {
+    Given,
+    Untold,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum ReceiptDisposition {
+    Given,
+    Untold(meta_signal_communication_nexus::Untaken),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct DeliveryReceipt {
+    pub event_id: signal_communication_nexus::EventId,
+    pub receipt_disposition: ReceiptDisposition,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -387,6 +470,7 @@ pub struct Deliver_Data {
     pub attachment_option: core::option::Option<signal_communication_nexus::Attachment>,
     pub message_reference: signal_communication_nexus::MessageReference,
     pub timeout: translator_contract::Timeout,
+    pub event_id: signal_communication_nexus::EventId,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -440,6 +524,18 @@ pub struct FetchPicture_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct ReadGap_Data {
+    pub session: Session,
+    pub room_id: RoomId,
+    pub gap_range: GapRange,
+    pub timeout: translator_contract::Timeout,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Emission {
     SignIn(SignIn_Data),
     OpenRoom(OpenRoom_Data),
@@ -452,6 +548,7 @@ pub enum Emission {
     Upload(Upload_Data),
     ReadPost(ReadPost_Data),
     FetchPicture(FetchPicture_Data),
+    ReadGap(ReadGap_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -513,6 +610,18 @@ pub struct Hearing_Data_Heard_Data {
     pub words_vector: alloc::vec::Vec<Words>,
     pub timeline: Timeline,
     pub batch: Batch,
+    pub empty_checkpoint: EmptyCheckpoint,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Hearing_Data_Gap_Data {
+    pub words_vector: alloc::vec::Vec<Words>,
+    pub gap_range: GapRange,
+    pub batch: Batch,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -522,6 +631,7 @@ pub struct Hearing_Data_Heard_Data {
 )]
 pub enum Hearing_Data {
     Heard(Hearing_Data_Heard_Data),
+    Gap(Hearing_Data_Gap_Data),
     Failure(signal_communication_nexus::MatrixFailure),
 }
 #[rustfmt::skip]
@@ -572,6 +682,26 @@ pub enum PostReading_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct GapReading_Data_Read_Data {
+    pub words_vector: alloc::vec::Vec<Words>,
+    pub batch_option: core::option::Option<Batch>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum GapReading_Data {
+    Read(GapReading_Data_Read_Data),
+    Failure(signal_communication_nexus::MatrixFailure),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Outcome {
     Signing(Signing_Data),
     Opening(Opening_Data),
@@ -584,6 +714,7 @@ pub enum Outcome {
     Uploading(Uploading_Data),
     PostReading(PostReading_Data),
     PictureFetching(signal_communication_nexus::SavedFile),
+    GapReading(GapReading_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -632,4 +763,8 @@ impl Emitted for ReadPost_Data {
 #[rustfmt::skip]
 impl Emitted for FetchPicture_Data {
     type Outcome = signal_communication_nexus::SavedFile;
+}
+#[rustfmt::skip]
+impl Emitted for ReadGap_Data {
+    type Outcome = GapReading_Data;
 }

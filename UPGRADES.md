@@ -1,5 +1,20 @@
 # Upgrades
 
+## 0.19.0 — keep words and resume gaps part by part
+
+Replace Nexus, translator and packaged helper together. On first open,
+the new store families are added alongside the existing 0.18.6 or 0.18.7
+families. Keep the shared place and its Programs archive. The wrapped
+translator uses its matching helper for an older packaged helper path,
+without retuning. An explicit custom helper must implement the new protocol.
+Bundled intake settings work without flags; see the README for tuning.
+
+The delivery journal starts empty: old stores do not distinguish which
+historical events reached Flow. Do not infer receipts for them from the
+Inbox. During a Flow call, a stop before its reply is durably recorded
+still leaves one ambiguous word. The public Nexus contracts are unchanged;
+the private Nexus–translator emission protocol changes.
+
 ## 0.18.7 — close a limited incremental sync before keeping it
 
 Before starting the new packaged Matrix helper, tune its program arguments

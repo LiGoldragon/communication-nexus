@@ -278,11 +278,12 @@ reaches no thread, and an account that is not the machine's own is named in
 `ReadIntake`. The listen hears the kept room and
 its messages alone, so an invite, a reaction, a membership change and every
 other room reach nothing, and the Nexus joins no room it is invited to. If an
-incremental sync is limited, the Matrix client reads the gap in that room
-from the previous cursor, then returns the recovered messages and the sync
-tail in order, with overlapping event IDs counted once. A gap read that
-fails publishes neither the tail nor the new cursor; the listen is retried
-after `Pause`. A first listen has no previous cursor and does not backfill.
+incremental sync is limited, the Nexus keeps the sync tail and reads the gap
+in parts from the previous cursor. Each part is kept before the next is
+read. A failed part retries from the kept continuation after `Pause`; it
+does not undo earlier parts or advance the sync cursor past the gap. Once
+the gap ends, the Nexus takes the frozen tail and keeps the new sync cursor.
+A first listen has no previous cursor and does not backfill.
 What a listen heard is judged against the configuration and the room as they are
 when it answers, under a lock that a value set also takes: a listen
 that answers after the living or the room changed is dropped, delivered
@@ -391,7 +392,7 @@ the words it always takes, or `None`:
 
 ```sh
 say tuning '{
-  Some.{ /nix/store/…-communication-nexus/bin/communication-matrix [ --sync-limit=100 --gap-pages=20 ] }
+  Some.{ /nix/store/…-communication-nexus/bin/communication-matrix [] }
   Some.{ gopass [] }
   Some.{ /nix/store/…-communication-nexus/bin/communication-render [ «{ Default white 2 16 }» ] }
   Some.{ env [ FLOW_SOCKET=/run/user/1001/nexus/flow-nexus-main/flow-translator.sock flow ] } }'
@@ -402,13 +403,17 @@ and Flow. What is tuned is the program of the next call, and the answer is
 what is now kept. A program that needs a variable is `env` with it.
 
 The Matrix client is any program that takes the wire `communication-matrix`
-speaks; the package includes one. For the packaged client, tune the two
-positive integers shown above before the verb. `--sync-limit` is the number
-of events requested in a sync timeline and per gap page; `--gap-pages`
-bounds how many pages one listen may read. `Listening` sets the long poll;
-`Listening` plus `CallTimeout` bounds the sync and all its pages together.
-If a gap cannot be completed within those settings, it is not skipped.
-Matrix can only return history the account is permitted to see.
+speaks; the package includes one. No extra arguments are needed. The data
+`intake.datom` in the translator's place optionally replaces the shipped
+`{ 100 1048576 1 }`: requested events per sync or history part, target
+encoded bytes per part, and changed empty sync cursors per durable
+checkpoint. All three are positive integers; the byte target is bounded by
+the internal transport. The helper asks for fewer events at the same token
+when a page exceeds the target; an indivisible event can use the remaining
+wire headroom. A saved explicit `--sync-limit` still overrides the first
+value; a saved `--gap-pages` no longer limits the gap. `Listening` sets the
+long poll; `Listening` plus `CallTimeout` bounds a sync, and `CallTimeout`
+bounds each history part separately. Matrix can only return visible history.
 
 The renderer is any program that reads a Mermaid chart on its standard input
 and writes a PNG into the file named by its last argument, in a directory of
@@ -457,6 +462,15 @@ each account that wrote in the room and is not his. A failed gap read is a
 failed listen. If a Matrix client still returns an incremental timeline as
 limited, it is named `OlderLeftOut` and the cursor is also held. Intake is
 all in memory: every start is open, with nothing missed.
+
+Once a word has been delivered or refused, its Matrix event ID is kept,
+including each edit's own ID. The translator keeps the last Flow reply
+before returning it; the Nexus journals it before proceeding to the next
+word. This protects a kill after that local receipt, even before the Nexus
+sees the reply. A kill during the external call can still leave an unknown
+outcome: Flow may already have acted or emitted its answer while the
+translator has not durably kept it. Replaying that one word can give it
+twice. Flow's refusal and the reporting of a listen failure are unchanged.
 
 A stop (SIGTERM) closes the intake, answers the requests that were taken in,
 and ends the Nexus: a listen that is waiting is not waited for. A write that

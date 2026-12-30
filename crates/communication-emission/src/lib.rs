@@ -22,11 +22,15 @@ mod markdown;
 #[cfg(feature = "emitting")]
 mod calling;
 #[cfg(feature = "emitting")]
+mod delivery;
+#[cfg(feature = "emitting")]
 mod emitting;
 #[cfg(feature = "emitting")]
 mod matrix;
 #[cfg(feature = "emitting")]
 mod picturing;
+#[cfg(feature = "emitting")]
+mod policy;
 #[cfg(feature = "emitting")]
 mod texting;
 

@@ -20,20 +20,21 @@ use translator_contract::Emittable;
 use translator_contract::{ProcessCallable as _, Timeout};
 
 use crate::generated::programs::{
-    FlowCall, MatrixCall, Mermaid, RenderCall, Request, SecretCall, Verb,
+    IntakeSettings, MatrixCall, Mermaid, RenderCall, Request, SecretCall, Verb,
 };
 use crate::matrix::{
-    Fielded as _, Filtering as _, InSession, PostEventReading as _, RoomMessage, Surveyable as _,
-    Syncing as _,
+    Fielded as _, Filtering as _, Hearable as _, InSession, PostEventReading as _, RoomMessage,
+    Surveyable as _, Syncing as _,
 };
 use crate::picturing::Png;
-use crate::texting::{FlowRequest as _, MessageContent as _};
+use crate::texting::MessageContent as _;
 use crate::{
-    AccessToken, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Emission,
-    FetchPicture_Data, Hearing_Data, Height, Homeserver, Listen_Data, Load_Data, Loading_Data,
+    AccessToken, Batch, ContentUri, Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data,
+    Emission, FetchPicture_Data, From, GapRange, GapReading_Data, GapReading_Data_Read_Data,
+    Hearing_Data, Hearing_Data_Gap_Data, Height, Homeserver, Listen_Data, Load_Data, Loading_Data,
     OpenRoom_Data, Opening_Data, Outcome, Picture, Post_Data, PostReading_Data, Posting_Data,
-    ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data, Surveying_Data,
-    Upload_Data, Uploading_Data, Width,
+    ReadGap_Data, ReadPost_Data, RoomId, Session, SignIn_Data, Signing_Data, Size, Survey_Data,
+    Surveying_Data, Timeline, Until, Upload_Data, Uploading_Data, Width,
 };
 
 /// The account signed in by the secret its entry keeps.
@@ -330,36 +331,105 @@ impl Emittable for Listen_Data {
     type Outcome = Hearing_Data;
 
     fn emit(&self) -> Result<Hearing_Data, Unobserved> {
-        let listening = self
-            .listening
-            .0
-            .saturating_mul(Listen_Data::MILLISECONDS_IN_A_SECOND);
-        let mut request = json!({
-            "filter": self.room_id.filter(),
-            "timeout_ms": listening,
-        });
-        if let Some(batch) = &self.batch_option {
-            request["since"] = Value::String(batch.0.clone());
-        }
-        let listened = InSession {
-            timeout: Timeout(self.timeout.0.saturating_add(listening)),
-            ..self.in_session()
-        };
-        Ok(
-            match listened
-                .call(Verb::Sync, request)
-                .and_then(|answer| answer.heard(&self.room_id))
-            {
-                Ok(heard) => Hearing_Data::Heard(heard),
-                Err(failure) => Hearing_Data::Failure(failure),
-            },
-        )
+        Ok(self.listened().unwrap_or_else(Hearing_Data::Failure))
     }
 }
 
 impl Listen_Data {
     /// A listen is set in seconds; the homeserver waits in milliseconds.
     const MILLISECONDS_IN_A_SECOND: i64 = 1000;
+
+    fn listened(&self) -> Result<Hearing_Data, MatrixFailure> {
+        let settings = IntakeSettings::held()?;
+        let listening = self
+            .listening
+            .0
+            .saturating_mul(Self::MILLISECONDS_IN_A_SECOND);
+        let mut request = json!({
+            "filter": self.room_id.filter(),
+            "timeout_ms": listening,
+        });
+        settings.limit(&mut request);
+        if let Some(batch) = &self.batch_option {
+            request["since"] = Value::String(batch.0.clone());
+        }
+        let response = InSession {
+            timeout: Timeout(self.timeout.0.saturating_add(listening)),
+            ..self.in_session()
+        }
+        .call(Verb::Sync, request)?;
+        let heard = response.heard(&self.room_id, settings.checkpoint())?;
+        if heard.timeline == Timeline::OlderLeftOut
+            && let Some(from) = &self.batch_option
+        {
+            let timeline = response
+                .timeline(&self.room_id)
+                .ok_or_else(|| unheard("limited sync has no timeline"))?;
+            if !timeline.get("events").is_some_and(Value::is_array) {
+                return Err(unheard("limited timeline lacks an events array"));
+            }
+            let until = timeline.field("prev_batch")?;
+            if from.0.is_empty() || until.is_empty() {
+                return Err(unheard("limited timeline lacks a gap boundary"));
+            }
+            return Ok(Hearing_Data::Gap(Hearing_Data_Gap_Data {
+                words_vector: heard.words_vector,
+                gap_range: GapRange {
+                    from: From(from.clone()),
+                    until: Until(Batch(until)),
+                },
+                batch: heard.batch,
+            }));
+        }
+        Ok(Hearing_Data::Heard(heard))
+    }
+}
+
+fn unheard(words: &str) -> MatrixFailure {
+    MatrixFailure::Unintelligible(Diagnostic(words.into()))
+}
+
+impl Emittable for ReadGap_Data {
+    type Outcome = GapReading_Data;
+
+    fn emit(&self) -> Result<Self::Outcome, Unobserved> {
+        Ok(self
+            .read()
+            .map_or_else(GapReading_Data::Failure, GapReading_Data::Read))
+    }
+}
+
+impl ReadGap_Data {
+    fn read(&self) -> Result<GapReading_Data_Read_Data, MatrixFailure> {
+        let mut request = json!({
+            "room_id": self.room_id.0,
+            "filter": self.room_id.filter()["room"]["timeline"],
+            "from": self.gap_range.from.0.0,
+            "until": self.gap_range.until.0.0,
+        });
+        IntakeSettings::held()?.limit(&mut request);
+        let answer = InSession {
+            session: &self.session,
+            timeout: self.timeout,
+        }
+        .call(Verb::GapPart, request)?;
+        let words_vector = answer
+            .get("events")
+            .and_then(Value::as_array)
+            .ok_or_else(|| unheard("gap part lacks an events array"))?
+            .iter()
+            .filter_map(Value::words)
+            .collect();
+        let batch_option = if answer.get("next").is_some() {
+            Some(Batch(answer.field("next")?))
+        } else {
+            None
+        };
+        Ok(GapReading_Data_Read_Data {
+            words_vector,
+            batch_option,
+        })
+    }
 }
 
 /// His words reach the thread through Flow, called with the one request.
@@ -367,15 +437,7 @@ impl Emittable for Deliver_Data {
     type Outcome = Delivering_Data;
 
     fn emit(&self) -> Result<Delivering_Data, Unobserved> {
-        let taken = FlowCall {
-            request: Request(self.flow_request()),
-            timeout: self.timeout,
-        }
-        .run();
-        Ok(match taken {
-            Ok(()) => Delivering_Data::Delivered,
-            Err(untaken) => Delivering_Data::Undelivered(untaken),
-        })
+        self.delivered()
     }
 }
 
@@ -442,6 +504,7 @@ impl Emittable for Emission {
             Emission::Load(loading) => loading.emit().map(Outcome::Loading),
             Emission::Upload(uploading) => uploading.emit().map(Outcome::Uploading),
             Emission::ReadPost(reading) => reading.emit().map(Outcome::PostReading),
+            Emission::ReadGap(read) => read.emit().map(Outcome::GapReading),
             Emission::FetchPicture(fetching) => fetching.emit().map(Outcome::PictureFetching),
         }
     }

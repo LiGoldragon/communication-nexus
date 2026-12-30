@@ -35,6 +35,7 @@ fn heard(words: Vec<Words>, batch: &str) -> Hearing_Data {
         words_vector: words,
         timeline: Timeline::Whole,
         batch: Batch(batch.into()),
+        empty_checkpoint: communication_nexus::emission::EmptyCheckpoint(1),
     })
 }
 
@@ -629,6 +630,7 @@ fn an_incremental_gap_the_client_did_not_close_leaves_the_cursor_and_words_alone
             words_vector,
             timeline: Timeline::OlderLeftOut,
             batch: Batch(batch.into()),
+            empty_checkpoint: communication_nexus::emission::EmptyCheckpoint(1),
         })
     };
     nexus.translator.listens.lock().unwrap().extend([

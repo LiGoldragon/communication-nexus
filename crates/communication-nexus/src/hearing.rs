@@ -2,9 +2,11 @@
 //! the configuration ready and a room kept, then listens, one listen after
 //! another. Each message of the living's is placed by its thread's root and
 //! kept in the inbox, then the thread the root names is told of it through
-//! Flow, once; one that Flow does not take is told in the intake. How far the
-//! room is heard is kept after that, so a Nexus killed in between tells the
-//! same listen again, and nothing of his is left untold.
+//! Flow. The translator keeps Flow's answer before answering the Nexus;
+//! the Nexus journals each terminal event before delivering another. A
+//! repeated sync or part can advance without delivering its words again.
+//! A gap is kept as a frozen tail and a continuation, advanced one part
+//! at a time before the next sync. An empty cursor is checkpointed too.
 //!
 //! The machine acts on the living alone: a message whose sender, as the
 //! homeserver names it, is not the configured living reaches no thread, and
@@ -27,12 +29,13 @@ use crate::carrying::Signing as _;
 use crate::configuring::Readying as _;
 use crate::configuring::Timing as _;
 use crate::emission::{
-    Deliver_Data, Delivering_Data, FetchPicture_Data, Hearing_Data, Listen_Data, Place, RoomId,
-    Session, SignIn_Data, Signing_Data, Timeline, Words, Writing,
+    Deliver_Data, Delivering_Data, EventDelivery, FetchPicture_Data, From, GapReading_Data,
+    GapReading_Data_Read_Data, Hearing_Data, Listen_Data, Place, ReadGap_Data, RoomId, Session,
+    SignIn_Data, Signing_Data, Timeline, Words, Writing,
 };
 use crate::generated::library::ReadyConfiguration;
-use crate::generated::matrix::{Chat, Root};
-use crate::nexus::{Locking as _, Nexus, Waking as _};
+use crate::generated::matrix::{CatchUp, Chat, GapStep, Root};
+use crate::nexus::{Locking as _, Nexus, Reach, Waking as _};
 use crate::referencing::message_at;
 use crate::store::Remembering as _;
 
@@ -95,10 +98,17 @@ pub trait Hearing {
     fn hear(&self) -> Diagnostic;
 }
 
+enum Part {
+    Sync(Hearing_Data),
+    Gap(GapReading_Data_Read_Data),
+    Tail,
+}
+
 impl<Translator> Hearing for Nexus<Translator>
 where
     SignIn_Data: Carried<Translator, Outcome = Signing_Data>,
     Listen_Data: Carried<Translator, Outcome = Hearing_Data>,
+    ReadGap_Data: Carried<Translator, Outcome = GapReading_Data>,
     Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
     FetchPicture_Data: Carried<Translator, Outcome = SavedFile>,
 {
@@ -116,121 +126,172 @@ where
             Ok(Signing_Data::Failure(failure)) => return failed(LastListen::Unsigned(failure)),
             Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
         };
-        let reached = self.reached.locked().clone();
-        let since = reached
-            .filter(|reached| reached.room_id == chat.room_id)
-            .unwrap_or(chat.clone())
-            .batch_option;
-        let heard = match (Listen_Data {
-            session: session.clone(),
-            room_id: chat.room_id.clone(),
-            batch_option: since.clone(),
-            listening: ready.listening,
-            timeout: ready.timeout(),
-        })
-        .carried(&self.translator)
+        let prior = self.reached.locked().clone();
+        let since = prior
+            .as_ref()
+            .filter(|reached| reached.chat.room_id == chat.room_id)
+            .unwrap_or(&Reach {
+                chat: chat.clone(),
+                empty: 0,
+            })
+            .chat
+            .batch_option
+            .clone();
+        let pending = self.store.catch_up()?;
+        if pending
+            .as_ref()
+            .is_some_and(|gap| gap.room_id != chat.room_id || gap.batch_option != chat.batch_option)
         {
-            Ok(Hearing_Data::Heard(heard)) => heard,
-            Ok(Hearing_Data::Failure(failure)) => {
-                self.forget_refused(&session, &failure);
-                return failed(LastListen::Unheard(failure));
-            }
-            Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
+            return Ok(Heard::Stale);
+        }
+        let part = match pending.as_ref() {
+            Some(gap) => match &gap.gap_range_option {
+                None => Part::Tail,
+                Some(range) => match (ReadGap_Data {
+                    session: session.clone(),
+                    room_id: chat.room_id.clone(),
+                    gap_range: range.clone(),
+                    timeout: ready.timeout(),
+                })
+                .carried(&self.translator)
+                {
+                    Ok(GapReading_Data::Read(part)) => Part::Gap(part),
+                    Ok(GapReading_Data::Failure(failure)) => {
+                        self.forget_refused(&session, &failure);
+                        return failed(LastListen::Unheard(failure));
+                    }
+                    Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
+                },
+            },
+            None => match (Listen_Data {
+                session: session.clone(),
+                room_id: chat.room_id.clone(),
+                batch_option: since.clone(),
+                listening: ready.listening,
+                timeout: ready.timeout(),
+            })
+            .carried(&self.translator)
+            {
+                Ok(Hearing_Data::Failure(failure)) => {
+                    self.forget_refused(&session, &failure);
+                    return failed(LastListen::Unheard(failure));
+                }
+                Ok(heard) => Part::Sync(heard),
+                Err(unobserved) => return failed(LastListen::Unobserved(unobserved)),
+            },
         };
         let mut reached = self.reached.locked();
         let Some(_running) = self.intake.enter() else {
             return Ok(Heard::Stale);
         };
         let ready = match (self.store.configuration()?.ready(), self.store.chat()?) {
-            (Some(now), Some(kept)) if now.living == ready.living && kept == chat => now,
+            (Some(now), Some(kept))
+                if now.living == ready.living
+                    && kept == chat
+                    && *reached == prior
+                    && self.store.catch_up()? == pending =>
+            {
+                now
+            }
             _ => return Ok(Heard::Stale),
         };
-        if heard.timeline == Timeline::OlderLeftOut && since.is_some() {
+        let blocked = |why: &str| {
             self.intake.missed(Missed::OlderLeftOut);
-            return Ok(Heard::Failed(
-                LastListen::Unheard(MatrixFailure::Unintelligible(Diagnostic(
-                    "the Matrix client did not close the timeline gap".into(),
-                ))),
+            Ok(Heard::Failed(
+                LastListen::Unheard(MatrixFailure::Unintelligible(Diagnostic(why.into()))),
                 ready.pause,
-            ));
-        }
-        let mut deliveries = Vec::new();
-        for words in &heard.words_vector {
-            if words.user_id.0 != ready.living.0 {
-                if words.user_id != session.user_id {
-                    self.intake
-                        .missed(Missed::OtherAccount(words.user_id.clone()));
-                }
-                continue;
-            }
-            let (message_reference, faculty, subject) = match &words.writing {
-                Writing::Written(place) => {
-                    let Some((faculty, subject)) = self.placed(place, &ready)? else {
-                        self.intake.missed(Missed::Unplaced(words.event_id.clone()));
-                        continue;
-                    };
-                    // A message he replies to may itself stand in a thread,
-                    // and Matrix roots no thread there: his own is the root.
-                    let root = match place {
-                        Place::ThreadRoot(root) => Some(root),
-                        Place::ReplyTo(_) | Place::Unthreaded => None,
-                    };
-                    let posted = message_at(&chat.room_id, root, &words.event_id);
-                    if self.store.root(&words.event_id)?.is_none() {
-                        self.store.keep_root(Root {
-                            event_id: words.event_id.clone(),
-                            faculty: faculty.clone(),
-                            subject: subject.clone(),
-                        })?;
-                    }
-                    (self.store.issue_reference(posted)?, faculty, subject)
-                }
-                // His edit goes where the message it edits went, whatever the
-                // settings are now.
-                Writing::Edited(original) => match self.store.heard(original)? {
-                    Some(kept) => (kept.message_reference, kept.faculty, kept.subject),
-                    None => {
-                        self.intake.missed(Missed::UnknownEdit(original.clone()));
-                        continue;
-                    }
-                },
-            };
-            let attachment_option = self.attached(words, &ready, &session, &chat.room_id)?;
-            self.store.keep_incoming(
-                message_reference.clone(),
-                faculty.clone(),
-                subject.clone(),
-                words.text.clone(),
-                attachment_option.clone(),
-            )?;
-            deliveries.push(Deliver_Data {
-                faculty,
-                subject,
-                text: words.text.clone(),
-                attachment_option,
-                message_reference,
-                timeout: ready.timeout(),
-            });
-        }
-        for delivery in deliveries {
-            let untaken = match delivery.carried(&self.translator) {
-                Ok(Delivering_Data::Delivered) => continue,
-                Ok(Delivering_Data::Undelivered(untaken)) => untaken,
-                Err(unobserved) => Untaken::Unobserved(unobserved),
-            };
-            self.intake.missed(Missed::Untold(Untold_Data {
-                message_reference: delivery.message_reference,
-                untaken,
-            }));
-        }
-        let now = Chat {
-            room_id: chat.room_id,
-            batch_option: Some(heard.batch),
+            ))
         };
-        if !heard.words_vector.is_empty() {
-            self.store.keep_chat(now.clone())?;
+        match (pending, part) {
+            (None, Part::Sync(Hearing_Data::Heard(heard))) => {
+                if heard.timeline == Timeline::OlderLeftOut && since.is_some() {
+                    return blocked("the Matrix client did not close the timeline gap");
+                }
+                self.take_words(&heard.words_vector, &ready, &session, &chat.room_id)?;
+                let now = Chat {
+                    room_id: chat.room_id,
+                    batch_option: Some(heard.batch),
+                };
+                let mut empty = prior
+                    .as_ref()
+                    .filter(|reached| reached.chat.room_id == now.room_id)
+                    .map_or(0, |reached| reached.empty);
+                if heard.words_vector.is_empty() && now.batch_option != since {
+                    empty = empty.saturating_add(1);
+                }
+                if now.batch_option == chat.batch_option {
+                    empty = 0;
+                } else if !heard.words_vector.is_empty()
+                    || empty >= u64::try_from(heard.empty_checkpoint.0).unwrap_or(1)
+                {
+                    self.store.keep_chat(now.clone())?;
+                    empty = 0;
+                }
+                *reached = Some(Reach { chat: now, empty });
+            }
+            (None, Part::Sync(Hearing_Data::Gap(heard))) => {
+                let range = heard.gap_range;
+                self.store.begin_catch_up(CatchUp {
+                    room_id: chat.room_id,
+                    batch_option: chat.batch_option,
+                    batch: heard.batch,
+                    gap_range_option: (range.from.0 != range.until.0).then_some(range),
+                    words_vector: heard.words_vector,
+                })?;
+            }
+            (Some(mut gap), Part::Gap(part)) => {
+                let Some(range) = gap.gap_range_option.take() else {
+                    return Ok(Heard::Stale);
+                };
+                let step = GapStep {
+                    room_id: gap.room_id.clone(),
+                    batch: gap.batch.clone(),
+                    from: range.from,
+                };
+                if let Some(next) = part.batch_option.filter(|next| *next != range.until.0) {
+                    if next.0.is_empty()
+                        || next == step.from.0
+                        || self.store.consumed(&GapStep {
+                            from: From(next.clone()),
+                            ..step.clone()
+                        })?
+                    {
+                        return blocked("the Matrix client repeated a gap continuation");
+                    }
+                    gap.gap_range_option = Some(crate::emission::GapRange {
+                        from: From(next),
+                        until: range.until,
+                    });
+                }
+                let tail: std::collections::HashSet<_> = gap
+                    .words_vector
+                    .iter()
+                    .map(|words| &words.event_id)
+                    .collect();
+                self.take_words(
+                    part.words_vector
+                        .iter()
+                        .filter(|words| !tail.contains(&words.event_id)),
+                    &ready,
+                    &session,
+                    &chat.room_id,
+                )?;
+                self.store.advance_gap(step, gap)?;
+            }
+            (Some(gap), Part::Tail) => {
+                self.take_words(&gap.words_vector, &ready, &session, &chat.room_id)?;
+                let now = Chat {
+                    room_id: chat.room_id,
+                    batch_option: Some(gap.batch),
+                };
+                self.store.close_gap(now.clone())?;
+                *reached = Some(Reach {
+                    chat: now,
+                    empty: 0,
+                });
+            }
+            _ => return Ok(Heard::Stale),
         }
-        *reached = Some(now);
         Ok(Heard::Kept)
     }
 
@@ -260,6 +321,99 @@ impl<Translator> Nexus<Translator>
 where
     FetchPicture_Data: Carried<Translator, Outcome = SavedFile>,
 {
+    fn take_words<'a>(
+        &self,
+        words: impl IntoIterator<Item = &'a Words>,
+        ready: &ReadyConfiguration,
+        session: &Session,
+        room: &RoomId,
+    ) -> Result<(), Diagnostic>
+    where
+        Deliver_Data: Carried<Translator, Outcome = Delivering_Data>,
+    {
+        for words in words {
+            if self.store.completed(&words.event_id)? {
+                continue;
+            }
+            if words.user_id.0 != ready.living.0 {
+                if words.user_id != session.user_id {
+                    self.intake
+                        .missed(Missed::OtherAccount(words.user_id.clone()));
+                }
+                continue;
+            }
+            let (message_reference, faculty, subject) = match &words.writing {
+                Writing::Written(place) => {
+                    let Some((faculty, subject)) = self.placed(place, ready)? else {
+                        self.intake.missed(Missed::Unplaced(words.event_id.clone()));
+                        continue;
+                    };
+                    // A message he replies to may itself stand in a thread,
+                    // and Matrix roots no thread there: his own is the root.
+                    let root = match place {
+                        Place::ThreadRoot(root) => Some(root),
+                        Place::ReplyTo(_) | Place::Unthreaded => None,
+                    };
+                    let posted = message_at(room, root, &words.event_id);
+                    if self.store.root(&words.event_id)?.is_none() {
+                        self.store.keep_root(Root {
+                            event_id: words.event_id.clone(),
+                            faculty: faculty.clone(),
+                            subject: subject.clone(),
+                        })?;
+                    }
+                    (self.store.issue_reference(posted)?, faculty, subject)
+                }
+                // His edit goes where the message it edits went, whatever the
+                // settings are now.
+                Writing::Edited(original) => match self.store.heard(original)? {
+                    Some(kept) => (kept.message_reference, kept.faculty, kept.subject),
+                    None => {
+                        self.intake.missed(Missed::UnknownEdit(original.clone()));
+                        continue;
+                    }
+                },
+            };
+            let attachment_option = self.attached(words, ready, session, room)?;
+            self.store.keep_incoming(
+                message_reference.clone(),
+                faculty.clone(),
+                subject.clone(),
+                words.text.clone(),
+                attachment_option.clone(),
+            )?;
+            let delivery = Deliver_Data {
+                faculty,
+                subject,
+                text: words.text.clone(),
+                attachment_option,
+                message_reference,
+                timeout: ready.timeout(),
+                event_id: words.event_id.clone(),
+            };
+            let untaken = match delivery.carried(&self.translator) {
+                Ok(Delivering_Data::Delivered) => None,
+                Ok(Delivering_Data::Undelivered(untaken)) => Some(untaken),
+                Err(unobserved) => Some(Untaken::Unobserved(unobserved)),
+            };
+            self.store.keep_delivery(
+                words.event_id.clone(),
+                if untaken.is_some() {
+                    EventDelivery::Untold
+                } else {
+                    EventDelivery::Given
+                },
+            )?;
+            if let Some(untaken) = untaken {
+                self.intake.missed(Missed::Untold(Untold_Data {
+                    message_reference: delivery.message_reference,
+                    untaken,
+                }));
+            }
+        }
+        Ok(())
+    }
+
     /// What he sent beside his words; a picture is saved once a place for it
     /// is set. Only placed words from the living reach here.
     fn attached(

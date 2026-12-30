@@ -20,7 +20,7 @@ use signal_communication_nexus::{
 
 use crate::carried::Carried;
 use crate::carrying::{Carrying, Destination, Signing, Uncarried};
-use crate::configuring::{Readying as _, Timing as _};
+use crate::configuring::{Readying as _, Rebinding as _, Timing as _};
 use crate::emission::{
     Deliver_Data, Delivering_Data, Draw_Data, Drawing_Data, Hearing_Data, Listen_Data, Load_Data,
     Loading_Data, OpenRoom_Data, Opening_Data, Post_Data, PostReading_Data, PostRelation,
@@ -42,9 +42,14 @@ pub struct Nexus<Translator> {
     pub session: Mutex<Option<Session>>,
     pub changes: Changes,
     pub intake: Intake,
-    /// How far the room is heard. The Matrix keeps it only when something
-    /// was said.
-    pub(crate) reached: Mutex<Option<Chat>>,
+    pub(crate) reached: Mutex<Option<Reach>>,
+}
+
+/// The volatile cursor and how many changed empty responses it is past the stored one.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Reach {
+    pub chat: Chat,
+    pub empty: u64,
 }
 
 /// What the hearing waits on: a count of the changes to the configuration
@@ -434,10 +439,18 @@ impl<Translator> meta_signal_communication_nexus::Answering for Nexus<Translator
     /// session: the next call signs in with what is set.
     fn configure(&self, set: &Set) -> Result<Set, meta_signal_communication_nexus::Output> {
         let _serial = self.serial.locked();
-        let _reached = self.reached.locked();
+        let mut reached = self.reached.locked();
+        let rebound = self
+            .store
+            .configuration()
+            .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)?
+            .forgets_room(set);
         self.store
             .configure(set.clone())
             .map_err(meta_signal_communication_nexus::Output::ConfigureRefused)?;
+        if rebound {
+            *reached = None;
+        }
         *self.session.locked() = None;
         self.changes.changed();
         Ok(set.clone())

@@ -11,7 +11,7 @@ nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "268ca5fff1772e24c
 # called and how its call ends, and text read and written.
 translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
 translator = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
-communication-emission = { path = "crates/communication-emission", version = "0.18.7" }
+communication-emission = { path = "crates/communication-emission", version = "0.19.0" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "af2c61709a13ed0d6b1b708ad7ac230918fb415b" }

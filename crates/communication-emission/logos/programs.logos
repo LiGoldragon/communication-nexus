@@ -7,7 +7,11 @@ Library
              SecretReader.Option<Program>      ; takes show and an entry, as gopass does
              Renderer.Option<Program>          ; takes the file its PNG goes in, and reads a Mermaid chart
              Flow.Option<Program> }            ; takes one request, a datom; its answer is one
-  Verb.[ Login Whoami CreateRoom State Send Upload Sync Event FetchPicture ]
+  Verb.[ Login Whoami CreateRoom State Send Upload Sync Event FetchPicture GapPart ]
+  SyncLimit.Integer
+  PartBytes.Integer
+  EmptySyncs.Integer
+  IntakeSettings.{ SyncLimit PartBytes EmptySyncs }
   Request.String
   MatrixCall.{ Verb Request Timeout }
   SecretCall.{ Entry SecretField Timeout }

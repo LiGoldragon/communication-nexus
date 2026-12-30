@@ -52,6 +52,7 @@ fn delivery(faculty: Faculty, subject: &str, text: &str) -> Deliver_Data {
     Deliver_Data {
         faculty,
         message_reference: message_reference(),
+        event_id: signal_communication_nexus::EventId("$test".into()),
         subject: Subject(subject.into()),
         text: Text(text.into()),
         attachment_option: None,

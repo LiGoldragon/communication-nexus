@@ -363,6 +363,7 @@ fn a_reply_in_the_pictures_thread_reaches_the_faculty_of_the_text() {
             }],
             timeline: Timeline::Whole,
             batch: Batch("b1".into()),
+            empty_checkpoint: communication_nexus::emission::EmptyCheckpoint(1),
         }));
     assert_eq!(nexus.hear_once(), Ok(Heard::Kept));
     let delivered = nexus.translator.delivered();

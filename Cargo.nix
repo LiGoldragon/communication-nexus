@@ -337,7 +337,7 @@ rec {
       };
       "communication-emission" = rec {
         crateName = "communication-emission";
-        version = "0.18.7";
+        version = "0.19.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/communication-emission; };
         libName = "communication_emission";
@@ -423,7 +423,7 @@ rec {
       };
       "communication-nexus" = rec {
         crateName = "communication-nexus";
-        version = "0.18.7";
+        version = "0.19.0";
         edition = "2024";
         crateBin = [
           {
@@ -502,7 +502,7 @@ rec {
       };
       "communication-translator" = rec {
         crateName = "communication-translator";
-        version = "0.18.7";
+        version = "0.19.0";
         edition = "2024";
         crateBin = [
           {

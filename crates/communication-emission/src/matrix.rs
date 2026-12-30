@@ -13,8 +13,8 @@ use translator_contract::{ProcessCallable as _, Timeout};
 
 use crate::generated::programs::{MatrixCall, Request, Verb};
 use crate::{
-    Access, Audience, Batch, Hearing_Data_Heard_Data, Place, PostRelation, ReadPost_Data, RoomId,
-    Session, ThreadPurpose, Timeline, Words, Writing,
+    Access, Audience, Batch, EmptyCheckpoint, Hearing_Data_Heard_Data, Place, PostRelation,
+    ReadPost_Data, RoomId, Session, ThreadPurpose, Timeline, Words, Writing,
 };
 
 /// The session as the Matrix client reads it: the homeserver, the access
@@ -255,16 +255,22 @@ impl Surveyable for Value {
 /// What a sync answered for one room: the words said in it, whether they are
 /// all that was said since the last, and how far the room is heard after it.
 pub trait Syncing {
-    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, MatrixFailure>;
+    fn heard(
+        &self,
+        room: &RoomId,
+        empty_checkpoint: EmptyCheckpoint,
+    ) -> Result<Hearing_Data_Heard_Data, MatrixFailure>;
+    fn timeline(&self, room: &RoomId) -> Option<&Value>;
 }
 
 impl Syncing for Value {
-    fn heard(&self, room: &RoomId) -> Result<Hearing_Data_Heard_Data, MatrixFailure> {
+    fn heard(
+        &self,
+        room: &RoomId,
+        empty_checkpoint: EmptyCheckpoint,
+    ) -> Result<Hearing_Data_Heard_Data, MatrixFailure> {
         let batch = Batch(self.field("next_batch")?);
-        let timeline = self
-            .pointer("/rooms/join")
-            .and_then(|joined| joined.get(&room.0))
-            .and_then(|joined| joined.get("timeline"));
+        let timeline = self.timeline(room);
         let words_vector = timeline
             .and_then(|timeline| timeline.get("events"))
             .and_then(Value::as_array)
@@ -279,7 +285,14 @@ impl Syncing for Value {
                 Timeline::Whole
             },
             batch,
+            empty_checkpoint,
         })
+    }
+
+    fn timeline(&self, room: &RoomId) -> Option<&Value> {
+        self.pointer("/rooms/join")
+            .and_then(|joined| joined.get(&room.0))
+            .and_then(|joined| joined.get("timeline"))
     }
 }
 

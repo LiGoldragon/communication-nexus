@@ -23,12 +23,15 @@
           # Everything here that reads or writes text: the translator, the
           # tools of a thread without a shell, `say`, and the drawing program.
           text = composed.binaries "communication-translator" [ "default" ];
-          translator = pkgs.runCommand "communication-translator" { } ''
+          translatorWith = rawRenderer: pkgs.runCommand "communication-translator" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
             mkdir -p "$out/bin"
-            for executable in communication-translator communication-mcp communication-reference-mcp say; do
+            for executable in communication-mcp communication-reference-mcp say ${lib.optionalString rawRenderer "communication-render"}; do
               cp ${text}/bin/$executable "$out/bin/$executable"
             done
+            makeWrapper ${text}/bin/communication-translator "$out/bin/communication-translator" \
+              --set-default COMMUNICATION_PACKAGED_MATRIX ${matrix}/bin/communication-matrix
           '';
+          translator = translatorWith false;
           # The Mermaid bundle the book tools draw with, and the browser that
           # runs it.
           mermaid = pkgs.fetchurl {
@@ -64,7 +67,7 @@
           inherit translator renderer matrix default;
           # Each member's own package is its binaries.
           communication-nexus = nexus;
-          communication-translator = text;
+          communication-translator = translatorWith true;
         }
       );
       workspace = base.lib.workspaceOutputs {
@@ -88,7 +91,7 @@
           {
             matrix = packages.matrix;
             played = pkgs.runCommand "communication-played" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-              for trial in gap partial refusal crash; do
+              for trial in gap partial refusal crash replay empty_checkpoint multipart_bytes; do
                 python3 ${./checks/played.py} ${playedBinaries}/bin ${packages.matrix}/bin/communication-matrix "$trial"
               done
               touch "$out"
@@ -99,7 +102,7 @@
                 communication-nexus/src/{lib,carried,carrying,configuring,diagnosing,figuring,hearing,inbox,intake,main,nexus,parting,referencing,store,surveying,unfolding}.rs \
                 communication-nexus/tests/{carrying,hearing,parting,unfolding}.rs \
                 communication-nexus/tests/fake/mod.rs \
-                communication-emission/src/{lib,calling,emitting,markdown,matrix,picturing,texting}.rs \
+                communication-emission/src/{lib,calling,delivery,emitting,markdown,matrix,picturing,policy,texting}.rs \
                 communication-emission/tests/{calling,drawing,matrix,surveying,texting}.rs \
                 communication-emission/tests/place/mod.rs \
                 communication-translator/src/{lib,main,mcp,rendering}.rs \

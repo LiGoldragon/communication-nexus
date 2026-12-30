@@ -52,6 +52,8 @@ func operationFor(verb string) operation {
 		return new(upload)
 	case "sync":
 		return new(syncRoom)
+	case "gap-part":
+		return new(gapPart)
 	case "event":
 		return new(getEvent)
 	case "fetch-picture":
@@ -110,17 +112,11 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	flags := flag.NewFlagSet("communication-matrix", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	limit := flags.Int("sync-limit", 0, "maximum events requested in a sync timeline or gap page")
-	pages := flags.Int("gap-pages", 0, "maximum pages requested for one sync gap")
+	flags.Int("gap-pages", 0, "retired: accepted for previously saved program arguments")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 1 {
 		return errors.New("expected Matrix flags followed by one verb")
 	}
 	op := operationFor(flags.Arg(0))
-	if listen, ok := op.(*syncRoom); ok {
-		if *limit <= 0 || *pages <= 0 {
-			return errors.New("sync requires positive sync-limit and gap-pages")
-		}
-		listen.limit, listen.pages = *limit, *pages
-	}
 	if op == nil {
 		return errors.New("unknown Matrix verb")
 	}
@@ -131,6 +127,12 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	data := bytes.TrimSpace(input)
 	if len(data) == 0 || data[0] != '{' || json.Unmarshal(data, op) != nil {
 		return errors.New("expected one Matrix request object")
+	}
+	switch intake := op.(type) {
+	case *syncRoom:
+		intake.intakeLimits = intake.intakeLimits.limited(*limit)
+	case *gapPart:
+		intake.intakeLimits = intake.intakeLimits.limited(*limit)
 	}
 	s := op.connection()
 	client, err := mautrix.NewClient(s.Homeserver, s.UserID, s.AccessToken)
